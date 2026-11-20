@@ -44,7 +44,7 @@ scripts/make-icons.cjs  regenerates assets/ from ../brand/kagu-logo-source.png
 
 | Variable | Where | What |
 | --- | --- | --- |
-| `EXPO_PUBLIC_WEB_URL` | `eas.json` profiles, or `.env` locally | The site URL. Also sets the universal-link / App Link host. Placeholder: `https://kaguos.vercel.app`. |
+| `EXPO_PUBLIC_WEB_URL` | `eas.json` profiles, or `.env` locally | The site URL. Also sets the universal-link / App Link host. Placeholder: `https://kagu-os.vercel.app`. |
 | `EAS_PROJECT_ID` | env, or paste into `app.config.ts` | Needed for builds and push tokens. `eas init` prints it. |
 
 Android push also needs `google-services.json` (from Firebase) in this folder, plus the FCM V1 key uploaded with `eas credentials`. The config only references the file once it exists.

@@ -41,7 +41,7 @@ eas init                      # creates the EAS project and prints its ID
 
 `eas init` can't edit `app.config.ts` (it's code, not JSON), so copy the project ID it prints into the `EAS_PROJECT_ID` constant near the top of `mobile/app.config.ts`. **Push notifications don't work without it.**
 
-Set the live site URL. Edit `mobile/eas.json` and replace every `EXPO_PUBLIC_WEB_URL` value with your production URL (e.g. `https://kaguos.vercel.app`), or set it once on EAS:
+Set the live site URL. Edit `mobile/eas.json` and replace every `EXPO_PUBLIC_WEB_URL` value with your production URL (e.g. `https://kagu-os.vercel.app`), or set it once on EAS:
 
 ```bash
 eas env:create --name EXPO_PUBLIC_WEB_URL --value https://YOUR-DOMAIN --environment production --environment preview --environment development --visibility plaintext

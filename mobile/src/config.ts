@@ -25,7 +25,7 @@ export function parseUrl(
 }
 
 /** The live site, from app.config.ts `extra.webUrl` (EXPO_PUBLIC_WEB_URL). No trailing slash. */
-export const WEB_URL: string = String(Constants.expoConfig?.extra?.webUrl ?? "https://kaguos.vercel.app").replace(
+export const WEB_URL: string = String(Constants.expoConfig?.extra?.webUrl ?? "https://kagu-os.vercel.app").replace(
   /\/+$/,
   "",
 );

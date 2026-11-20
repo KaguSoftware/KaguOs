@@ -10,12 +10,11 @@ import { resolve } from "path";
 import type { ExpoConfig } from "expo/config";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ⚠️  CHANGE ME: the production URL of the KaguOs site.
-//     Set EXPO_PUBLIC_WEB_URL (in eas.json build profiles and/or a local .env).
-//     The fallback below is a PLACEHOLDER. Universal links, App Links, and
-//     the "same host stays in the WebView" rule all derive from this host.
+// The production URL of the KaguOs site (also set per profile in eas.json).
+// Universal links, App Links, and the "same host stays in the WebView" rule
+// all derive from this host — change it here and in eas.json together.
 // ─────────────────────────────────────────────────────────────────────────────
-const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || "https://kaguos.vercel.app").replace(/\/+$/, "");
+const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || "https://kagu-os.vercel.app").replace(/\/+$/, "");
 const WEB_HOST = new URL(WEB_URL).host;
 
 const BLACK = "#000000";
