@@ -73,14 +73,14 @@ export function Lightbox({
       // Backdrop only. The image below stops its own clicks, so opening a
       // picture and then looking at it no longer dismisses it.
       onClick={onClose}
-      className="fixed inset-0 z-50 grid animate-overlay-in place-items-center bg-black/80 p-6"
+      className="fixed inset-0 z-50 grid animate-overlay-in place-items-center bg-black/80 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))]"
     >
       <button
         ref={closeRef}
         type="button"
         onClick={onClose}
         aria-label="Close image preview"
-        className="absolute right-4 top-4 grid size-9 place-items-center rounded-md border border-line-strong bg-surface/90 text-muted backdrop-blur-md transition-colors duration-150 hover:text-ink"
+        className="absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] grid size-9 place-items-center rounded-md border border-line-strong bg-surface/90 text-muted backdrop-blur-md transition-colors duration-150 hover:text-ink"
       >
         <X className="size-4" aria-hidden />
       </button>

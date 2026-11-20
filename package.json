@@ -9,7 +9,8 @@
     "lint": "eslint",
     "check:demo": "tsx scripts/check-demo-filters.ts",
     "check:principals": "tsx scripts/check-principals.ts",
-    "seed:learn": "tsx scripts/seed-learn-levels.ts"
+    "seed:learn": "tsx scripts/seed-learn-levels.ts",
+    "review:account": "tsx scripts/create-review-account.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",

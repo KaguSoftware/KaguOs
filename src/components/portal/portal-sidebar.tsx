@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { signOut } from "@/lib/actions/account";
 import { Logo } from "@/components/shell/logo";
+import { LegalLinks } from "@/components/legal/legal-links";
+import { parseLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 import { RiseText } from "@/components/ui/rise-text";
 
@@ -301,7 +303,7 @@ function MobileSheet({
             : "motion-safe:ltr:animate-[panel-in_360ms_var(--ease-mac)_both] motion-safe:rtl:animate-[panel-in-rtl_360ms_var(--ease-mac)_both]"
         )}
       >
-        <div className="flex items-center justify-between px-5 pb-4 pt-5">
+        <div className="flex items-center justify-between pb-4 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.25rem,env(safe-area-inset-top))]">
           <span className="flex items-center gap-2.5">
             <Logo size={22} />
             <span className="text-[calc(15px*var(--text-scale,1))] font-semibold tracking-tight">
@@ -331,7 +333,8 @@ function MobileSheet({
           ))}
         </nav>
 
-        <div className="mt-auto flex items-center gap-2 border-t border-line px-3 py-4">
+        <div className="mt-auto border-t border-line pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-4">
+        <div className="flex items-center gap-2">
           <Link
             href="/portal/account"
             onClick={close}
@@ -358,6 +361,12 @@ function MobileSheet({
               <LogOut className="size-4 rtl:-scale-x-100" aria-hidden />
             </button>
           </form>
+        </div>
+          {/* Mounted only once the sheet is open, so reading the document language is hydration-safe. */}
+          <LegalLinks
+            locale={parseLocale(document.documentElement.lang)}
+            className="mt-2 px-2 opacity-70"
+          />
         </div>
       </div>
     </div>,
@@ -439,8 +448,8 @@ export function PortalSidebar({
         </div>
       </aside>
 
-      <header className="sticky top-0 z-20 border-b border-line bg-surface md:hidden">
-        <div className="flex items-center justify-between px-4 py-3">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
+        <div className="flex items-center justify-between px-4 pb-3">
           <Link
             href="/portal"
             aria-label={labels.dashboardAria}

@@ -341,14 +341,14 @@ function CustomSchedule({
           <span className="w-5 shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
             {index + 1}
           </span>
-          <div className="w-40">
+          <div className="w-full sm:w-40">
             <DatePicker
               name={`custom-due-${row.key}`}
               defaultValue={row.due_on}
               onChange={(iso) => update(row.key, { due_on: iso })}
             />
           </div>
-          <div className="w-36">
+          <div className="w-full sm:w-36">
             <NumberInput
               name={`custom-amount-${row.key}`}
               defaultValue={row.amount}

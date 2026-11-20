@@ -200,7 +200,7 @@ export default async function PortalDashboardPage() {
                     <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs text-amber rtl:font-sans">
                       {t.finishIt}
                       <ArrowRight
-                        className="size-3.5 -translate-x-1 opacity-0 transition-[opacity,transform] duration-200 ease-mac group-hover:translate-x-0 group-hover:opacity-100 rtl:translate-x-1 rtl:rotate-180"
+                        className="size-3.5 -translate-x-1 opacity-0 transition-[opacity,transform] duration-200 ease-mac group-hover:translate-x-0  touch:translate-x-0 group-hover:opacity-100 touch:opacity-100 rtl:translate-x-1 rtl:rotate-180"
                         aria-hidden
                       />
                     </span>
@@ -221,7 +221,7 @@ export default async function PortalDashboardPage() {
                     <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs text-danger rtl:font-sans">
                       {t.seeFinance}
                       <ArrowRight
-                        className="size-3.5 -translate-x-1 opacity-0 transition-[opacity,transform] duration-200 ease-mac group-hover:translate-x-0 group-hover:opacity-100 rtl:translate-x-1 rtl:rotate-180"
+                        className="size-3.5 -translate-x-1 opacity-0 transition-[opacity,transform] duration-200 ease-mac group-hover:translate-x-0  touch:translate-x-0 group-hover:opacity-100 touch:opacity-100 rtl:translate-x-1 rtl:rotate-180"
                         aria-hidden
                       />
                     </span>

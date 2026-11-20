@@ -152,7 +152,12 @@ export const getSessionContext = cache(async function getSessionContext(): Promi
     // UI cannot render an admin nav or a showcase banner for one even if a row
     // somehow carried the flag.
     isAdmin: profile.is_admin && !isClient,
-    showcase: Boolean(profile.showcase_mode) && !isClient,
+    // A locked review account (REVIEW_ACCOUNT_EMAILS) is in showcase whatever
+    // the column says: exitShowcase refuses it, and this covers any other way
+    // the column could be flipped (it is user-updatable, 0015).
+    showcase:
+      (Boolean(profile.showcase_mode) || isReviewAccount(profile.email)) &&
+      !isClient,
     kind,
     clientId: isClient ? (ctx.client_id ?? null) : null,
     // Gated on `isClient` rather than passed through: a member's assignments
@@ -162,6 +167,21 @@ export const getSessionContext = cache(async function getSessionContext(): Promi
     clientProjectIds: isClient ? (ctx.client_project_ids ?? []) : [],
   };
 });
+
+/**
+ * The App Store / Play review login(s), from REVIEW_ACCOUNT_EMAILS (comma
+ * separated, case-insensitive). Such an account is pinned to showcase mode: it
+ * sees demo data only and can never switch to real data. Created by
+ * scripts/create-review-account.ts. Server-only (reads a private env var).
+ */
+export function isReviewAccount(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const list = (process.env.REVIEW_ACCOUNT_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
 
 /** An outsider with a login — see SessionContext.kind. */
 export function isClient(ctx: SessionContext) {

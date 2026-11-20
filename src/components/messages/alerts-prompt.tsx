@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { useAlertPrefs } from "@/lib/chat-alerts";
+import { isNativeApp } from "@/lib/native-bridge";
 import { buttonClasses } from "@/lib/utils";
 
 /**
@@ -25,8 +27,17 @@ import { buttonClasses } from "@/lib/utils";
  */
 export function ChatAlertsPrompt() {
   const { permission, asked, ask, dismissAsk } = useAlertPrefs();
+  // Inside the iOS/Android app, native push replaces browser alerts, so the
+  // ask would offer a second, weaker version of what the app already does.
+  // Decided after mount: the server can't see window.ReactNativeWebView, and
+  // the first client render must match its HTML.
+  const [native, setNative] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time read of a client-only global; hydration needs the server's answer first
+    if (isNativeApp()) setNative(true);
+  }, []);
 
-  if (asked || permission !== "default") return null;
+  if (native || asked || permission !== "default") return null;
 
   return (
     // shrink-0: this sits in the Messages column, which is a fixed-height flex

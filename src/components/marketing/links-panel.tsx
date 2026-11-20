@@ -111,7 +111,7 @@ function LinkRow({ link, canWrite }: { link: MarketingLink; canWrite: boolean })
           disabled={pending}
           onClick={() => run(() => deleteMarketingLink(link.id))}
           aria-label={`Remove ${link.title}`}
-          className="ml-auto cursor-pointer rounded p-1 text-faint opacity-0 transition-[color,opacity] duration-150 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 disabled:pointer-events-none"
+          className="ml-auto cursor-pointer rounded p-1 text-faint opacity-0 transition-[color,opacity] duration-150 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 disabled:pointer-events-none"
         >
           <X className="size-3.5" aria-hidden />
         </button>

@@ -5,6 +5,7 @@ import { Braces, Download, Table2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { useToast } from "@/components/ui/toast";
+import { saveBlob } from "@/lib/native-bridge";
 import {
   answersCsv,
   buildBundle,
@@ -45,15 +46,8 @@ import { todayLocal } from "@/lib/utils";
  */
 
 function download(filename: string, contents: string, mime: string) {
-  const blob = new Blob([contents], { type: `${mime};charset=utf-8` });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  // Via the bridge helper so it also works inside the native app's WebView.
+  saveBlob(new Blob([contents], { type: `${mime};charset=utf-8` }), filename);
 }
 
 export function IntakeExport({

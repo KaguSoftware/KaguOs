@@ -173,7 +173,7 @@ export function SprintQuestions({
                       }
                       title="Delete question"
                       aria-label="Delete question"
-                      className="ml-auto text-faint opacity-0 transition-opacity duration-150 hover:text-danger focus-visible:opacity-100 group-hover/q:opacity-100"
+                      className="ml-auto text-faint opacity-0 transition-opacity duration-150 hover:text-danger focus-visible:opacity-100 group-hover/q:opacity-100 touch:opacity-100"
                     >
                       <Trash2 className="size-3.5" aria-hidden />
                     </button>
@@ -207,7 +207,7 @@ export function SprintQuestions({
                               }
                               title="Delete reply"
                               aria-label="Delete reply"
-                              className="ml-auto text-faint opacity-0 transition-opacity duration-150 hover:text-danger focus-visible:opacity-100 group-hover/r:opacity-100"
+                              className="ml-auto text-faint opacity-0 transition-opacity duration-150 hover:text-danger focus-visible:opacity-100 group-hover/r:opacity-100 touch:opacity-100"
                             >
                               <Trash2 className="size-3.5" aria-hidden />
                             </button>

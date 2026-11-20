@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import type { SessionContext } from "@/lib/data/session";
+import { sendPush } from "@/lib/push";
 import type { Section } from "@/lib/types";
 
 type NotifyKind =
@@ -59,6 +60,15 @@ async function insertFor(
   } catch {
     /* notifications are best-effort — never fail the parent action */
   }
+
+  // The same notification as a phone push, for anyone with the app installed.
+  // Every caller of insertFor already runs inside after(), so this is off the
+  // user's critical path too. DMs collapse per sender's thread via the href.
+  await sendPush(recipients, {
+    title: input.title,
+    url: input.href,
+    threadId: input.href?.startsWith("/messages/") ? input.href : undefined,
+  });
 }
 
 // Notifications are best-effort and off the user's critical path. Everything

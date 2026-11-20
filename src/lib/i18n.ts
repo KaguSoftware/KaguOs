@@ -392,6 +392,35 @@ const en = {
   accountPasswordMismatch: "Passwords don't match.",
   accountPasswordSaved: "Password changed.",
 
+  /* ── delete account (both account pages; deleteMyAccount) ─────────────── */
+  /* The team page is always English; the portal page passes these through
+     `labels`. Keep the deleted/kept summary in step with lib/legal.ts. */
+  accountDeleteTitle: "Delete account",
+  accountDeleteIntro:
+    "Permanently deletes your sign-in and profile, the messages you sent, your notifications and reminders, and the files you uploaded. Shared work you contributed to stays with the team without your name, and invoices and contracts the law requires us to keep are kept. This can't be undone.",
+  accountDeleteDetails: "What is deleted and what is kept",
+  accountDeletePassword: "Your password",
+  accountDeleteButton: "Delete my account",
+  accountDeleteConfirm: "Click again to delete permanently",
+  accountDeletePasswordRequired: "Enter your password to delete your account.",
+  accountDeleteWrongPassword: "Incorrect password.",
+  accountDeleteLastAdmin:
+    "You're the last admin. Make someone else an admin before deleting your account.",
+  accountDeleteFailed: "Couldn't delete your account — please try again.",
+  loginAccountDeleted: "Your account was deleted.",
+
+  /* ── app settings (only inside the iOS/Android app) ────────────────────── */
+  appSettingsTitle: "App",
+  appLockFaceId: "App lock (Face ID)",
+  appLockFingerprint: "App lock (fingerprint)",
+  appLockIris: "App lock (iris)",
+  appLockNote: "Ask to unlock each time KaguOs opens.",
+  appPushTitle: "Notifications",
+  appPushOn: "On for this device.",
+  appPushOff: "Off for this device.",
+  appPushTurnOn: "Turn on",
+  appVersion: "Version",
+
   /* ── sign in ───────────────────────────────────────────────────────────── */
   /* /login is the one route a client and a teammate both land on, and there is
      no signal before authentication to tell them apart. So this is today's
@@ -406,6 +435,18 @@ const en = {
   loginPassword: "Password",
   loginWrongCredentials: "Wrong email or password.",
   appDescription: "Kagu's internal system",
+
+  /* ── public legal pages (/privacy, /terms, /support, /delete-account) ──── */
+  /* The documents themselves live in lib/legal.ts; this is only their chrome. */
+  legalPrivacy: "Privacy",
+  legalTerms: "Terms",
+  legalSupport: "Support",
+  legalDeleteAccount: "Delete account",
+  legalNavAria: "Legal and support",
+  legalUpdated: (date: string) => `Last updated ${date}`,
+  legalTranslationNote: "",
+  legalBack: "Back to KaguOs",
+  shareLink: "Share",
 };
 
 /**
@@ -821,6 +862,33 @@ const ar: Dict = {
   accountPasswordMismatch: "كلمتا المرور غير متطابقتين.",
   accountPasswordSaved: "تم تغيير كلمة المرور.",
 
+  /* ── delete account ───────────────────────────────────────────────────── */
+  accountDeleteTitle: "حذف الحساب",
+  accountDeleteIntro:
+    "يحذف نهائيًا بيانات تسجيل الدخول وملفك الشخصي، والرسائل التي أرسلتها، وإشعاراتك وتذكيراتك، والملفات التي رفعتها. يبقى العمل المشترك الذي ساهمت فيه لدى الفريق دون اسمك، ونحتفظ بالفواتير والعقود التي يُلزمنا القانون بالاحتفاظ بها. لا يمكن التراجع عن ذلك.",
+  accountDeleteDetails: "ما الذي يُحذف وما الذي يُحتفظ به",
+  accountDeletePassword: "كلمة المرور",
+  accountDeleteButton: "احذف حسابي",
+  accountDeleteConfirm: "انقر مرة أخرى للحذف نهائيًا",
+  accountDeletePasswordRequired: "أدخل كلمة المرور لحذف حسابك.",
+  accountDeleteWrongPassword: "كلمة المرور غير صحيحة.",
+  accountDeleteLastAdmin:
+    "أنت المسؤول الأخير. اجعل شخصًا آخر مسؤولًا قبل حذف حسابك.",
+  accountDeleteFailed: "تعذّر حذف حسابك — يرجى المحاولة مرة أخرى.",
+  loginAccountDeleted: "تم حذف حسابك.",
+
+  /* ── app settings ─────────────────────────────────────────────────────── */
+  appSettingsTitle: "التطبيق",
+  appLockFaceId: "قفل التطبيق (Face ID)",
+  appLockFingerprint: "قفل التطبيق (بصمة الإصبع)",
+  appLockIris: "قفل التطبيق (بصمة القزحية)",
+  appLockNote: "اطلب فتح القفل في كل مرة يُفتح فيها KaguOs.",
+  appPushTitle: "الإشعارات",
+  appPushOn: "مفعّلة على هذا الجهاز.",
+  appPushOff: "متوقفة على هذا الجهاز.",
+  appPushTurnOn: "تفعيل",
+  appVersion: "الإصدار",
+
   /* ── sign in ───────────────────────────────────────────────────────────── */
   signIn: "تسجيل الدخول",
   loginBlurb: "نظام كاغو الداخلي. سجّلوا الدخول بحساب فريقكم.",
@@ -833,6 +901,18 @@ const ar: Dict = {
   loginPassword: "كلمة المرور",
   loginWrongCredentials: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
   appDescription: "نظام كاغو الداخلي",
+
+  /* ── public legal pages ───────────────────────────────────────────────── */
+  legalPrivacy: "الخصوصية",
+  legalTerms: "الشروط",
+  legalSupport: "الدعم",
+  legalDeleteAccount: "حذف الحساب",
+  legalNavAria: "الصفحات القانونية والدعم",
+  legalUpdated: (date: string) => `آخر تحديث ${date}`,
+  legalTranslationNote:
+    "هذه ترجمة. في حال وجود أي اختلاف، تكون النسخة الإنجليزية هي المعتمدة.",
+  legalBack: "العودة إلى KaguOs",
+  shareLink: "مشاركة",
 };
 
 const DICTS: Record<Locale, Dict> = { en, ar };

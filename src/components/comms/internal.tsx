@@ -272,7 +272,7 @@ export function NoteList({
                   type="button"
                   onClick={() => remove(note)}
                   aria-label="Remove note"
-                  className="text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 focus-visible:opacity-100"
+                  className="text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100"
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>

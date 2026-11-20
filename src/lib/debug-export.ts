@@ -1,3 +1,4 @@
+import { saveBlob } from "@/lib/native-bridge";
 import { formatDate } from "@/lib/utils";
 import type { DebugTask, DebugTaskImage, MembersMap } from "@/lib/types";
 
@@ -32,14 +33,8 @@ export function imageFilename(
  * text export and the finance CSV export — one copy, three callers.
  */
 export function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  // Delegates so the native app's WebView gets a real save (share sheet).
+  saveBlob(blob, filename);
 }
 
 /**

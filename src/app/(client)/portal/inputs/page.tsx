@@ -84,7 +84,7 @@ export default async function PortalInputsIndexPage() {
                         <>
                           {t.filledIn(pct)}
                           <ArrowRight
-                            className="size-3.5 -translate-x-1 rtl:translate-x-1 opacity-0 transition-[opacity,transform] duration-200 ease-mac group-hover:translate-x-0 group-hover:opacity-100 rtl:rotate-180"
+                            className="size-3.5 -translate-x-1 rtl:translate-x-1 opacity-0 transition-[opacity,transform] duration-200 ease-mac group-hover:translate-x-0  touch:translate-x-0 group-hover:opacity-100 touch:opacity-100 rtl:rotate-180"
                             aria-hidden
                           />
                         </>

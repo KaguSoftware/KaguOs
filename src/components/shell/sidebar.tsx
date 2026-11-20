@@ -37,6 +37,7 @@ import { RiseText } from "@/components/ui/rise-text";
 import type { Section } from "@/lib/types";
 import { signOut } from "@/lib/actions/account";
 import { Logo } from "@/components/shell/logo";
+import { LegalLinks } from "@/components/legal/legal-links";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import {
   SidebarPresence,
@@ -369,7 +370,7 @@ function MobileMenu({
           aria-hidden
         />
 
-        <div className="relative flex items-start justify-between px-5 pb-4 pt-5">
+        <div className="relative flex items-start justify-between pb-4 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.25rem,env(safe-area-inset-top))]">
           <div className="min-w-0">
             {/* Rises out of its own line box — the mask is the overflow-hidden
                 parent; pb gives descenders room so the mask doesn't clip them. */}
@@ -463,7 +464,7 @@ function MobileMenu({
         </nav>
 
         {/* Search + who's around + you. The utility rail. */}
-        <div className="relative border-t border-line/60 bg-surface/40 px-4 pb-5 pt-3 backdrop-blur-sm">
+        <div className="relative border-t border-line/60 bg-surface/40 pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 backdrop-blur-sm">
           <button
             type="button"
             onClick={() => {
@@ -534,6 +535,8 @@ function MobileMenu({
               </button>
             </form>
           </div>
+
+          <LegalLinks locale="en" className="mt-2 px-2 opacity-70" />
         </div>
       </div>
 
@@ -801,8 +804,8 @@ export function Sidebar({
       </aside>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-20 flex flex-col border-b border-line bg-surface md:hidden">
-        <div className="flex items-center justify-between px-4 py-3">
+      <header className="sticky top-0 z-20 flex flex-col border-b border-line bg-surface pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
+        <div className="flex items-center justify-between px-4 pb-3">
           <Link
             href="/"
             aria-label="KaguOs — go to dashboard"
@@ -815,6 +818,14 @@ export function Sidebar({
             {canStatus && presence && presence.length > 0 && (
               <StatusButton people={presence} meId={meId} />
             )}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("open-command-palette"))}
+              aria-label="Search"
+              className="rounded-md p-1.5 text-muted transition-colors duration-150 hover:bg-raised hover:text-ink"
+            >
+              <Search className="size-5" aria-hidden />
+            </button>
             <NotificationBell notifications={notifications} members={members} />
             <button
               type="button"

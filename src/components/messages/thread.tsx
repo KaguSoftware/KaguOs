@@ -10,14 +10,18 @@ import {
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Loader2, Reply } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   getMessageRefs,
   loadOlderMessages,
   sendMessage,
+  unblockUser,
   type SendImageInput,
 } from "@/lib/actions/messages";
+import { haptic } from "@/lib/native-bridge";
+import { MessageMenu } from "@/components/messages/message-menu";
+import { REMOVED_BODY } from "@/components/messages/moderation";
 import { READ_SLACK_PX, useReadMarker } from "@/lib/use-read-marker";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -127,6 +131,7 @@ export function MessageThread({
   initialUnread,
   audience,
   readMarkers,
+  blockedName = null,
 }: {
   initialMessages: Message[];
   /** Older history exists behind the first page — shows the "Show older" cue. */
@@ -147,6 +152,8 @@ export function MessageThread({
   audience: string[] | null;
   /** Group-chat last-read marker per user id (null for DMs). */
   readMarkers: Record<string, string> | null;
+  /** Set when I've blocked this DM's partner (0089): the composer gives way. */
+  blockedName?: string | null;
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const [hasOlder, setHasOlder] = useState(initialHasOlder);
@@ -170,7 +177,8 @@ export function MessageThread({
   // prepended. Prepending grows scrollHeight, so holding scrollTop would slide
   // the reader's place; holding the distance from the BOTTOM keeps it still.
   const restoreFromBottom = useRef<number | null>(null);
-  const { error: toastError } = useToast();
+  const { error: toastError, success: toastSuccess } = useToast();
+  const [unblocking, setUnblocking] = useState(false);
   // Every message that was already here — the first page, plus any page
   // "Show older" prepends. A row outside this set that isn't mine arrived
   // live, and gets the entrance; history never does.
@@ -347,10 +355,19 @@ export function MessageThread({
           (payload) => {
             const row = payload.new as Message;
             if (!accepts(row)) return;
+            // An admin removal (0089) rewrites the body and deletes the
+            // images; the stream says nothing about the images, so the marker
+            // body is the cue to drop them along with the task card.
+            const removed = row.body === REMOVED_BODY;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === row.id
-                  ? { ...row, images: m.images, reply_to: m.reply_to, task: m.task }
+                  ? {
+                      ...row,
+                      images: removed ? [] : m.images,
+                      reply_to: m.reply_to,
+                      task: removed ? null : m.task,
+                    }
                   : m
               )
             );
@@ -676,13 +693,23 @@ export function MessageThread({
    * renders that had nothing to do with the messages (opening the lightbox, a
    * thumbnail URL arriving).
    */
+  // Blocking someone refreshes the page, but the adopt-during-render merge above
+  // never DROPS a row it already holds — so their lines are filtered out here
+  // until the thread remounts (and RLS stops sending them at all).
+  const shown = useMemo(
+    () =>
+      blockedName && otherId
+        ? messages.filter((m) => m.sender_id !== otherId)
+        : messages,
+    [messages, blockedName, otherId]
+  );
   const rows = useMemo<Row[]>(() => {
-    const dayKeys = messages.map((m) =>
+    const dayKeys = shown.map((m) =>
       DAY_KEY.format(new Date(m.created_at))
     );
-    return messages.map((m, i) => {
-      const prevMsg = messages[i - 1];
-      const nextMsg = messages[i + 1];
+    return shown.map((m, i) => {
+      const prevMsg = shown[i - 1];
+      const nextMsg = shown[i + 1];
       const mine = m.sender_id === meId;
       const newDay = !prevMsg || dayKeys[i - 1] !== dayKeys[i];
       const nextIsNewDay = !nextMsg || dayKeys[i + 1] !== dayKeys[i];
@@ -726,7 +753,7 @@ export function MessageThread({
         senderColor: members[m.sender_id]?.color,
       };
     });
-  }, [messages, meId, otherId, members, audience, readMarkers]);
+  }, [shown, meId, otherId, members, audience, readMarkers]);
 
   // Which `@word` tokens are real people, for highlighting. Built from the whole
   // members map rather than the audience, so a name still reads as a mention
@@ -884,7 +911,13 @@ export function MessageThread({
         replyToId: refs.replyTo?.id ?? null,
         taskId: refs.task?.id ?? null,
       });
-      if (!result.ok) return fail(result.message);
+      if (!result.ok) {
+        haptic("error");
+        return fail(result.message);
+      }
+      // A tap, not a toast: the bubble landing in the list IS the
+      // confirmation, and a toast per chat line would bury every other one.
+      haptic("success");
       if (result.warning) toastError(result.warning);
       const row = result.row;
       // No row on an ok result shouldn't happen, but leaving the temp on screen
@@ -986,6 +1019,16 @@ export function MessageThread({
           // bubble's tail points at it), a same-width spacer on the rest so the
           // run's bubbles stay flush.
           const avatarSlot = otherId === null && !r.mine;
+          // The per-line menu. Reply is left out of a read-only or blocked
+          // thread — a reply cue above a closed composer would be an
+          // invitation to nowhere — and a temp row (no real id yet) or a
+          // removed line gets no menu at all.
+          const removed = r.m.body === REMOVED_BODY;
+          const canReply = !readOnly && !blockedName;
+          const showMenu =
+            !removed &&
+            !r.m.id.startsWith("temp-") &&
+            (canReply || !r.mine || Boolean(r.m.body));
           return (
             // data-mid is the jump anchor a reply's quote card scrolls to.
             <div key={r.m.id} data-mid={r.m.id}>
@@ -1134,7 +1177,11 @@ export function MessageThread({
                         A task from the debug board
                       </span>
                     ) : null}
-                    {r.m.body && (
+                    {r.m.body === REMOVED_BODY ? (
+                      <p className="text-[calc(14px*var(--text-scale,1))] italic leading-relaxed opacity-70">
+                        {REMOVED_BODY}
+                      </p>
+                    ) : r.m.body && (
                       <p className="whitespace-pre-wrap wrap-break-word text-[calc(15px*var(--text-scale,1))] leading-relaxed">
                         <RichText
                           body={r.m.body}
@@ -1191,18 +1238,16 @@ export function MessageThread({
                         for screen readers (and as the bubble's hover title). */}
                     {!r.lastInRun && <span className="sr-only">{r.timeLabel}</span>}
                   </div>
-                  {/* Hidden in a read-only thread — a reply cue above a closed
-                      composer would be an invitation to nowhere. */}
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      onClick={() => startReply(r)}
-                      aria-label={`Reply to ${r.mine ? "your message" : r.senderName}`}
-                      title="Reply"
-                      className="mb-1 shrink-0 rounded-full p-1.5 text-faint opacity-0 transition-[opacity,background-color] duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <Reply className="size-3.5" aria-hidden />
-                    </button>
+                  {showMenu && (
+                    <MessageMenu
+                      messageId={r.m.id}
+                      body={r.m.body}
+                      senderLabel={r.mine ? "your message" : r.senderName}
+                      onReply={canReply ? () => startReply(r) : undefined}
+                      canReport={!r.mine}
+                      // Opens into the open side, away from the bubble.
+                      align={r.mine ? "right" : "left"}
+                    />
                   )}
                 </div>
                 {r.lastInRun && (
@@ -1251,6 +1296,33 @@ export function MessageThread({
             This conversation is closed —{" "}
             {members[otherId ?? ""]?.name ?? "they"} is no longer on the work
             team.
+          </p>
+        </div>
+      ) : blockedName && otherId ? (
+        <div className="pb-4 pt-2">
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 py-2 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
+            <span>
+              You blocked {blockedName}. Unblock to message.
+            </span>
+            <button
+              type="button"
+              disabled={unblocking}
+              onClick={async () => {
+                setUnblocking(true);
+                const res = await unblockUser(otherId);
+                setUnblocking(false);
+                if (!res.ok) {
+                  haptic("error");
+                  toastError(res.message);
+                  return;
+                }
+                haptic("success");
+                toastSuccess(`Unblocked ${blockedName}.`);
+              }}
+              className={buttonClasses("ghost", "sm")}
+            >
+              {unblocking ? "Unblocking…" : "Unblock"}
+            </button>
           </p>
         </div>
       ) : (

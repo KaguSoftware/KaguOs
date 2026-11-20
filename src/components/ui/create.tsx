@@ -202,7 +202,7 @@ export function CreateOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className={cn("fixed inset-0 z-40 overflow-y-auto bg-bg")}
+      className={cn("fixed inset-0 z-40 overflow-y-auto bg-bg pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]")}
     >
       <div className="mx-auto max-w-xl animate-overlay-in px-6 py-10 md:py-16">
         <div className="mb-8 flex items-start justify-between gap-3">

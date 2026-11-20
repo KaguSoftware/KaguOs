@@ -714,7 +714,7 @@ export default async function DashboardPage() {
                 >
                   {SECTION_LABELS[s.section].replace("Kagu ", "")}
                   <ArrowUpRight
-                    className="size-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                    className="size-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100 touch:opacity-100"
                     aria-hidden
                   />
                 </span>

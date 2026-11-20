@@ -418,7 +418,7 @@ export function Pinboard({
                   // Controls sit in the corner and fade in on hover — on touch,
                   // where there is no hover, focus-within still reveals them and
                   // they are always in the tab order.
-                  <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                  <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
                     <button
                       type="button"
                       onClick={() => openComposer(note)}

@@ -152,7 +152,7 @@ export function FailSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="fail-sheet-title"
-        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-xl border border-line bg-surface p-5 shadow-xl sm:max-w-lg sm:rounded-xl"
+        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-xl border border-line bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:max-w-lg sm:rounded-xl"
         onPaste={(e) => {
           const files = e.clipboardData?.files;
           if (!files || files.length === 0) return;

@@ -13,6 +13,7 @@ import {
 	getUserId,
 	homeFor,
 	isClient,
+	isReviewAccount,
 } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { getPresence } from "@/lib/data/presence";
@@ -28,6 +29,7 @@ import { ShowcaseBanner } from "@/components/shell/showcase";
 import { DailyIntro } from "@/components/shell/daily-intro";
 import { ToastProvider } from "@/components/ui/toast";
 import { TitleUnread } from "@/components/shell/title-unread";
+import { NativeSession } from "@/components/shell/native-session";
 import { UnreadDmPopups } from "@/components/shell/unread-dm-popups";
 import { SECTION_LABELS, type Notification } from "@/lib/types";
 
@@ -199,6 +201,13 @@ export default async function AppLayout({
 			{/* Unread in the tab title — this app lives in a background tab, where the
           sidebar badge can't be seen. */}
 			{!ctx.showcase && <TitleUnread count={unreadMessages ?? 0} />}
+			{/* Native app only (no-op on the web): signed-in signal, push token,
+          app-icon badge. Mounted in showcase too — the store reviewer's
+          account is a showcase one and must see the push prompt. */}
+			<NativeSession
+				userId={ctx.userId}
+				unread={ctx.showcase ? 0 : (unreadMessages ?? 0)}
+			/>
 			<div className="flex min-h-dvh flex-col md:flex-row">
 				<Sidebar
 					sections={[...ctx.sections]}
@@ -227,7 +236,9 @@ export default async function AppLayout({
 					tabIndex={-1}
 					className="min-w-0 flex-1 focus:outline-none"
 				>
-					{ctx.showcase && <ShowcaseBanner />}
+					{ctx.showcase && (
+						<ShowcaseBanner locked={isReviewAccount(ctx.profile.email)} />
+					)}
 					{/* Carries the section's colour to everything on the page —
 					    see components/shell/section-accent.tsx. */}
 					<SectionAccentScope

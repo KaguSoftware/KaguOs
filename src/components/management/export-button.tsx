@@ -3,6 +3,7 @@
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { saveBlob } from "@/lib/native-bridge";
 
 /** Quote a CSV cell if it contains a comma, quote, or newline. */
 function csvCell(value: unknown): string {
@@ -40,15 +41,7 @@ export function ExportButton({
       return;
     }
     const csv = toCsv(columns, rows);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8;" }), filename);
     toast.success(`Exported ${rows.length} row${rows.length === 1 ? "" : "s"}.`);
   }
 

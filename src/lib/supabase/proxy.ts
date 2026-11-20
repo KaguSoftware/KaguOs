@@ -1,6 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+/** Routes anyone may open, signed in or not. Keep in step with app/(public). */
+const PUBLIC_PATHS = ["/privacy", "/terms", "/support", "/delete-account"];
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -41,7 +44,15 @@ export async function updateSession(request: NextRequest) {
   const { data: claims } = await supabase.auth.getClaims();
   const user = claims?.claims.sub ? claims.claims : null;
 
-  const isLoginPage = request.nextUrl.pathname.startsWith("/login");
+  const { pathname } = request.nextUrl;
+  const isLoginPage = pathname.startsWith("/login");
+
+  // Legal and support pages (app/(public)) are open to everyone: store
+  // reviewers and not-yet-signed-in people must be able to read the privacy
+  // policy. Unlike /login, signed-in users are NOT bounced away from them.
+  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    return supabaseResponse;
+  }
 
   if (!user && !isLoginPage) {
     const url = request.nextUrl.clone();

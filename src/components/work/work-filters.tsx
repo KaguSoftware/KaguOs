@@ -229,21 +229,21 @@ export function FilterBar({
           options={sortOptions}
           value={state.sort}
           onChange={(v) => set({ sort: v })}
-          className="w-44"
+          className="w-full sm:w-44"
         />
         <Dropdown
           options={sectorWithAll}
           value={state.sector}
           onChange={(v) => set({ sector: v })}
           placeholder="All sectors"
-          className="w-40"
+          className="w-full sm:w-40"
         />
         <Dropdown
           options={typeWithAll}
           value={state.type}
           onChange={(v) => set({ type: v })}
           placeholder="All types"
-          className="w-40"
+          className="w-full sm:w-40"
         />
         {showOwner && (
           <Dropdown
@@ -253,7 +253,7 @@ export function FilterBar({
             ]}
             value={state.owner}
             onChange={(v) => set({ owner: v })}
-            className="w-32"
+            className="w-full sm:w-32"
           />
         )}
       </div>

@@ -463,9 +463,9 @@ export function ContactInteractions({
               name="kind"
               defaultValue="call"
               options={INTERACTION_OPTIONS}
-              className="w-36"
+              className="w-full sm:w-36"
             />
-            <DatePicker name="happened_on" placeholder="Today" className="w-40" />
+            <DatePicker name="happened_on" placeholder="Today" className="w-full sm:w-40" />
           </div>
           <Textarea
             name="summary"

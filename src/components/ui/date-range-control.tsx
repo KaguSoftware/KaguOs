@@ -128,14 +128,14 @@ export function DateRangeControl({
       <div
         role="group"
         aria-label="Custom date range"
-        className="flex items-center gap-2 text-[calc(12px*var(--text-scale,1))] text-faint"
+        className="flex flex-wrap items-center gap-2 text-[calc(12px*var(--text-scale,1))] text-faint"
       >
         <DatePicker
           name="range-from"
           ariaLabel="Range start"
           value={range.from}
           onChange={(iso) => moveEnd("from", iso)}
-          className="w-36"
+          className="w-full sm:w-36"
         />
         <span aria-hidden>to</span>
         <DatePicker
@@ -143,7 +143,7 @@ export function DateRangeControl({
           ariaLabel="Range end"
           value={range.to}
           onChange={(iso) => moveEnd("to", iso)}
-          className="w-36"
+          className="w-full sm:w-36"
         />
       </div>
     </div>

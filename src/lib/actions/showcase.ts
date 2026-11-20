@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient as createIsolatedClient } from "@supabase/supabase-js";
-import { getSessionContext } from "@/lib/data/session";
+import { getSessionContext, isReviewAccount } from "@/lib/data/session";
 import type { ActionResult } from "@/lib/actions/account";
 
 /** Enter showcase mode — the app flips to demo data everywhere. No gate. */
@@ -25,6 +25,15 @@ export async function enterShowcase(): Promise<ActionResult> {
  */
 export async function exitShowcase(password: string): Promise<ActionResult> {
   const ctx = await getSessionContext();
+  // The App Store / Play review login is locked to demo data — no password
+  // opens real data for it. Checked before the password so it isn't a way to
+  // test guesses either. (session.ts pins ctx.showcase on for it as well.)
+  if (isReviewAccount(ctx.profile.email)) {
+    return {
+      ok: false,
+      message: "This is a review account — it can only show demo data.",
+    };
+  }
   if (!password) return { ok: false, message: "Enter your password to exit." };
 
   // Verify the password with an ISOLATED client (no cookie persistence) so the

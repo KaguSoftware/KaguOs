@@ -1325,7 +1325,7 @@ export function DebugBoard({
             sitting. Same `assignee` state the presets write, so My tasks /
             Unassigned still light up when you land on them by hand. */}
         <MultiDropdown
-          className="w-36 shrink-0"
+          className="w-full shrink-0 sm:w-36"
           label="Assignee"
           placeholder="Anyone"
           summaryNoun="people"
@@ -1452,7 +1452,7 @@ export function DebugBoard({
                 wrapped with an explicit accessible name. */}
             <span aria-label="Set state for selected tasks">
               <Dropdown
-                className="w-32"
+                className="w-full sm:w-32"
                 id="bulk-state"
                 value=""
                 placeholder="Set state"
@@ -1469,7 +1469,7 @@ export function DebugBoard({
             </span>
             <span aria-label="Set priority for selected tasks">
               <Dropdown
-                className="w-32"
+                className="w-full sm:w-32"
                 id="bulk-priority"
                 value=""
                 placeholder="Set priority"
@@ -1485,7 +1485,7 @@ export function DebugBoard({
             </span>
             <span aria-label="Move selected tasks to another board">
               <Dropdown
-                className="w-32"
+                className="w-full sm:w-32"
                 id="bulk-board"
                 value=""
                 placeholder="Move to…"
@@ -2010,7 +2010,7 @@ function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))]"
     >
       <button
         type="button"

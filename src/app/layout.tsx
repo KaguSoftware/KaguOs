@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_Arabic } from "next/font/google";
 import { cookies } from "next/headers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { ServiceWorker } from "@/components/shell/service-worker";
 import { dict } from "@/lib/i18n";
 import { LOCALE_COOKIE, dirFor, parseLocale } from "@/lib/locale";
 import "./globals.css";
@@ -60,6 +61,14 @@ export async function generateMetadata(): Promise<Metadata> {
       template: "%s · KaguOs",
     },
     description: dict(locale).appDescription,
+    // iOS ignores most of the manifest; these make "Add to Home Screen" open
+    // full-screen with the right name. `black-translucent` draws the page
+    // under the status bar; the shell pads for it with safe-area insets.
+    appleWebApp: {
+      capable: true,
+      title: "KaguOs",
+      statusBarStyle: "black-translucent",
+    },
   };
 }
 
@@ -80,6 +89,12 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
+  // Edge-to-edge under the notch and home indicator; surfaces pad with
+  // env(safe-area-inset-*) themselves.
+  viewportFit: "cover",
+  // `--bg` as sRGB hex (theme-color doesn't take oklch). Tints the mobile
+  // browser bar and the installed app's title bar to match the page.
+  themeColor: "#020403",
 };
 
 /**
@@ -114,6 +129,7 @@ export default async function RootLayout({
         {children}
         {/* Real-user Core Web Vitals, reported to the Vercel dashboard. */}
         <SpeedInsights />
+        <ServiceWorker />
       </body>
     </html>
   );

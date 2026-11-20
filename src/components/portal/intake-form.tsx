@@ -858,7 +858,7 @@ export function IntakeForm({
       {/* ---- Sticky status. The meter, the save state and where you are, kept
           in view for the whole pack — the single biggest thing the old
           all-on-one-page layout lost the moment you scrolled. */}
-      <div className="sticky top-[57px] z-20 -mx-4 mb-6 md:top-0 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur-md md:-mx-8 md:px-8">
+      <div className="sticky top-[var(--header-h)] z-20 -mx-4 mb-6 md:top-0 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur-md md:-mx-8 md:px-8">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           {/* `dir="auto"`, like every other staff-typed string in the portal:
               the name has no Arabic column, so on an Arabic page it is a Latin

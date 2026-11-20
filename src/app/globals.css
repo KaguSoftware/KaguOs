@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Touch / no-hover devices: `touch:` reveals hover-only controls. */
+@custom-variant touch (@media (hover: none));
+
 /*
  * KaguOs — dark-first, quiet & precise. Single committed theme by design.
  * Palette: neutral near-black surfaces (chroma 0), ink faintly tinted toward
@@ -11,6 +14,9 @@
    * deliberate deep-teal graphite, not dead gray. Chroma stays tiny — the
    * tint is felt, not seen — and rises slightly as surfaces lift, giving the
    * stack real depth instead of flat gray-on-gray. */
+  /* Phone top bar height: 12px padding (or the notch, if larger) + 45px of
+   * content and border. Zero from md up, where the sidebar replaces the bar. */
+  --header-h: calc(45px + max(0.75rem, env(safe-area-inset-top)));
   --bg: oklch(0.1 0.008 165);
   --surface: oklch(0.15 0.01 165);
   --raised: oklch(0.2 0.013 165);
@@ -583,5 +589,11 @@ h3 {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --header-h: 0px;
   }
 }

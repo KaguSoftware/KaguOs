@@ -88,9 +88,9 @@ export default async function MessagesLayout({
     // No LiveRefresh here — the shell's ChatLiveRefresh already watches these
     // tables app-wide, and a second channel would double the socket traffic.
     // Full-bleed (see SectionAccentScope): the whole area beside the sidebar,
-    // full height. 57px is the phone's sticky top bar. Both panes share this
+    // full height. --header-h (globals.css) is the phone's sticky top bar. Both panes share this
     // height and the thread simply fills its column.
-    <div className="flex h-[calc(100dvh-57px)] min-h-0 flex-col md:h-dvh">
+    <div className="flex h-[calc(100dvh-var(--header-h))] min-h-0 flex-col md:h-dvh">
       {/* Renders nothing once this device has answered — see alerts-prompt.tsx. */}
       <ChatAlertsPrompt />
       <MessagesPanes

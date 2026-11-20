@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#020403" />
+    <title>Offline · KaguOs</title>
+    <!--
+      Served by public/sw.js when a page load fails offline. Self-contained on
+      purpose: no fonts, scripts or stylesheets to fetch, because there is no
+      network. Colours are globals.css tokens (--bg, --ink, --muted, --line,
+      --primary) as sRGB hex.
+    -->
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px 16px;
+        background: #020403;
+        color: #ebf0ed;
+        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { max-width: 22rem; text-align: center; }
+      img { width: 72px; height: 72px; border-radius: 16px; }
+      h1 { font-size: 1.125rem; font-weight: 600; margin: 20px 0 6px; }
+      p { margin: 0 0 24px; color: #b1bab5; }
+      button {
+        font: inherit;
+        font-weight: 600;
+        min-height: 44px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 10px;
+        background: #73edb1;
+        color: #021109;
+        cursor: pointer;
+      }
+      button:focus-visible { outline: 2px solid #ebf0ed; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" />
+      <h1>You're offline</h1>
+      <p>KaguOs needs a connection. Check your network, then try again.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+    <script>
+      // Come back on our own as soon as the connection does.
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>

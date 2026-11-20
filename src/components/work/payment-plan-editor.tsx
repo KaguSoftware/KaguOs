@@ -377,7 +377,7 @@ function AddPaymentRow({
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="w-40">
+        <div className="w-full sm:w-40">
           <span className={LABEL}>Due</span>
           <DatePicker
             key={`add-due-${planId}-${round}`}
@@ -386,7 +386,7 @@ function AddPaymentRow({
             onChange={setDueOn}
           />
         </div>
-        <div className="w-40">
+        <div className="w-full sm:w-40">
           <span className={LABEL}>Amount</span>
           <NumberInput
             key={`add-amount-${planId}-${round}`}

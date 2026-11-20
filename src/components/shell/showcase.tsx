@@ -36,7 +36,11 @@ export function ShowcaseToggle() {
  * account password (verified server-side) so a client being shown the demo
  * can't flip back to real data.
  */
-export function ShowcaseBanner() {
+/**
+ * `locked`: a store-review account (REVIEW_ACCOUNT_EMAILS) — it can never
+ * leave demo data, so the exit control isn't offered at all.
+ */
+export function ShowcaseBanner({ locked = false }: { locked?: boolean }) {
   const router = useRouter();
   const { pending, run } = useAction();
   const [prompting, setPrompting] = useState(false);
@@ -54,7 +58,10 @@ export function ShowcaseBanner() {
   }
 
   return (
-    <div className="sticky top-0 z-20 border-b border-amber/30 bg-amber/10 backdrop-blur-sm">
+    // Sticky on desktop only. On a phone the mobile header is already sticky
+    // at top-0 (and owns the notch inset), so a second sticky bar slid over
+    // it on scroll; here the banner just scrolls away under it.
+    <div className="z-20 border-b border-amber/30 bg-amber/10 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur-sm md:sticky md:top-0">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 md:px-8">
         <span className="flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] font-medium text-amber">
           <Eye className="size-3.5" aria-hidden />
@@ -92,7 +99,7 @@ export function ShowcaseBanner() {
               Cancel
             </Button>
           </form>
-        ) : (
+        ) : locked ? null : (
           <button
             type="button"
             onClick={() => setPrompting(true)}

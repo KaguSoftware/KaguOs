@@ -318,7 +318,7 @@ export function Reminders({
                 <button
                   type="button"
                   onClick={() => remove(item)}
-                  className="text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100"
+                  className="text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100"
                   aria-label="Remove reminder"
                 >
                   <X className="size-3.5" aria-hidden />

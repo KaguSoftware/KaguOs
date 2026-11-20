@@ -13,11 +13,18 @@ import { SectionChip } from "@/components/ui/section-chip";
 import { defaultColorKey, memberColorCss } from "@/lib/colors";
 import { TEXT_SIZE_COOKIE, parseTextSize } from "@/lib/text-size";
 import { type Section } from "@/lib/types";
+import { AppSettingsPanel } from "@/components/account/app-settings";
+import { DeleteAccountForm } from "@/components/account/delete-account";
+import { appSettingsLabels, deleteAccountLabels } from "@/components/account/labels";
+import { LegalLinks } from "@/components/legal/legal-links";
+import { dict } from "@/lib/i18n";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
   const ctx = await getSessionContext();
+  // The team side has no locale; these strings are shared with the portal page.
+  const t = dict("en");
 
   // Seeded from the cookie rather than from the DOM after mount, so the picker
   // shows the right option selected in its first paint — the same reason the
@@ -83,6 +90,12 @@ export default async function AccountPage() {
             )}
           </div>
         </Panel>
+        <AppSettingsPanel labels={appSettingsLabels(t)} />
+        <Panel>
+          <PanelHeader title={t.accountDeleteTitle} />
+          <DeleteAccountForm labels={deleteAccountLabels(t)} />
+        </Panel>
+        <LegalLinks locale="en" />
       </div>
     </>
   );

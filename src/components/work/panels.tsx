@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
+import { ShareButton } from "@/components/ui/share-button";
 import {
   ExternalLink,
   FolderKanban,
@@ -287,6 +288,9 @@ export function ProjectsPanel({
                             <ExternalLink className="size-4" aria-hidden />
                             <span className="sr-only">Production</span>
                           </a>
+                        )}
+                        {project.prod_url && (
+                          <ShareButton url={project.prod_url} title={project.name} />
                         )}
                         {!showClientView && !project.repo_url && !project.prod_url && (
                           <span className="text-faint">—</span>

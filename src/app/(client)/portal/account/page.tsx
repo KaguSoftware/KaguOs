@@ -10,6 +10,10 @@ import { TextSizeForm } from "@/components/account/text-size-form";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { TEXT_SIZE_COOKIE, parseTextSize } from "@/lib/text-size";
 import { dict } from "@/lib/i18n";
+import { AppSettingsPanel } from "@/components/account/app-settings";
+import { DeleteAccountForm } from "@/components/account/delete-account";
+import { appSettingsLabels, deleteAccountLabels } from "@/components/account/labels";
+import { LegalLinks } from "@/components/legal/legal-links";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
@@ -98,6 +102,12 @@ export default async function PortalAccountPage() {
             }}
           />
         </Panel>
+        <AppSettingsPanel labels={appSettingsLabels(t)} />
+        <Panel>
+          <PanelHeader title={t.accountDeleteTitle} />
+          <DeleteAccountForm labels={deleteAccountLabels(t)} />
+        </Panel>
+        <LegalLinks locale={locale} />
       </div>
     </>
   );

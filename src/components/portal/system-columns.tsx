@@ -373,7 +373,7 @@ function StepDrawer({
         aria-modal="true"
         aria-labelledby="portal-step-title"
         className={cn(
-          "absolute inset-y-0 end-0 flex w-full max-w-md flex-col border-s border-line-strong bg-raised/90 shadow-2xl backdrop-blur-md",
+          "absolute inset-y-0 end-0 flex w-full max-w-md flex-col pb-[env(safe-area-inset-bottom)] pe-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] border-s border-line-strong bg-raised/90 shadow-2xl backdrop-blur-md",
           closing
             ? "motion-safe:animate-[sheet-out_180ms_var(--ease-mac)_both] motion-safe:rtl:animate-[sheet-out-rtl_180ms_var(--ease-mac)_both]"
             : "motion-safe:animate-[sheet-in_220ms_var(--ease-mac)_both] motion-safe:rtl:animate-[sheet-in-rtl_220ms_var(--ease-mac)_both]"

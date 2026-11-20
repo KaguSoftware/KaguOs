@@ -261,7 +261,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[max(1rem,min(12vh,12dvh))]"
       onMouseDown={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
@@ -306,7 +306,7 @@ export function CommandPalette({
             {q && loadingContent ? "Searching…" : `Nothing matches “${query}”.`}
           </p>
         ) : (
-          <ul className="max-h-80 overflow-y-auto py-1.5">
+          <ul className="max-h-[min(20rem,50dvh)] overflow-y-auto py-1.5">
             {results.map((item, i) => {
               const Icon = item.icon;
               // Commands are fixed words (DESIGN.md's casing rule); content

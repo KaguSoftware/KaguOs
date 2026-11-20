@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { createClient as createIsolatedClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { canAccess, getUserId, getSessionContext } from "@/lib/data/session";
 import { notifyChatTeam } from "@/lib/actions/notify";
+import { forgetThisDevice } from "@/lib/actions/push";
 import { isValidColorKey } from "@/lib/colors";
 import { dict } from "@/lib/i18n";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
@@ -47,6 +50,9 @@ export type ActionResult = {
 } | null;
 
 export async function signOut() {
+  // Native app: stop pushing this user's notifications to this device. Runs
+  // before the sign-out; it keys off a cookie, not the session.
+  await forgetThisDevice();
   const supabase = await createClient();
   await supabase.auth.signOut();
   // Coming back in is a threshold too — the next login plays the intro again.
@@ -221,4 +227,131 @@ export async function updatePassword(
   }
 
   return { ok: true, message: t.accountPasswordSaved };
+}
+
+/**
+ * Delete your own account — the App Store / Google Play self-service deletion
+ * requirement. What is removed and what is kept is written up for users in
+ * lib/legal.ts (/delete-account); keep the two in step.
+ *
+ * Deliberately NOT behind blockIfShowcase: deleting yourself writes nothing to
+ * the demo set or to anyone else's section, and the App Store reviewer — whose
+ * login is pinned to showcase — must be able to do it.
+ *
+ * Order matters:
+ *   1. Re-check the password on a throwaway, non-persisting client, so the
+ *      check can't touch the real session cookies.
+ *   2. Refuse for the last admin — the company can't lose its only key.
+ *   3. Best effort, never fatal: remove the files this user owns from storage,
+ *      and the screenshot rows that pointed at them; drop their push tokens.
+ *   4. auth.admin.deleteUser — cascades to profiles and on from there (every
+ *      FK to profiles cascades or sets null; 0090 fixed the last one).
+ *   5. Clear the session the way signOut does and land on /login?deleted=1.
+ */
+export async function deleteMyAccount(password: string): Promise<ActionResult> {
+  const t = dict(parseLocale((await cookies()).get(LOCALE_COOKIE)?.value));
+  if (!password) return { ok: false, message: t.accountDeletePasswordRequired };
+
+  const ctx = await getSessionContext();
+  const uid = ctx.userId;
+
+  const verifier = createIsolatedClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } }
+  );
+  const { data: verified, error: authError } =
+    await verifier.auth.signInWithPassword({ email: ctx.profile.email, password });
+  if (authError || verified.user?.id !== uid) {
+    return { ok: false, message: t.accountDeleteWrongPassword };
+  }
+  // The throwaway session has done its job; don't leave a live refresh token.
+  await verifier.auth.signOut({ scope: "local" }).catch(() => {});
+
+  const service = createServiceClient();
+
+  // Read is_admin from the row, not ctx.isAdmin, which is forced false for a
+  // client — the database is the authority on who still holds the key.
+  if (ctx.profile.is_admin) {
+    const { count, error } = await service
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("kind", "member")
+      .eq("is_admin", true)
+      .neq("id", uid);
+    if (error) {
+      console.error("deleteMyAccount: admin count", error);
+      return { ok: false, message: t.accountDeleteFailed };
+    }
+    if (!count) return { ok: false, message: t.accountDeleteLastAdmin };
+  }
+
+  await removeOwnedFiles(service, uid);
+
+  // Cascades from profiles anyway (0088); explicit so a device stops getting
+  // pushes even if the user delete below fails.
+  const { error: tokenError } = await service.from("push_tokens").delete().eq("user_id", uid);
+  if (tokenError) console.error("deleteMyAccount: push_tokens", tokenError);
+
+  const { error: deleteError } = await service.auth.admin.deleteUser(uid);
+  if (deleteError) {
+    console.error("deleteMyAccount: deleteUser", deleteError);
+    return { ok: false, message: t.accountDeleteFailed };
+  }
+
+  // The user no longer exists, so the server-side sign-out call may fail; the
+  // local scope still clears the auth cookies, which is what matters here.
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  (await cookies()).delete(INTRO_COOKIE);
+  redirect("/login?deleted=1");
+}
+
+/**
+ * Best-effort removal of every storage object the user owns, across buckets.
+ * Never throws: a file that can't be removed must not keep someone's account
+ * alive. Lists through public.storage_objects_owned_by (0090, service role
+ * only) because the storage schema isn't exposed over PostgREST; removes
+ * through the Storage API so the bytes go with the rows.
+ */
+async function removeOwnedFiles(
+  service: ReturnType<typeof createServiceClient>,
+  uid: string
+) {
+  try {
+    const { data, error } = await service.rpc("storage_objects_owned_by", { uid });
+    if (error) {
+      console.error("deleteMyAccount: list files", error);
+      return;
+    }
+    const byBucket = new Map<string, string[]>();
+    for (const row of (data ?? []) as { bucket_id: string; name: string }[]) {
+      const list = byBucket.get(row.bucket_id) ?? [];
+      list.push(row.name);
+      byBucket.set(row.bucket_id, list);
+    }
+    for (const [bucket, names] of byBucket) {
+      // The Storage API takes up to 1000 paths per call.
+      for (let i = 0; i < names.length; i += 1000) {
+        const { error: removeError } = await service.storage
+          .from(bucket)
+          .remove(names.slice(i, i + 1000));
+        if (removeError) console.error(`deleteMyAccount: remove ${bucket}`, removeError);
+      }
+    }
+    // Debug screenshots are the one upload whose row outlives its uploader
+    // (0090 sets created_by null). Its file is gone now, so drop the row too
+    // rather than leave a broken thumbnail on the task.
+    const debugFiles = byBucket.get("debug");
+    if (debugFiles?.length) {
+      const { error: rowError } = await service
+        .from("debug_task_images")
+        .delete()
+        .eq("created_by", uid)
+        .in("file_path", debugFiles);
+      if (rowError) console.error("deleteMyAccount: debug_task_images", rowError);
+    }
+  } catch (err) {
+    console.error("deleteMyAccount: files", err);
+  }
 }

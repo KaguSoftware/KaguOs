@@ -1085,7 +1085,7 @@ export function TeamSheet({
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-bg/70 backdrop-blur-sm motion-safe:animate-[overlay-in_150ms_var(--ease-mac)_both]"
       />
-      <div className="relative flex max-h-[85vh] w-full flex-col rounded-t-2xl border-t border-line-strong bg-raised/95 backdrop-blur-md motion-safe:animate-[sheet-up_260ms_var(--ease-mac)_both]">
+      <div className="relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] border-t border-line-strong bg-raised/95 backdrop-blur-md motion-safe:animate-[sheet-up_260ms_var(--ease-mac)_both]">
         {/* Grab handle — the affordance that says "this sheet is dismissible". */}
         <span
           className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong"
@@ -1110,7 +1110,7 @@ export function TeamSheet({
           </span>
         </div>
 
-        <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+        <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
           {sorted.map((p) => {
             const state = stateOf(p.id);
             const text = statusText(p, now);

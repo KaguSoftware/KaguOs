@@ -12,7 +12,89 @@ import {
   type AdminProject,
   type AdminUser,
 } from "@/components/admin/user-row";
+import {
+  ReportsPanel,
+  type AdminReport,
+} from "@/components/admin/reports-panel";
+import { createServiceClient } from "@/lib/supabase/service";
+import { GROUP_LABEL } from "@/lib/messages-shared";
 import type { ProfileKind, Section } from "@/lib/types";
+
+/**
+ * The open chat-report queue (0089), shaped for ReportsPanel.
+ *
+ * The reports come through the admin's own RLS. The reported MESSAGES come
+ * through the service client: an admin's messages_select does not cover a DM
+ * between two other people, and judging a report means reading the line. This
+ * runs only behind requireAdmin() above it.
+ */
+async function getOpenReports(
+  supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"],
+  names: Map<string, string>
+): Promise<AdminReport[]> {
+  const reports = await rowsOrThrow<{
+    id: string;
+    message_id: string;
+    reporter_id: string;
+    reason: string | null;
+    created_at: string;
+  }>(
+    supabase
+      .from("message_reports")
+      .select("id, message_id, reporter_id, reason, created_at")
+      .is("resolved_at", null)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    "message_reports: open"
+  );
+  if (reports.length === 0) return [];
+
+  const ids = [...new Set(reports.map((r) => r.message_id))];
+  const service = createServiceClient();
+  const [{ data: messages }, { data: images }] = await Promise.all([
+    service
+      .from("messages")
+      .select("id, sender_id, recipient_id, body")
+      .in("id", ids),
+    service.from("message_images").select("message_id").in("message_id", ids),
+  ]);
+  const byId = new Map(
+    (messages ?? []).map((m) => [
+      m.id as string,
+      m as {
+        id: string;
+        sender_id: string;
+        recipient_id: string | null;
+        body: string;
+      },
+    ])
+  );
+  const imageCounts = new Map<string, number>();
+  for (const i of images ?? [])
+    imageCounts.set(i.message_id, (imageCounts.get(i.message_id) ?? 0) + 1);
+
+  const nameOf = (id: string | null | undefined) =>
+    (id && names.get(id)) || "Former member";
+
+  return reports.map((r) => {
+    const m = byId.get(r.message_id);
+    return {
+      id: r.id,
+      messageId: r.message_id,
+      excerpt: m ? m.body : null,
+      imageCount: imageCounts.get(r.message_id) ?? 0,
+      where: !m
+        ? "—"
+        : m.recipient_id === null
+          ? GROUP_LABEL
+          : `DM to ${nameOf(m.recipient_id)}`,
+      senderName: m ? nameOf(m.sender_id) : "Unknown",
+      reporterName: nameOf(r.reporter_id),
+      reason: r.reason,
+      createdAt: r.created_at,
+    };
+  });
+}
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -94,6 +176,12 @@ export default async function AdminPage() {
   const team = users.filter((u) => u.kind === "member");
   const clients = users.filter((u) => u.kind === "client");
 
+  // After the roster wave: the excerpts need its names, and the queue is small.
+  const reports = await getOpenReports(
+    ctx.supabase,
+    new Map(profiles.map((p) => [p.id, p.full_name || p.email]))
+  );
+
   return (
     <>
       <PageHeader
@@ -111,6 +199,10 @@ export default async function AdminPage() {
       />
 
       <div className="grid gap-6">
+        {/* First, so an open report is the first thing an admin sees — the
+            notification links straight to #reports. */}
+        <ReportsPanel reports={reports} />
+
         <Panel>
           <PanelHeader title={`Team (${team.length})`} />
           <div>

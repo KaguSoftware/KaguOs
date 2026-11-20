@@ -179,7 +179,7 @@ export function GoalListEditor({
 
             <span
               className={cn(
-                "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none",
+                "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100 motion-reduce:transition-none",
                 isDragged && "opacity-0"
               )}
             >

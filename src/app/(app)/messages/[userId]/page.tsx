@@ -66,13 +66,25 @@ export default async function MessageThreadPage({
   // One wave: the thread + the roster (validates the id, names the header) +
   // for the group, the full audience and everyone's last-read marker — both
   // needed for "seen by" and neither the client can know otherwise.
-  const [thread, presence, members, audience, readMarkers] = await Promise.all([
-    isGroup ? getGroupThread(ctx) : getThread(ctx, userId),
-    getPresence(ctx),
-    getMembersMap(ctx.supabase),
-    isGroup ? getGroupAudience(ctx) : Promise.resolve(null),
-    isGroup ? getGroupReadMarkers(ctx) : Promise.resolve(null),
-  ]);
+  const [thread, presence, members, audience, readMarkers, myBlock] =
+    await Promise.all([
+      isGroup ? getGroupThread(ctx) : getThread(ctx, userId),
+      getPresence(ctx),
+      getMembersMap(ctx.supabase),
+      isGroup ? getGroupAudience(ctx) : Promise.resolve(null),
+      isGroup ? getGroupReadMarkers(ctx) : Promise.resolve(null),
+      // Have I blocked them (0089)? My own rows only — RLS hides the other
+      // direction, which sendMessage reports in words if it ever matters.
+      isGroup
+        ? Promise.resolve(null)
+        : ctx.supabase
+            .from("user_blocks")
+            .select("blocked_id")
+            .eq("blocker_id", ctx.userId)
+            .eq("blocked_id", userId)
+            .maybeSingle(),
+    ]);
+  const blocked = Boolean(myBlock?.data);
 
   const person = isGroup
     ? null
@@ -153,6 +165,7 @@ export default async function MessageThreadPage({
             statusEmoji={person?.status_emoji ?? null}
             statusText={person?.status_text ?? null}
             former={former}
+            blocked={blocked}
           />
         )}
       </header>
@@ -168,6 +181,7 @@ export default async function MessageThreadPage({
         initialUnread={initialUnread}
         audience={audience}
         readMarkers={readMarkers}
+        blockedName={blocked ? partner!.name.split(" ")[0] : null}
       />
     </div>
   );

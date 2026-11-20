@@ -258,7 +258,7 @@ export function NewTaskForm({
                     type="button"
                     onClick={() => unstage(i)}
                     aria-label="Remove image"
-                    className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 focus-visible:opacity-100"
+                    className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100"
                   >
                     <X className="size-3" aria-hidden />
                   </button>

@@ -5,6 +5,7 @@ import { LanguageToggle } from "@/components/portal/language-toggle";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { dict } from "@/lib/i18n";
 import { AccentRule, RiseText } from "@/components/ui/rise-text";
+import { LegalLinks } from "@/components/legal/legal-links";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
@@ -40,9 +41,15 @@ export async function generateMetadata(): Promise<Metadata> {
  * The "KaguOs" wordmark stays Latin in both locales, like `alt="Kagu"` in
  * shell/logo.tsx — it is a brand mark, not a string.
  */
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
   const t = dict(locale);
+  // deleteMyAccount (lib/actions/account.ts) lands here with ?deleted=1.
+  const deleted = (await searchParams).deleted === "1";
 
   return (
     // The front door gets the same display language as the intro it opens
@@ -66,6 +73,14 @@ export default async function LoginPage() {
         </h1>
         <AccentRule color="var(--primary)" delay={300} />
         <div className="motion-safe:animate-[page-in_450ms_var(--ease-mac)_380ms_both]">
+          {deleted && (
+            <p
+              role="status"
+              className="mt-6 rounded-md border border-line bg-raised px-3 py-2 text-[calc(13px*var(--text-scale,1))] text-ink"
+            >
+              {t.loginAccountDeleted}
+            </p>
+          )}
           <p className="mb-6 mt-6 text-sm text-muted">{t.loginBlurb}</p>
           <LoginForm
             labels={{
@@ -79,6 +94,8 @@ export default async function LoginPage() {
           <p className="mt-6 text-[calc(13px*var(--text-scale,1))] text-faint">
             {t.loginNoAccount}
           </p>
+          {/* The stores want the privacy policy reachable before sign-in. */}
+          <LegalLinks locale={locale} className="mt-8" />
         </div>
       </div>
     </main>

@@ -1,12 +1,21 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import {
   blockIfReadOnly,
   canAccess,
   getSessionContext,
+  isClient,
+  type SessionContext,
 } from "@/lib/data/session";
-import { notifyUser } from "@/lib/actions/notify";
+import { notifyAdmins, notifyUser } from "@/lib/actions/notify";
+import { sendPush } from "@/lib/push";
+import { createServiceClient } from "@/lib/supabase/service";
+import {
+  MAX_REPORT_REASON,
+  REMOVED_BODY,
+} from "@/components/messages/moderation";
 import {
   getGroupAudience,
   getGroupThread,
@@ -45,6 +54,76 @@ export type OlderResult = ActionResult & {
  */
 const QUIET_WINDOW_MS = 5 * 60 * 1000;
 
+/** Ids arriving from the browser are checked before they reach a query. */
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Who has blocked `userId`. Service-role because RLS (0089) lets a user read
+ * only the blocks THEY made — "who blocked me" is deliberately not readable from
+ * the browser, but the server needs it to keep a blocker's phone quiet. Fails
+ * open to "nobody": a dropped lookup must not swallow a whole fan-out, and the
+ * database still enforces the DM half of a block on its own.
+ */
+async function blockersOf(userId: string): Promise<Set<string>> {
+  try {
+    const { data } = await createServiceClient()
+      .from("user_blocks")
+      .select("blocker_id")
+      .eq("blocked_id", userId);
+    return new Set((data ?? []).map((r) => r.blocker_id as string));
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Group-chat push. The group never rings the BELL (see sendMessage), but a
+ * phone in a pocket has no sidebar badge, so app users get a push: the chat
+ * audience (admins ∪ chat members — notifyChatTeam's roster), minus the sender,
+ * anyone who blocked the sender, and anyone already pushed via a mention bell.
+ * Collapses into one notification stack per thread via threadId.
+ */
+function pushGroupMessage(
+  ctx: SessionContext,
+  text: string,
+  alreadyNotified: string[],
+  blockers: Promise<Set<string>>
+) {
+  after(async () => {
+    try {
+      const [{ data: admins }, { data: chat }, blocked] = await Promise.all([
+        ctx.supabase
+          .from("profiles")
+          .select("id")
+          .eq("kind", "member")
+          .eq("is_admin", true),
+        ctx.supabase
+          .from("section_memberships")
+          .select("user_id")
+          .eq("section", "chat"),
+        blockers,
+      ]);
+      const skip = new Set([ctx.userId, ...alreadyNotified, ...blocked]);
+      const targets = [
+        ...(admins ?? []).map((p) => p.id as string),
+        ...(chat ?? []).map((m) => m.user_id as string),
+      ].filter((id) => !skip.has(id));
+      if (targets.length === 0) return;
+      const first = (ctx.profile.full_name || ctx.profile.email).split(" ")[0];
+      const path = `/messages/${GROUP_THREAD}`;
+      await sendPush(targets, {
+        title: `${first} · ${GROUP_LABEL}`,
+        body: text.slice(0, 120),
+        url: path,
+        threadId: path,
+      });
+    } catch {
+      /* push is best-effort — never fail the send */
+    }
+  });
+}
+
 /** A client-reported pixel dimension, bounded — or null if it isn't usable. */
 function clampDimension(value: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
@@ -77,7 +156,11 @@ export type SendRefsInput = {
  * recipient only when they have no unread from this sender yet — one bell per
  * unread thread, never one per line; it re-arms once they read. The group chat
  * never notifies — for 8 people a busy group day would bury every other
- * notification, and the sidebar badge already carries it.
+ * notification, and the sidebar badge already carries it. (It does send a
+ * native PUSH to app users — see pushGroupMessage — which is not a bell row.)
+ *
+ * Blocks (0089): a DM across a block in either direction is refused with a
+ * plain-words error; the database refuses it too.
  */
 export async function sendMessage(
   recipientId: string | null,
@@ -100,6 +183,8 @@ export async function sendMessage(
     return { ok: false, message: "Write something or attach an image." };
   if (recipientId === ctx.userId)
     return { ok: false, message: "That's you." };
+  if (recipientId !== null && !UUID.test(recipientId))
+    return { ok: false, message: "They don't have access to chat." };
 
   // The client caps attachments too, but the client is not the authority. And a
   // path arriving from the browser must live under this sender's own prefix and
@@ -123,7 +208,7 @@ export async function sendMessage(
     // Recipient must be in the chat audience (admins ∪ work members) — RLS
     // can't cheaply ask that about the OTHER user, so the action does. The two
     // notification inputs ride the same wave, so none of this costs a trip.
-    const [profile, membership, unread, lastMine] = await Promise.all([
+    const [profile, membership, unread, lastMine, blocks] = await Promise.all([
       ctx.supabase
         .from("profiles")
         .select("id, is_admin, kind")
@@ -150,7 +235,32 @@ export async function sendMessage(
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      // A block in EITHER direction (0089). Service-role, because the half
+      // where THEY blocked ME is invisible to my RLS. The pair filter is exact:
+      // blocker <> blocked is a CHECK, so these two `in`s match only the two
+      // orderings of this pair.
+      (async () => {
+        try {
+          return await createServiceClient()
+            .from("user_blocks")
+            .select("blocker_id")
+            .in("blocker_id", [ctx.userId, recipientId])
+            .in("blocked_id", [ctx.userId, recipientId]);
+        } catch {
+          return { data: null };
+        }
+      })(),
     ]);
+    // Not fatal if the lookup failed: messages_insert refuses a DM across a
+    // block on its own; this only exists to say so in words.
+    const blockRows = blocks.data ?? [];
+    if (blockRows.some((b) => b.blocker_id === ctx.userId))
+      return {
+        ok: false,
+        message: "You blocked them. Unblock them to send a message.",
+      };
+    if (blockRows.length > 0)
+      return { ok: false, message: "You can't message this person." };
     // A failed lookup is not a permissions answer. Reporting one as "they're
     // not in the chat audience" told the user their teammate had been removed
     // from Chat when the truth was a dropped request.
@@ -329,10 +439,20 @@ export async function sendMessage(
    * and only for the people deliberately named — the "group chat never notifies"
    * rule is otherwise untouched.
    */
+  // Started once, shared by the mention filter and the group push below.
+  const groupBlockers = recipientId ? null : blockersOf(ctx.userId);
+  const mentioned: string[] = [];
   if (!recipientId && mentions.length > 0) {
     const named = [...new Set(mentions)].filter((id) => id !== ctx.userId);
-    const audience = await getGroupAudience(ctx);
-    const valid = named.filter((id) => audience.includes(id));
+    const [audience, blocked] = await Promise.all([
+      getGroupAudience(ctx),
+      groupBlockers!,
+    ]);
+    // Someone who blocked me can't see this line (messages_select), so a
+    // mention bell would point them at nothing.
+    const valid = named.filter(
+      (id) => audience.includes(id) && !blocked.has(id)
+    );
     if (valid.length > 0) {
       const { error: mentionError } = await ctx.supabase
         .from("message_mentions")
@@ -346,9 +466,21 @@ export async function sendMessage(
             title: `${myName} mentioned you in ${GROUP_LABEL}`,
             href: `/messages/${GROUP_THREAD}`,
           });
+          mentioned.push(id);
         }
       }
     }
+  }
+
+  if (!recipientId) {
+    const preview =
+      clean ||
+      (images.length > 0
+        ? images.length === 1
+          ? "Sent an image"
+          : `Sent ${images.length} images`
+        : "Shared a task");
+    pushGroupMessage(ctx, preview, mentioned, groupBlockers!);
   }
 
   // refresh(), not revalidatePath("/messages"): the docs note that
@@ -517,4 +649,214 @@ export async function markThreadRead(
   // the current tree, layout included, so the badge still drops.
   refresh();
   return { ok: true, message: "Read." };
+}
+
+/* ------------------------------------------------------------------------
+ * Moderation (0089): report a message, block a person, admins resolve.
+ *
+ * Report and block are NOT gated on write access: a view-only chat member can
+ * still be harassed, and protecting yourself is personal state, not section
+ * content (0053's rule). They are gated on chat access, and closed to showcase
+ * and client accounts like every other chat action.
+ * ---------------------------------------------------------------------- */
+
+/** ActionResult minus its `null` arm — these actions always answer. */
+export type ModerationResult = NonNullable<ActionResult>;
+
+async function moderationContext() {
+  const ctx = await getSessionContext();
+  if (ctx.showcase)
+    return {
+      ctx,
+      stop: { ok: false, message: "Not available in showcase." } as ModerationResult,
+    };
+  if (isClient(ctx) || !canAccess(ctx, "chat"))
+    return {
+      ctx,
+      stop: {
+        ok: false,
+        message: "You don't have access to chat.",
+      } as ModerationResult,
+    };
+  return { ctx, stop: null };
+}
+
+/**
+ * Report a message to the admins. RLS only accepts a report on a message the
+ * reporter can actually see and didn't write. One open report per person per
+ * message: a second tap says "already reported" instead of stacking rows.
+ */
+export async function reportMessage(
+  messageId: string,
+  reason: string
+): Promise<ModerationResult> {
+  const { ctx, stop } = await moderationContext();
+  if (stop) return stop;
+  if (!UUID.test(messageId))
+    return { ok: false, message: "That message can't be reported." };
+  const clean = reason.trim().slice(0, MAX_REPORT_REASON) || null;
+
+  const { data: existing, error: lookupError } = await ctx.supabase
+    .from("message_reports")
+    .select("id")
+    .eq("message_id", messageId)
+    .eq("reporter_id", ctx.userId)
+    .is("resolved_at", null)
+    .limit(1)
+    .maybeSingle();
+  if (lookupError)
+    return { ok: false, message: "Couldn't reach the server. Please try again." };
+  if (existing)
+    return { ok: true, message: "Already reported — an admin will look at it." };
+
+  const { error } = await ctx.supabase.from("message_reports").insert({
+    message_id: messageId,
+    reporter_id: ctx.userId,
+    reason: clean,
+  });
+  // The likely cause is RLS: the message is gone, invisible to me, or mine.
+  if (error) return { ok: false, message: "That message can't be reported." };
+
+  const myName = ctx.profile.full_name || ctx.profile.email;
+  notifyAdmins(ctx, {
+    kind: "message",
+    title: `${myName} reported a chat message`,
+    href: "/admin#reports",
+  });
+  return { ok: true, message: "Reported. An admin will review it." };
+}
+
+/**
+ * Block someone: their messages disappear for me (messages_select) and DMs
+ * stop in both directions (messages_insert). Idempotent.
+ */
+export async function blockUser(userId: string): Promise<ModerationResult> {
+  const { ctx, stop } = await moderationContext();
+  if (stop) return stop;
+  if (!UUID.test(userId) || userId === ctx.userId)
+    return { ok: false, message: "That person can't be blocked." };
+
+  const { error } = await ctx.supabase
+    .from("user_blocks")
+    .insert({ blocker_id: ctx.userId, blocked_id: userId });
+  // 23505: already blocked — the outcome the caller asked for.
+  if (error && error.code !== "23505")
+    return { ok: false, message: "Couldn't block them. Please try again." };
+
+  refresh();
+  return { ok: true, message: "Blocked." };
+}
+
+export async function unblockUser(userId: string): Promise<ModerationResult> {
+  const { ctx, stop } = await moderationContext();
+  if (stop) return stop;
+  if (!UUID.test(userId))
+    return { ok: false, message: "That person can't be unblocked." };
+
+  const { error } = await ctx.supabase
+    .from("user_blocks")
+    .delete()
+    .eq("blocker_id", ctx.userId)
+    .eq("blocked_id", userId);
+  if (error)
+    return { ok: false, message: "Couldn't unblock them. Please try again." };
+
+  refresh();
+  return { ok: true, message: "Unblocked." };
+}
+
+/**
+ * Admin: close a report. 'dismissed' closes just this one. 'removed' takes the
+ * message down and closes every open report against it.
+ *
+ * HOW REMOVAL WORKS, and why it isn't a delete. Messages are a record (0042),
+ * and a hard delete would cascade away the reports that justified it and blank
+ * every reply's quote card. So the row stays: its body becomes REMOVED_BODY,
+ * its task card is cleared, and its images go (index rows and bucket objects —
+ * the bytes are what's harmful, not the pointer). The authenticated role has no
+ * grant to do any of that (0045), deliberately, so it runs through the service
+ * client, and only after the explicit admin check below. The UPDATE reaches
+ * open threads over realtime; thread.tsx drops the images when it sees the
+ * marker.
+ */
+export async function resolveReport(
+  reportId: string,
+  resolution: "dismissed" | "removed"
+): Promise<ModerationResult> {
+  const ctx = await getSessionContext();
+  if (!ctx.isAdmin || ctx.showcase)
+    return { ok: false, message: "Only an admin can do that." };
+  if (!UUID.test(reportId) || !["dismissed", "removed"].includes(resolution))
+    return { ok: false, message: "That report can't be resolved." };
+
+  const { data: report, error: reportError } = await ctx.supabase
+    .from("message_reports")
+    .select("id, message_id, resolved_at")
+    .eq("id", reportId)
+    .maybeSingle();
+  if (reportError)
+    return { ok: false, message: "Couldn't reach the server. Please try again." };
+  if (!report) return { ok: false, message: "That report no longer exists." };
+  if (report.resolved_at)
+    return { ok: true, message: "Already resolved." };
+
+  const stamp = {
+    resolved_at: new Date().toISOString(),
+    resolved_by: ctx.userId,
+    resolution,
+  };
+
+  if (resolution === "removed") {
+    const service = createServiceClient();
+    const { data: images, error: imagesError } = await service
+      .from("message_images")
+      .select("file_path")
+      .eq("message_id", report.message_id);
+    if (imagesError)
+      return { ok: false, message: "Couldn't remove the message. Please try again." };
+
+    const { error: bodyError } = await service
+      .from("messages")
+      .update({ body: REMOVED_BODY, task_id: null })
+      .eq("id", report.message_id);
+    if (bodyError)
+      return { ok: false, message: "Couldn't remove the message. Please try again." };
+
+    const paths = (images ?? []).map((i) => i.file_path as string);
+    if (paths.length > 0) {
+      const [{ error: rowsError }, { error: storageError }] = await Promise.all([
+        service.from("message_images").delete().eq("message_id", report.message_id),
+        service.storage.from("chat-images").remove(paths),
+      ]);
+      if (rowsError || storageError) {
+        // The words are already down; say plainly that the pictures aren't,
+        // and leave the report open so Remove can be pressed again.
+        return {
+          ok: false,
+          message: "The text was removed, but its images weren't. Try again.",
+        };
+      }
+    }
+
+    const { error } = await ctx.supabase
+      .from("message_reports")
+      .update(stamp)
+      .eq("message_id", report.message_id)
+      .is("resolved_at", null);
+    if (error)
+      return { ok: false, message: "Removed, but the report didn't close. Try again." };
+  } else {
+    const { error } = await ctx.supabase
+      .from("message_reports")
+      .update(stamp)
+      .eq("id", reportId);
+    if (error)
+      return { ok: false, message: "Couldn't dismiss it. Please try again." };
+  }
+
+  refresh();
+  return {
+    ok: true,
+    message: resolution === "removed" ? "Message removed." : "Report dismissed.",
+  };
 }
