@@ -28,11 +28,11 @@ const hasGoogleServices = existsSync(resolve(__dirname, GOOGLE_SERVICES));
 
 // EAS project ID (needed for builds and Expo push tokens). `eas init` can't
 // edit a dynamic config, so it prints the ID: paste it here (or set EAS_PROJECT_ID).
-// @parsa-mansouri-2/kaguos — https://expo.dev/accounts/parsa-mansouri-2/projects/kaguos
+// @parsa-mansouri/kaguos — https://expo.dev/accounts/parsa-mansouri/projects/kaguos
 const EAS_PROJECT_ID =
-  process.env.EAS_PROJECT_ID || "e7c1eadb-153d-4327-a7cf-30ea28bccb10";
+  process.env.EAS_PROJECT_ID || "d6c22d2a-13ff-4792-b633-7acc22d84a4e";
 /** The Expo account that owns the EAS project (must match the project ID). */
-const EAS_OWNER = "parsa-mansouri-2";
+const EAS_OWNER = "parsa-mansouri";
 
 const FACE_ID_REASON = "KaguOs uses Face ID to unlock the app when App Lock is on.";
 

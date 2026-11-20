@@ -37,5 +37,10 @@
     "ios": "expo run:ios",
     "web": "expo start --web"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "expo-quick-actions": {
+      "@expo/require-utils": "58.0.6"
+    }
+  }
 }
