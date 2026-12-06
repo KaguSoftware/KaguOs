@@ -117,6 +117,8 @@ const BY_PREFIX: [string, AccentKey][] = [
   ["/debug", "debug"],
   ["/comms", "comms"],
   ["/admin", "admin"],
+  ["/assistant", "admin"],
+  ["/urgent", "admin"],
   ["/work", "work"],
 ];
 

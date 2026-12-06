@@ -10,12 +10,16 @@
     "check:demo": "tsx scripts/check-demo-filters.ts",
     "check:principals": "tsx scripts/check-principals.ts",
     "seed:learn": "tsx scripts/seed-learn-levels.ts",
-    "review:account": "tsx scripts/create-review-account.ts"
+    "review:account": "tsx scripts/create-review-account.ts",
+    "test": "vitest run",
+    "test:assistant-db": "bash scripts/test-assistant-db.sh"
   },
   "dependencies": {
+    "@ai-sdk/react": "^4.0.196",
     "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.110.6",
     "@vercel/speed-insights": "^2.0.0",
+    "ai": "^7.1.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.24.0",
     "next": "^16.3.0",
@@ -24,7 +28,8 @@
     "react-dom": "19.2.4",
     "recharts": "^3.9.2",
     "server-only": "^0.0.1",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.6.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -38,6 +43,7 @@
     "supabase": "^2.109.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

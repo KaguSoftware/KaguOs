@@ -7,6 +7,8 @@ import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { getIntakeSummaries } from "@/lib/data/intake";
 import { hasPack } from "@/lib/intake";
 import { PageHeader } from "@/components/shell/page-header";
+import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
+import { isAssistantOwner, markFor } from "@/lib/assistant/urgent";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { LinkButton } from "@/components/ui/link-button";
 import { ProgressMeter } from "@/components/portal/progress-meter";
@@ -119,6 +121,9 @@ export default async function ProjectPage({
           ])
         ).get(id) ?? null;
 
+  // Majed only: "Mark urgent" pushes to his phone when someone else changes the project.
+  const urgentMark = ctx.isAdmin && !ctx.showcase && (await isAssistantOwner()) ? await markFor("project", id) : undefined;
+
   return (
     <>
       <Link
@@ -133,17 +138,20 @@ export default async function ProjectPage({
         text
         description={project.client ? `Client: ${project.client}` : "Internal project"}
         action={
-          <LinkButton href={`/work/projects/${id}/ideas`} variant="outline">
-            <Lightbulb className="size-3.5" aria-hidden />
-            Ideas
-            {/* The count only appears once there's something to see — a "0"
-                next to every project's button is noise, not information. */}
-            {ideaCount > 0 && (
-              <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
-                {ideaCount}
-              </span>
-            )}
-          </LinkButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {urgentMark !== undefined && <MarkUrgentButton entity="project" entityId={id} markId={urgentMark} />}
+            <LinkButton href={`/work/projects/${id}/ideas`} variant="outline">
+              <Lightbulb className="size-3.5" aria-hidden />
+              Ideas
+              {/* The count only appears once there's something to see — a "0"
+                  next to every project's button is noise, not information. */}
+              {ideaCount > 0 && (
+                <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+                  {ideaCount}
+                </span>
+              )}
+            </LinkButton>
+          </div>
         }
       />
 

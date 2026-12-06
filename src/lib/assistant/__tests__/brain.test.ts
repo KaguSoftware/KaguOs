@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BrainError, brainConfigFromEnv, createBrainClient } from "../brain";
+import { DRAFT_ID, HASH, draft } from "./fixtures";
+
+const USER_TOKEN = "user-access-token";
+const SERVICE_ROLE = "service-role-secret-that-must-never-leave";
+
+type Call = { url: string; init: RequestInit };
+
+function fakeFetch(respond: (call: Call) => Response) {
+  const calls: Call[] = [];
+  const fn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const call = { url: String(url), init: init ?? {} };
+    calls.push(call);
+    return respond(call);
+  });
+  return { fetch: fn as unknown as typeof fetch, calls };
+}
+
+const GATE_KEY = "g".repeat(40);
+const config = (f: typeof fetch) => ({
+  baseUrl: "https://brain.example.com",
+  gateKey: GATE_KEY,
+  fetch: f,
+});
+
+const status = {
+  apiVersion: 1,
+  contractVersion: 1,
+  role: "owner",
+  tools: [],
+  claude: { allowed: true, runs: 0, maxRuns: 50, costUsd: 0, maxUsd: 5 },
+  health: null,
+  pendingDrafts: 1,
+};
+
+beforeEach(() => {
+  process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE_ROLE;
+});
+afterEach(() => {
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+});
+
+describe("brain client", () => {
+  it("brain client: sends the user's own token and the gate key, never the service role key", async () => {
+    const { fetch, calls } = fakeFetch(() => Response.json(status));
+    await createBrainClient(config(fetch), USER_TOKEN).status();
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(headers.authorization).toBe(`Bearer ${USER_TOKEN}`);
+    expect(headers["x-assistant-gate-key"]).toBe(GATE_KEY);
+    expect(JSON.stringify(calls)).not.toContain(SERVICE_ROLE);
+  });
+
+  it("brain client: approve sends the payload hash that was on screen", async () => {
+    const { fetch, calls } = fakeFetch(() => Response.json({ draft: { ...draft, status: "executed" } }));
+    const result = await createBrainClient(config(fetch), USER_TOKEN).approve(DRAFT_ID, HASH);
+    expect(calls[0].url).toBe(`https://brain.example.com/v1/drafts/${DRAFT_ID}/approve`);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ payloadHash: HASH });
+    expect(result.status).toBe("executed");
+  });
+
+  it("brain client: passes the brain's error code through, e.g. stale", async () => {
+    const { fetch } = fakeFetch(() => Response.json({ error: { code: "stale", message: "changed" } }, { status: 409 }));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).approve(DRAFT_ID, HASH)).rejects.toMatchObject({ code: "stale", status: 409 });
+  });
+
+  it("brain client: the gate's plain 403 reads as a tunnel problem, not a brain answer", async () => {
+    const { fetch } = fakeFetch(() => new Response("Forbidden", { status: 403 }));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).status()).rejects.toMatchObject({ code: "unreachable" });
+  });
+
+  it("brain client: the brain's own 403 still comes through as the brain's answer", async () => {
+    const { fetch } = fakeFetch(() => Response.json({ error: { code: "forbidden", message: "Admins only" } }, { status: 403 }));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).status()).rejects.toMatchObject({ code: "forbidden", status: 403 });
+  });
+
+  it("brain client: an unreachable Mac reads as unreachable", async () => {
+    const fetch = vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof globalThis.fetch;
+    await expect(createBrainClient(config(fetch), USER_TOKEN).status()).rejects.toMatchObject({ code: "unreachable", status: 503 });
+  });
+
+  it("brain client: rejects a response that doesn't match the API schema", async () => {
+    const { fetch } = fakeFetch(() => Response.json({ drafts: [{ id: "nope" }] }));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).drafts()).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("brain client: refuses a brain on a different API version", async () => {
+    const { fetch } = fakeFetch(() => Response.json({ ...status, apiVersion: 2 }));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).status()).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("brain client: refuses a non-uuid id without calling the brain", async () => {
+    const { fetch, calls } = fakeFetch(() => Response.json({}));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).draft("../status")).rejects.toMatchObject({ code: "invalid_request" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("brain client: refuses a plain-http brain address unless it's this machine", () => {
+    const { fetch } = fakeFetch(() => Response.json({}));
+    expect(() => createBrainClient({ ...config(fetch), baseUrl: "http://brain.example.com" }, USER_TOKEN)).toThrow(BrainError);
+    expect(() => createBrainClient({ ...config(fetch), baseUrl: "http://127.0.0.1:8787" }, USER_TOKEN)).not.toThrow();
+  });
+
+  it("brain client: says the panel isn't connected when the tunnel settings are missing", () => {
+    expect(() => brainConfigFromEnv({})).toThrow(expect.objectContaining({ code: "not_configured" }));
+  });
+
+  it("brain client: refuses a gate key shorter than 32 characters", () => {
+    expect(() => brainConfigFromEnv({ ASSISTANT_BRAIN_URL: "https://brain.example.com", ASSISTANT_BRAIN_KEY: "short" })).toThrow(
+      expect.objectContaining({ code: "not_configured" }),
+    );
+  });
+});

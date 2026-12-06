@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BellRing,
+  Bot,
   Bug,
   ChevronRight,
   Contact as ContactIcon,
@@ -103,6 +105,24 @@ const ADMIN_ITEM: NavItem = {
   href: "/admin",
   label: "Admin",
   icon: ShieldCheck,
+  accent: "admin",
+};
+
+/** The assistant panel (majed-assistant). Admins only, like Admin; the pages
+    404 for everyone else (lib/assistant/access.ts). */
+const ASSISTANT_ITEM: NavItem = {
+  href: "/assistant",
+  label: "Assistant",
+  icon: Bot,
+  accent: "admin",
+};
+
+/** Send Majed an urgent push. For team members without admin; admins have it
+    under Assistant. */
+const URGENT_ITEM: NavItem = {
+  href: "/urgent",
+  label: "Urgent",
+  icon: BellRing,
   accent: "admin",
 };
 
@@ -275,8 +295,8 @@ function MobileMenu({
   }, [close]);
 
   const items: NavItem[] = isAdmin
-    ? [...visible, ADMIN_ITEM]
-    : visible;
+    ? [...visible, ASSISTANT_ITEM, ADMIN_ITEM]
+    : [...visible, URGENT_ITEM];
 
   const firstName = name?.split(" ")[0] ?? "";
   const overdue = pulse.overdue;
@@ -732,17 +752,32 @@ export function Sidebar({
               folding={folding}
             />
           ))}
-          {isAdmin && (
+          {isAdmin ? (
             <>
               <hr className="my-2 border-line" />
               <NavLink
-                item={ADMIN_ITEM}
+                item={ASSISTANT_ITEM}
                 index={visible.length}
                 pathname={pathname}
                 collapsed={collapsed}
                 folding={folding}
               />
+              <NavLink
+                item={ADMIN_ITEM}
+                index={visible.length + 1}
+                pathname={pathname}
+                collapsed={collapsed}
+                folding={folding}
+              />
             </>
+          ) : (
+            <NavLink
+              item={URGENT_ITEM}
+              index={visible.length}
+              pathname={pathname}
+              collapsed={collapsed}
+              folding={folding}
+            />
           )}
         </nav>
         {presence && presence.length > 0 && (

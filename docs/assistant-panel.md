@@ -1,0 +1,113 @@
+# Assistant panel
+
+Majed's personal assistant inside Kagu OS: a chat, an approvals inbox and urgent
+pushes. The assistant itself (the "brain") runs on Majed's Mac and lives in the
+`majed-assistant` repo. This repo only holds the panel.
+
+## Who sees what
+
+| Who | Sees |
+| --- | --- |
+| Majed (the owner) | Chat, Approvals, Urgent (his marks and every urgent push), "Mark urgent" buttons on debug tasks, projects and ideas |
+| Other admins (Parsa) | Chat with the Kagu-work tools only, Urgent (send Majed an alert, see the ones they sent). No approvals, no private sources |
+| Team members without admin | No panel (the pages 404). An **Urgent** item in the sidebar to send Majed an alert |
+| Clients | Nothing. The (app) layout sends them away and the database refuses them |
+
+The brain makes the same checks again on every request. It verifies the Kagu OS
+login token with Supabase and reads `profiles.is_admin` as that user.
+
+## How a message travels
+
+```
+phone / browser ──▶ Kagu OS on Vercel ──▶ Tailscale Funnel ──▶ gate (127.0.0.1:8789) ──▶ brain (127.0.0.1:8787)
+      useChat         /api/assistant/chat     https *.ts.net      checks the gate key,     checks the Kagu OS login
+                      forwards the user's                         only /health and /v1/
+                      own access token
+```
+
+- `src/lib/assistant/brain.ts` is the only code that calls the brain. It sends
+  the signed-in user's own Supabase access token plus the gate key, and never
+  the service role key.
+- `scripts/assistant-tunnel/gate.ts` is the gate on Majed's Mac. Tailscale
+  Funnel makes the Mac reachable from the internet, so the gate refuses any
+  request without the key (403) and any path other than `/health` and `/v1/`
+  (404). The brain's MCP port is never reachable. Why Tailscale and not
+  Cloudflare Tunnel: a Cloudflare hostname needs the domain's DNS on
+  Cloudflare, and kagusoftware.com stays on Vercel.
+- `src/lib/assistant/brain-api.ts` is a copy of the brain's v1 API schemas. The
+  brain owns that API. Change it there first (that needs Majed's OK), then here.
+- `src/lib/assistant/translate.ts` turns the brain's events into the Vercel AI
+  SDK stream that `useChat` reads. When a turn finishes, its final answer
+  replaces whatever text streamed before it.
+- The mobile app is the website inside a WebView, so the panel works in the app
+  as it is. A push's `data.url` opens the right page when tapped.
+
+## Urgent pushes
+
+Pushes only ever go to Majed's devices, and the database sends them
+(`supabase/migrations/20261206084520_assistant_panel.sql`):
+
+- **Mark urgent.** Majed marks a debug task, milestone, project, test case,
+  reminder or idea. A trigger watches its status columns. When someone else
+  changes one, Majed gets a push like "Parsa changed state: open → done". His
+  own changes don't push.
+- **From a coworker.** `assistant_send_urgent` lets any member send one.
+  There's a limit of 5 per sender every 10 minutes, and links can only point
+  inside Kagu OS.
+- **From Majed's Mac.** `assistant_push_to_owner` is for the brain, signed in as
+  Majed: the WhatsApp watcher, the health check and finished coding tasks. The
+  alert text goes to Expo and is never stored.
+
+A coworker's session can't read Majed's push tokens, and the panel must not use
+the service role key. So `assistant.deliver()` (SECURITY DEFINER) reads only
+the owner's tokens and gives the request to `pg_net`, which sends it after the
+transaction commits. If Expo's enhanced push security is on, put its access
+token in Vault as `expo_access_token`.
+
+## Going live
+
+1. **Apply the migration** to the KaguOs Supabase project. Done on 2026-12-06:
+   `supabase/migrations/20261206084520_assistant_panel.sql` turned on `pg_net`
+   and set Majed's user id as the owner. `20261205122753_assistant_schema.sql`
+   was applied earlier from majed-assistant; it's here so the repo matches the
+   database.
+2. **The gate key.** A random 48-character key in Majed's Keychain:
+   ```sh
+   security add-generic-password -s assistant-gate -a "$USER" -w "$(openssl rand -base64 48 | tr -d '\n/+=' | cut -c1-48)"
+   ```
+3. **Run the gate** as a launchd agent, from a copy outside the repo so it
+   keeps running whatever branch is checked out:
+   ```sh
+   mkdir -p ~/.assistant-gate
+   cp scripts/assistant-tunnel/gate.ts ~/.assistant-gate/gate.ts
+   cp scripts/assistant-tunnel/com.majed.assistant.gate.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.majed.assistant.gate.plist
+   ```
+   Its log is `/tmp/com.majed.assistant.gate.log`.
+4. **Tailscale Funnel.** Install the Tailscale app and sign in, then:
+   ```sh
+   tailscale funnel --bg 8789
+   ```
+   The first time, it prints a link to allow Funnel for the tailnet. The public
+   address is `https://<mac-name>.<tailnet>.ts.net` (`tailscale funnel status`
+   shows it). Funnel's setting survives restarts.
+5. **Set the env vars** in Vercel (project `kagu-os`, Production and Preview):
+   - `ASSISTANT_BRAIN_URL`: the ts.net address
+   - `ASSISTANT_BRAIN_KEY`: the gate key. To copy it without showing it:
+     `security find-generic-password -s assistant-gate -w | tr -d '\n' | pbcopy`
+6. **Check from outside:** `bash scripts/assistant-tunnel/check.sh` with both
+   variables set. All four lines should say ok.
+7. **Deploy**, then on the phone open Kagu OS → Assistant, ask for something
+   that needs a write (such as "remind me to buy milk tomorrow") and approve
+   the draft.
+
+## Tests
+
+- `npm test` runs the Vitest suite: the brain client, the SSE reader, the
+  translator, and the safety tests (admin gate, chat route, no service role key
+  in panel code).
+- `npm run test:assistant-db` runs the database safety tests in a throwaway
+  Docker Postgres. It never touches the hosted project. They check that alerts
+  reach only the owner's tokens, that clients and anonymous callers are
+  refused, the rate limit, that the owner's own changes don't push, and that
+  self-alerts store no text.

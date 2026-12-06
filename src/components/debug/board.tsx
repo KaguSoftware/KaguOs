@@ -248,6 +248,7 @@ export function DebugBoard({
   isAdmin,
   showcase,
   canMessage,
+  urgentMarks,
   suggestOptions,
   focusItems,
   initialImages,
@@ -262,6 +263,8 @@ export function DebugBoard({
   showcase: boolean;
   /** The viewer can open /messages — powers each row's "Message author". */
   canMessage: boolean;
+  /** Majed only (null for everyone else): task id → urgent mark id. */
+  urgentMarks?: Record<string, string> | null;
   /** Work members to "suggest for" from the edit form. Empty outside the work team. */
   suggestOptions: { value: string; label: string }[];
   /** Every active focus item, rank-ordered. Empty = no focus set. */
@@ -1594,6 +1597,7 @@ export function DebugBoard({
                 meId={meId}
                 isAdmin={isAdmin}
                 canMessage={canMessage}
+                urgentMarks={urgentMarks}
                 projects={projects}
                 suggestOptions={suggestOptions}
                 foundCount={foundCounts[task.id] ?? 0}

@@ -6,6 +6,8 @@ import { requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
+import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
+import { isAssistantOwner, markFor } from "@/lib/assistant/urgent";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import {
@@ -78,6 +80,9 @@ export default async function IdeaPage({
     | 1;
   const commentList = comments as IdeaComment[];
 
+  // Majed only: "Mark urgent" pushes to his phone when someone else changes the idea.
+  const urgentMark = ctx.isAdmin && !ctx.showcase && (await isAssistantOwner()) ? await markFor("idea", idea.id) : undefined;
+
   return (
     <>
       <Link
@@ -92,7 +97,10 @@ export default async function IdeaPage({
         title={idea.title}
         description={formatDate(idea.created_at)}
         action={
-          <VoteControl ideaId={idea.id} state={{ mine, up, down }} />
+          <div className="flex flex-wrap items-center gap-2">
+            {urgentMark !== undefined && <MarkUrgentButton entity="idea" entityId={idea.id} markId={urgentMark} />}
+            <VoteControl ideaId={idea.id} state={{ mine, up, down }} />
+          </div>
         }
       />
 

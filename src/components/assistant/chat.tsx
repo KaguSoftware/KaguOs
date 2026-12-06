@@ -1,0 +1,281 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { ArrowUp, Square, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { rateTurn } from "@/lib/actions/assistant";
+import type { AssistantUIMessage } from "@/lib/assistant/translate";
+import { cn } from "@/lib/utils";
+import { DraftCard } from "./draft-card";
+
+const STOP_NOTES = {
+  step_cap: "Stopped after 8 tool calls; this is what it found so far.",
+  claude_limit: "Today's Claude limit is reached.",
+  error: "Something went wrong on the assistant's side.",
+} as const;
+
+/** The conversation id rides along with every assistant message's metadata. */
+function lastConversationId(messages: AssistantUIMessage[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const id = messages[i].metadata?.conversationId;
+    if (id) return id;
+  }
+  return undefined;
+}
+
+function textOf(message: AssistantUIMessage): string {
+  return message.parts
+    .filter((p): p is Extract<typeof p, { type: "text" }> => p.type === "text")
+    .map((p) => p.text)
+    .join("");
+}
+
+/** The brain keeps the history, so each request carries only the newest message and the conversation id. */
+const transport = new DefaultChatTransport<AssistantUIMessage>({
+  api: "/api/assistant/chat",
+  prepareSendMessagesRequest: ({ messages, body }) => {
+    const last = messages[messages.length - 1];
+    const conversationId = typeof body?.conversationId === "string" ? body.conversationId : undefined;
+    return { body: { message: last ? textOf(last) : "", ...(conversationId ? { conversationId } : {}) } };
+  },
+});
+
+export function AssistantChat({
+  initialMessages,
+  isOwner,
+  offline,
+}: {
+  initialMessages: AssistantUIMessage[];
+  isOwner: boolean;
+  offline: string | null;
+}) {
+  const { messages, sendMessage, status, stop, error, setMessages } = useChat<AssistantUIMessage>({
+    messages: initialMessages,
+    transport,
+  });
+
+  // The conversation id comes back on every answer; "New conversation" clears the messages, and with them the id.
+  const conversationId = lastConversationId(messages);
+
+  // Put it in the URL so a reload on the phone keeps the thread.
+  useEffect(() => {
+    if (!conversationId) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("c") === conversationId) return;
+    url.searchParams.set("c", conversationId);
+    window.history.replaceState(null, "", url);
+  }, [conversationId]);
+
+  const [input, setInput] = useState("");
+  const busy = status === "submitted" || status === "streaming";
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [messages, status]);
+
+  function submit() {
+    const text = input.trim();
+    if (!text || busy) return;
+    setInput("");
+    void sendMessage({ text }, { body: conversationId ? { conversationId } : {} });
+  }
+
+  function newChat() {
+    stop();
+    setMessages([]);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("c");
+    window.history.replaceState(null, "", url);
+  }
+
+  return (
+    <div className="flex min-h-[calc(100dvh-16rem)] flex-col">
+      {offline && (
+        <p className="mb-4 rounded-md border border-amber/25 bg-amber/10 px-3 py-2 text-[13px] text-amber" role="status">
+          {offline}
+        </p>
+      )}
+
+      <div className="flex-1 space-y-5" aria-live="polite" aria-busy={busy}>
+        {messages.length === 0 && (
+          <div className="py-10 text-center text-muted">
+            <p className="text-[15px]">Ask about your day, your projects or your mail.</p>
+            <p className="mt-1 text-[13px] text-faint">
+              Qwen answers by default. Start with &ldquo;ask Claude&rdquo; for harder jobs.
+            </p>
+          </div>
+        )}
+        {messages.map((m) => (m.role === "user" ? <UserBubble key={m.id} text={textOf(m)} /> : <AssistantTurn key={m.id} message={m} isOwner={isOwner} streaming={busy && m.id === messages[messages.length - 1]?.id} />))}
+        {status === "submitted" && <p className="text-[13px] text-faint motion-safe:animate-pulse">Thinking…</p>}
+        {error && (
+          <p className="text-[13px] text-danger" role="alert">
+            {friendlyError(error)}
+          </p>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <form
+        className="sticky bottom-0 mt-6 border-t border-line bg-bg pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <div className="flex items-end gap-2">
+          <label htmlFor="assistant-input" className="sr-only">
+            Message the assistant
+          </label>
+          <textarea
+            id="assistant-input"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            rows={Math.min(6, Math.max(1, input.split("\n").length))}
+            maxLength={20_000}
+            placeholder="Message the assistant"
+            className="min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-line bg-raised px-3 py-2.5 text-[16px] text-ink placeholder:text-faint focus:border-primary-dim focus:outline-none"
+          />
+          {busy ? (
+            <Button type="button" variant="outline" onClick={() => stop()} aria-label="Stop" className="h-11 w-11 shrink-0 p-0">
+              <Square className="size-4" aria-hidden />
+            </Button>
+          ) : (
+            <Button type="submit" variant="primary" disabled={!input.trim()} aria-label="Send" className="h-11 w-11 shrink-0 p-0">
+              <ArrowUp className="size-5" aria-hidden />
+            </Button>
+          )}
+        </div>
+        {messages.length > 0 && !busy && (
+          <button type="button" onClick={newChat} className="mt-2 text-xs text-faint hover:text-muted">
+            New conversation
+          </button>
+        )}
+      </form>
+    </div>
+  );
+}
+
+function friendlyError(error: Error): string {
+  // The route answers errors as { error: { message } }; useChat hands us the body text.
+  try {
+    const parsed = JSON.parse(error.message) as { error?: { message?: string } };
+    if (parsed.error?.message) return parsed.error.message;
+  } catch {
+    /* not JSON */
+  }
+  return error.message || "Something went wrong. Try again.";
+}
+
+function UserBubble({ text }: { text: string }) {
+  return (
+    <div className="flex justify-end">
+      <p className="max-w-[85%] rounded-lg bg-raised px-3 py-2 text-[15px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+        {text}
+      </p>
+    </div>
+  );
+}
+
+function AssistantTurn({ message, isOwner, streaming }: { message: AssistantUIMessage; isOwner: boolean; streaming: boolean }) {
+  const meta = message.metadata ?? {};
+  const text = textOf(message);
+  const tools = message.parts.filter((p) => p.type === "data-tool");
+  const drafts = message.parts.filter((p) => p.type === "data-draft");
+  const stopNote = meta.stopReason && meta.stopReason !== "answered" ? STOP_NOTES[meta.stopReason] : null;
+
+  return (
+    <div className="max-w-full">
+      <div className="mb-1 flex items-center gap-2">
+        {meta.model && <Badge tone={meta.model === "claude" ? "info" : "neutral"}>{meta.model === "claude" ? "Claude" : "Qwen"}</Badge>}
+        {tools.length > 0 && (
+          <span className="text-xs text-faint">
+            {tools.length} tool {tools.length === 1 ? "call" : "calls"}
+          </span>
+        )}
+      </div>
+
+      {tools.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Tools used">
+          {tools.map((t, i) => (
+            <li key={i}>
+              <span
+                className={cn(
+                  "inline-flex rounded-full border px-2 py-px font-mono text-[12px]",
+                  t.data.ok ? "border-line text-muted" : "border-danger/30 text-danger",
+                )}
+                title={t.data.ok ? `${t.data.durationMs} ms` : (t.data.errorCode ?? "failed")}
+              >
+                {t.data.tool}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {text && <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{text}</p>}
+      {streaming && !text && tools.length === 0 && <p className="text-[13px] text-faint motion-safe:animate-pulse">Working…</p>}
+
+      {drafts.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {drafts.map((d) => (
+            <DraftCard key={d.data.id} draft={d.data} canDecide={isOwner} compact />
+          ))}
+        </div>
+      )}
+
+      {stopNote && <p className="mt-2 text-xs text-amber">{stopNote}</p>}
+      {!streaming && meta.turnId && <Rating turnId={meta.turnId} />}
+    </div>
+  );
+}
+
+function Rating({ turnId }: { turnId: string }) {
+  const [rated, setRated] = useState<"up" | "down" | null>(null);
+  const [pending, startTransition] = useTransition();
+  const toast = useToast();
+
+  function rate(rating: "up" | "down") {
+    setRated(rating);
+    startTransition(async () => {
+      const result = await rateTurn(turnId, rating).catch(() => ({ ok: false as const, message: "Couldn't save the rating." }));
+      if (!result.ok) {
+        setRated(null);
+        toast.error(result.message);
+      }
+    });
+  }
+
+  return (
+    <div className="mt-1.5 flex gap-1">
+      {(["up", "down"] as const).map((r) => {
+        const Icon = r === "up" ? ThumbsUp : ThumbsDown;
+        return (
+          <button
+            key={r}
+            type="button"
+            disabled={pending || rated !== null}
+            onClick={() => rate(r)}
+            aria-label={r === "up" ? "Good answer" : "Bad answer"}
+            aria-pressed={rated === r}
+            className={cn(
+              "rounded-md p-1.5 text-faint hover:bg-raised hover:text-muted disabled:hover:bg-transparent",
+              rated === r && "text-primary-dim",
+            )}
+          >
+            <Icon className="size-3.5" aria-hidden />
+          </button>
+        );
+      })}
+    </div>
+  );
+}

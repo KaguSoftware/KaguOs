@@ -38,6 +38,7 @@ import { createClient } from "@/lib/supabase/client";
 import { TaskImages } from "@/components/debug/task-images";
 import { TaskNotes } from "@/components/debug/task-notes";
 import { addDays, cn, formatDate, todayInIstanbul } from "@/lib/utils";
+import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
 import type {
 	DebugKind,
 	DebugPriority,
@@ -150,6 +151,7 @@ export function TaskRow({
 	meId,
 	isAdmin,
 	canMessage,
+	urgentMarks,
 	projects,
 	suggestOptions,
 	projectName,
@@ -174,6 +176,8 @@ export function TaskRow({
 	isAdmin: boolean;
 	/** The viewer can open /messages (work section, not showcase). */
 	canMessage: boolean;
+	/** Majed only (null for everyone else): his urgent marks, task id → mark id. */
+	urgentMarks?: Record<string, string> | null;
 	projects: { id: string; name: string }[];
 	/** Work members to "suggest for". Empty outside the work team. */
 	suggestOptions: { value: string; label: string }[];
@@ -971,6 +975,14 @@ export function TaskRow({
 							{/* Ask the person who filed it, in Messages, with the task quoted
                   — the alternative was re-typing the title into a chat by hand
                   every time a task needed a clarifying question. */}
+							{urgentMarks && (
+								<MarkUrgentButton
+									entity="debug_task"
+									entityId={task.id}
+									markId={urgentMarks[task.id] ?? null}
+									className={ACTION_HEIGHT}
+								/>
+							)}
 							{author && (
 								<Button
 									variant="ghost"

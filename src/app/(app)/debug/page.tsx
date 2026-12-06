@@ -5,6 +5,7 @@ import { canAccess, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
+import { ownerMarksFor } from "@/lib/assistant/urgent";
 import { DebugBoard } from "@/components/debug/board";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { LinkButton } from "@/components/ui/link-button";
@@ -94,6 +95,9 @@ export default async function DebugPage() {
 
   const focusItems = (focusRes ?? []) as DebugFocus[];
 
+  // Only admins can be the assistant's owner, so nobody else pays for the lookup.
+  const urgentMarks = ctx.isAdmin && !ctx.showcase ? await ownerMarksFor("debug_task") : null;
+
   const suggestOptions = canAccess(ctx, "work")
     ? workMemberships
         .map((m) => ({ value: m.user_id, label: members[m.user_id]?.name }))
@@ -130,6 +134,7 @@ export default async function DebugPage() {
           // Messages sits behind the CHAT gate (0052) and is closed in showcase —
           // "Message author" only renders where the jump can actually land.
           canMessage={!ctx.showcase && canAccess(ctx, "chat")}
+          urgentMarks={urgentMarks}
           suggestOptions={suggestOptions}
           focusItems={focusItems}
           initialImages={images as DebugTaskImage[]}

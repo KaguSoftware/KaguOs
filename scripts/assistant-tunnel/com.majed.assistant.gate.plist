@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Keeps the assistant gate (gate.ts) running on Majed's Mac, next to the
+  brain's own launchd service. Tailscale Funnel sends the public https
+  address to this gate, and the gate passes only keyed /health and /v1/
+  requests to the brain. docs/assistant-panel.md has the install steps.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.majed.assistant.gate</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>/Users/majedahdab/.assistant-gate/gate.ts</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/com.majed.assistant.gate.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/com.majed.assistant.gate.log</string>
+</dict>
+</plist>
