@@ -38,6 +38,27 @@ export const turn: ChatEvent[] = [
   },
 ];
 
+/** What was actually said before Majed talked over the answer; the brain stores only this. */
+export const SPOKEN = "Tomorrow you have the design review at ten.";
+
+/** A turn Majed cut off: the brain keeps the spoken text and says `interrupted` (opt-in clients only). */
+export const interruptedTurn: ChatEvent[] = [
+  { type: "turn.started", turnId: TURN, conversationId: CONVERSATION, model: "qwen", reason: "default" },
+  { type: "text.delta", text: SPOKEN },
+  { type: "text.delta", text: " Then lunch with" },
+  {
+    type: "turn.finished",
+    turnId: TURN,
+    conversationId: CONVERSATION,
+    model: "qwen",
+    answer: SPOKEN,
+    stopReason: "interrupted",
+    toolCalls: 0,
+    durationMs: 1200,
+    costUsd: null,
+  },
+];
+
 export function sse(events: unknown[]): string {
   return events.map((e) => `event: ${(e as { type: string }).type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
 }

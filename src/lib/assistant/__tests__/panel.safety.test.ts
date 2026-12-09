@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BrainError } from "../brain";
-import { CONVERSATION, TURN, chunked, liveRoom, sse, turn } from "./fixtures";
+import { CONVERSATION, SPOKEN, TURN, chunked, interruptedTurn, liveRoom, sse, turn } from "./fixtures";
 
 const root = join(__dirname, "../../../..");
 
@@ -134,6 +134,23 @@ describe("assistant panel safety: chat route", () => {
     expect(text).toContain(`"messageId":"${TURN}"`);
     expect(text).toContain("I drafted the note. Approve it in the inbox.");
     expect(text).toContain('"type":"data-draft"');
+  });
+
+  it("chat route: opts in to interrupted and streams a cut-off turn as an answer with the spoken text", async () => {
+    let headers: Record<string, string> | undefined;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      headers = init?.headers as Record<string, string>;
+      return new Response(chunked(sse(interruptedTurn)), { headers: { "content-type": "text/event-stream" } });
+    });
+    const { POST } = await import("@/app/api/assistant/chat/route");
+    const response = await POST(new Request("http://x/api/assistant/chat", { method: "POST", body: JSON.stringify({ message: "what's tomorrow" }) }));
+    const text = await response.text();
+    fetchSpy.mockRestore();
+
+    expect(headers?.["x-assistant-stop-reasons"]).toBe("interrupted");
+    expect(text).toContain('"stopReason":"interrupted"');
+    expect(text).toContain(`"delta":${JSON.stringify(SPOKEN)}`);
+    expect(text).not.toContain('"type":"error"');
   });
 
   it("chat route: an offline brain answers 503 with a plain message", async () => {

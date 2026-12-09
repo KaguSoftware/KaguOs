@@ -72,7 +72,13 @@ Majed only: a "Talk live" button above the chat input starts a hands-free conver
 2. The brain answers with `{ url, token, room, identity, expiresAt }`: one new room, for 15 minutes, at `wss://<mac>.<tailnet>.ts.net:7443`. The phone connects to it directly, so **Tailscale must be on on the phone**. The audio never goes through Kagu OS or Vercel.
 3. The page joins with `livekit-client` (microphone on, echo cancellation) and shows the agent's state: listening, thinking, speaking.
 
+On iOS, Safari plays audio and opens the microphone only from inside a tap, and the token request takes longer than it waits. So the tap creates the room and calls `startAudio()` and `createLocalAudioTrack()` before anything is awaited; the microphone is published once the room is joined. If audio is still blocked, a "Tap to hear the assistant" button appears.
+
 It ends by itself, and says why, if the assistant doesn't join within 12 seconds, leaves, or the connection drops, after 5 minutes of listening without speech, or when the app goes to the background. If the Mac's live voice isn't running, the brain's 503 message is shown as it is (for example "Worker is not running on the Mac").
+
+### Interrupted answers
+
+Talking over an answer stops it. The brain then keeps only the part that was said, with the stop reason `interrupted`, so the next turn's context holds only that. The panel opts in to it (`X-Assistant-Stop-Reasons: interrupted` on every brain call, `src/lib/assistant/brain.ts`) and shows such an answer as it is, with a small "interrupted" label, not as an error. The same goes for the panel's own Stop button: the turn keeps the text streamed so far instead of "Stopped.". A live conversation is a conversation like any other, so `/assistant?c=<conversation id>` shows its turns.
 
 In the iOS/Android app it needs version 1.1.0 or newer, which adds the microphone permission. Older versions show "Update the Kagu OS app for live talk, or open Kagu OS in Safari or Chrome". The logic is in `src/lib/assistant/live-talk.ts`, the button in `src/components/assistant/live-talk-button.tsx`, and the Mac side in majed-assistant's `packages/voice-live/README.md`.
 

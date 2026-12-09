@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { DraftCard } from "./draft-card";
 import { LiveTalkButton } from "./live-talk-button";
 
+/** `interrupted` gets a label instead: what was said before the cut-off is a normal answer, not a failure. */
 const STOP_NOTES = {
   step_cap: "Stopped after 8 tool calls; this is what it found so far.",
   claude_limit: "Today's Claude limit is reached.",
@@ -193,12 +194,18 @@ function AssistantTurn({ message, isOwner, streaming }: { message: AssistantUIMe
   const text = textOf(message);
   const tools = message.parts.filter((p) => p.type === "data-tool");
   const drafts = message.parts.filter((p) => p.type === "data-draft");
-  const stopNote = meta.stopReason && meta.stopReason !== "answered" ? STOP_NOTES[meta.stopReason] : null;
+  const interrupted = meta.stopReason === "interrupted";
+  const stopNote = meta.stopReason && meta.stopReason !== "answered" && meta.stopReason !== "interrupted" ? STOP_NOTES[meta.stopReason] : null;
 
   return (
     <div className="max-w-full">
       <div className="mb-1 flex items-center gap-2">
         {meta.model && <Badge tone={meta.model === "claude" ? "info" : "neutral"}>{meta.model === "claude" ? "Claude" : "Qwen"}</Badge>}
+        {interrupted && (
+          <span className="text-xs text-faint" title="Cut off mid-answer; this is the part that was said.">
+            interrupted
+          </span>
+        )}
         {tools.length > 0 && (
           <span className="text-xs text-faint">
             {tools.length} tool {tools.length === 1 ? "call" : "calls"}

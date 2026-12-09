@@ -41,6 +41,7 @@ const FINISH_REASON: Record<StopReason, "stop" | "other" | "error"> = {
   step_cap: "other",
   claude_limit: "other",
   error: "error",
+  interrupted: "other",
 };
 
 export const BRAIN_STOPPED_EARLY = "The assistant stopped before it finished. Try again.";

@@ -8,6 +8,7 @@ import {
   DraftResponseSchema,
   LiveRoomSchema,
   LiveUnavailableSchema,
+  STOP_REASONS_HEADER,
   StatusResponseSchema,
   type ApiErrorCode,
   type ChatRequest,
@@ -90,6 +91,8 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
   const headers = (json: boolean): Record<string, string> => ({
     authorization: `Bearer ${accessToken}`,
     "x-assistant-gate-key": config.gateKey,
+    // The panel shows a cut-off answer as it is, labelled, so it takes `interrupted`.
+    [STOP_REASONS_HEADER]: "interrupted",
     accept: json ? "application/json" : "text/event-stream",
     ...(json ? { "content-type": "application/json" } : {}),
   });

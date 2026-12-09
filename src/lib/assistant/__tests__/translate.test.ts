@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BRAIN_STOPPED_EARLY, translate, type AssistantChunk } from "../translate";
 import type { ChatEvent } from "../brain-api";
-import { CONVERSATION, TURN, draft, turn } from "./fixtures";
+import { CONVERSATION, SPOKEN, TURN, draft, interruptedTurn, turn } from "./fixtures";
 
 async function run(events: ChatEvent[]): Promise<AssistantChunk[]> {
   const out: AssistantChunk[] = [];
@@ -35,6 +35,14 @@ describe("chat translation to the AI SDK stream", () => {
   it("translate: finish carries the stop reason and maps it to a finish reason", async () => {
     const chunks = await run(turn.map((e) => (e.type === "turn.finished" ? { ...e, stopReason: "claude_limit" } : e)) as ChatEvent[]);
     expect(chunks.at(-1)).toMatchObject({ type: "finish", finishReason: "other", messageMetadata: { stopReason: "claude_limit", toolCalls: 1 } });
+  });
+
+  it("translate: an interrupted turn ends as an answer with only the spoken text, not an error", async () => {
+    const chunks = await run(interruptedTurn);
+    const after = chunks.slice(chunks.findIndex((c) => c.type === "reset-step") + 1);
+    expect(after.filter((c) => c.type === "text-delta")).toEqual([{ type: "text-delta", id: `answer-${TURN}`, delta: SPOKEN }]);
+    expect(chunks.at(-1)).toMatchObject({ type: "finish", finishReason: "other", messageMetadata: { stopReason: "interrupted" } });
+    expect(chunks.some((c) => c.type === "error")).toBe(false);
   });
 
   it("translate: a stream that ends without turn.finished ends with an error part", async () => {

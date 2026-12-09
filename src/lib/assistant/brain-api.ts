@@ -13,6 +13,9 @@ import { z } from "zod";
 
 export const API_VERSION = 1;
 
+/** Opts in to the `interrupted` stop reason on /v1/chat and /v1/conversations/:id. */
+export const STOP_REASONS_HEADER = "x-assistant-stop-reasons";
+
 // ── From the tool contract ──────────────────────────────────────────────────
 
 export const ModelSchema = z.enum(["qwen", "claude"]);
@@ -83,7 +86,13 @@ export const ChatRequestSchema = z.object({
 });
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;
 
-export const StopReasonSchema = z.enum(["answered", "step_cap", "claude_limit", "error"]);
+/**
+ * `interrupted`: the caller went away mid-answer (Majed talked over a live
+ * voice answer, or pressed Stop); `answer` is the text streamed or spoken
+ * before that. The brain sends it only to a client that opts in with
+ * STOP_REASONS_HEADER, as this panel does; everyone else gets `error`.
+ */
+export const StopReasonSchema = z.enum(["answered", "step_cap", "claude_limit", "error", "interrupted"]);
 export type StopReason = z.infer<typeof StopReasonSchema>;
 
 export const ChatEventSchema = z.discriminatedUnion("type", [

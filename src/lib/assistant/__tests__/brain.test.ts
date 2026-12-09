@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrainError, brainConfigFromEnv, createBrainClient } from "../brain";
-import { DRAFT_ID, HASH, draft, liveRoom } from "./fixtures";
+import { CONVERSATION, DRAFT_ID, HASH, SPOKEN, TURN, draft, liveRoom } from "./fixtures";
 
 const USER_TOKEN = "user-access-token";
 const SERVICE_ROLE = "service-role-secret-that-must-never-leave";
@@ -101,6 +101,25 @@ describe("brain client", () => {
     const { fetch } = fakeFetch(() => Response.json({}));
     expect(() => createBrainClient({ ...config(fetch), baseUrl: "http://brain.example.com" }, USER_TOKEN)).toThrow(BrainError);
     expect(() => createBrainClient({ ...config(fetch), baseUrl: "http://127.0.0.1:8787" }, USER_TOKEN)).not.toThrow();
+  });
+
+  it("brain client: opts in to the interrupted stop reason on chat and on the history", async () => {
+    const { fetch, calls } = fakeFetch((call) =>
+      call.url.includes("/v1/chat")
+        ? new Response("", { headers: { "content-type": "text/event-stream" } })
+        : Response.json({ conversationId: CONVERSATION, turns: [] }),
+    );
+    const client = createBrainClient(config(fetch), USER_TOKEN);
+    await client.chat({ message: "hi" });
+    await client.conversation(CONVERSATION);
+    for (const call of calls) expect((call.init.headers as Record<string, string>)["x-assistant-stop-reasons"]).toBe("interrupted");
+  });
+
+  it("brain client: reads a stored interrupted turn from the history with its spoken text", async () => {
+    const stored = { turnId: TURN, createdAt: "2026-12-09T18:00:00.000Z", model: "qwen", request: "what's tomorrow", answer: SPOKEN, stopReason: "interrupted" };
+    const { fetch } = fakeFetch(() => Response.json({ conversationId: CONVERSATION, turns: [stored] }));
+    const conversation = await createBrainClient(config(fetch), USER_TOKEN).conversation(CONVERSATION);
+    expect(conversation.turns[0]).toMatchObject({ answer: SPOKEN, stopReason: "interrupted" });
   });
 
   it("brain client: liveToken posts {} to /v1/voice/live/token with the user's own token", async () => {
