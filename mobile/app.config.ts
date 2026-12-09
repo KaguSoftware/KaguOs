@@ -40,7 +40,9 @@ const config: ExpoConfig = {
   slug: "kaguos",
   owner: EAS_OWNER,
   scheme: "kaguos",
-  version: "1.0.0",
+  // 1.1.0 adds the microphone (live talk). The site checks this version in the
+  // user agent (src/lib/assistant/live-talk.ts, LIVE_TALK_MIN_APP_VERSION).
+  version: "1.1.0",
   orientation: "default",
   userInterfaceStyle: "dark",
   backgroundColor: BLACK,
@@ -56,7 +58,9 @@ const config: ExpoConfig = {
       NSCameraUsageDescription: "KaguOs uses the camera to attach photos to tasks and messages.",
       NSPhotoLibraryUsageDescription: "KaguOs lets you attach images from your library to tasks and messages.",
       NSFaceIDUsageDescription: FACE_ID_REASON,
-      // No microphone: the site only accepts image uploads (no video capture).
+      // Live talk with the assistant (Majed only) uses getUserMedia from our own pages;
+      // the WebView grants same-host requests (mediaCapturePermissionGrantType in App.tsx).
+      NSMicrophoneUsageDescription: "KaguOs uses the microphone for live talk with the assistant.",
       ITSAppUsesNonExemptEncryption: false,
     },
   },
@@ -72,6 +76,9 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: false,
     permissions: [
       "android.permission.CAMERA",
+      // Live talk: WebRTC audio from our own pages in the WebView.
+      "android.permission.RECORD_AUDIO",
+      "android.permission.MODIFY_AUDIO_SETTINGS",
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.USE_BIOMETRIC",
     ],

@@ -9,6 +9,7 @@ The iOS and Android app for KaguOs. It's an Expo app (SDK 58) that shows the liv
 - home-screen quick actions: Messages, New debug task, Search
 - native share sheet, file "downloads" (CSV exports) via the share sheet, and haptics
 - native offline and error screens that retry automatically
+- the microphone for the assistant's live talk (from 1.1.0; the site checks the version in the user agent)
 
 Sign-in is the website's own (Supabase cookies). The WebView shares the system cookie store, so the session persists.
 
