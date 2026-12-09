@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createLiveTalk, liveTalkSupport, type LiveTalk, type LiveView } from "@/lib/assistant/live-talk";
 
+type LiveKit = typeof import("livekit-client");
+
 const IDLE: LiveView = { state: "idle", agentState: null, message: null, needsAudioTap: false };
 
 const STATE_TEXT: Record<NonNullable<LiveView["agentState"]>, string> = {
@@ -22,11 +24,18 @@ const STATE_TEXT: Record<NonNullable<LiveView["agentState"]>, string> = {
 export function LiveTalkButton() {
   const [view, setView] = useState<LiveView>(IDLE);
   const liveRef = useRef<LiveTalk | null>(null);
+  const lkRef = useRef<LiveKit | null>(null);
   const audioRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Load livekit-client ahead of the tap, so the tap doesn't wait for the download.
-    void import("livekit-client");
+    // Load livekit-client ahead of the tap, so the tap awaits nothing before
+    // it starts audio and asks for the microphone (iOS allows both only there).
+    import("livekit-client").then(
+      (lk) => {
+        lkRef.current = lk;
+      },
+      () => {},
+    );
     const onVisibility = () => {
       if (document.visibilityState === "hidden") void liveRef.current?.background();
     };
@@ -47,20 +56,27 @@ export function LiveTalkButton() {
       setView({ ...IDLE, message: support.message });
       return;
     }
-    setView({ ...IDLE, state: "connecting" });
-    let lk: typeof import("livekit-client");
-    try {
-      lk = await import("livekit-client");
-    } catch {
-      setView({ ...IDLE, message: "Live talk couldn't load. Check the phone's connection." });
-      return;
+    let lk = lkRef.current;
+    if (!lk) {
+      // Not preloaded yet (a very quick tap): the gesture may be spent by the
+      // time it loads, so audio can need the "Tap to hear" button.
+      setView({ ...IDLE, state: "connecting" });
+      try {
+        lk = lkRef.current = await import("livekit-client");
+      } catch {
+        setView({ ...IDLE, message: "Live talk couldn't load. Check the phone's connection." });
+        return;
+      }
     }
-    const { Room, RoomEvent, Track } = lk;
+    const { Room, RoomEvent, Track, createLocalAudioTrack } = lk;
     const live = createLiveTalk({
       fetchToken: () => fetch("/api/assistant/live", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", cache: "no-store" }),
       onChange: setView,
       createRoom: (events) => {
-        const room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        const capture = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+        const room = new Room({ audioCaptureDefaults: capture });
+        let microphone: Awaited<ReturnType<typeof createLocalAudioTrack>> | null = null;
+        let closed = false;
         room
           .on(RoomEvent.TrackSubscribed, (track) => {
             if (track.kind === Track.Kind.Audio) audioRef.current?.appendChild(track.attach());
@@ -76,13 +92,24 @@ export function LiveTalkButton() {
           .on(RoomEvent.Disconnected, () => events.disconnected())
           .on(RoomEvent.AudioPlaybackStatusChanged, () => events.audioPlayback(room.canPlaybackAudio));
         return {
+          openMicrophone: async () => {
+            const track = await createLocalAudioTrack(capture);
+            // Ended before the microphone opened: let it go at once.
+            if (closed) track.stop();
+            else microphone = track;
+          },
           connect: (url, token) => room.connect(url, token),
-          enableMicrophone: async () => {
-            await room.localParticipant.setMicrophoneEnabled(true);
+          publishMicrophone: async () => {
+            if (!microphone) throw new Error("the microphone isn't open");
+            await room.localParticipant.publishTrack(microphone);
           },
           startAudio: () => room.startAudio(),
           disconnect: async () => {
+            closed = true;
             await room.disconnect();
+            // A microphone opened but never published isn't stopped by the room.
+            microphone?.stop();
+            microphone = null;
             audioRef.current?.replaceChildren();
           },
           remoteCount: () => room.remoteParticipants.size,

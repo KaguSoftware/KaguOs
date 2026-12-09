@@ -34,10 +34,18 @@ export type LiveView = {
   needsAudioTap: boolean;
 };
 
-/** The parts of a livekit-client Room the button uses. */
+/**
+ * The parts of a livekit-client Room the button uses. `startAudio` and
+ * `openMicrophone` are called inside the tap, before anything is awaited:
+ * iOS Safari plays audio and opens the microphone only from a user gesture,
+ * and the token request and the connection take longer than it waits.
+ */
 export interface LiveRoom {
+  /** Asks for the microphone (getUserMedia) without joining anything yet. */
+  openMicrophone(): Promise<void>;
   connect(url: string, token: string): Promise<void>;
-  enableMicrophone(): Promise<void>;
+  /** Publishes the microphone opened by openMicrophone. */
+  publishMicrophone(): Promise<void>;
   startAudio(): Promise<void>;
   disconnect(): Promise<void>;
   remoteCount(): number;
@@ -139,6 +147,16 @@ export function createLiveTalk(deps: LiveTalkDeps) {
     if (session) return;
     const s: Session = { agentSeen: false };
     session = s;
+
+    // Still inside the tap: nothing has been awaited yet. Unlock audio and ask
+    // for the microphone now, or iOS refuses both once the token comes back.
+    const room = deps.createRoom(eventsFor(s));
+    s.room = room;
+    const audio = room.startAudio().catch(() => {});
+    const microphone = room.openMicrophone().then(
+      () => null,
+      (error: unknown) => error ?? new Error("microphone"),
+    );
     set({ ...IDLE, state: "connecting" });
 
     let response: Response;
@@ -150,10 +168,10 @@ export function createLiveTalk(deps: LiveTalkDeps) {
     if (!response.ok) return end(s, await errorMessage(response));
     const parsed = LiveRoomSchema.safeParse(await response.json().catch(() => undefined));
     if (!parsed.success) return end(s, MESSAGES.unexpected);
+    const micError = await microphone;
+    if (micError) return end(s, microphoneMessage(micError));
     if (session !== s) return;
 
-    const room = deps.createRoom(eventsFor(s));
-    s.room = room;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
@@ -170,13 +188,12 @@ export function createLiveTalk(deps: LiveTalkDeps) {
     if (session !== s) return void room.disconnect().catch(() => {});
 
     try {
-      await room.enableMicrophone();
+      await room.publishMicrophone();
     } catch (error) {
-      const denied = (error as { name?: unknown } | null)?.name === "NotAllowedError";
-      return end(s, denied ? MESSAGES.microphone : `Couldn't turn the microphone on: ${String((error as Error)?.message ?? error).slice(0, 200)}`);
+      return end(s, microphoneMessage(error));
     }
-    // Inside the tap this usually works; if the browser still blocks playback, the button asks for a tap.
-    await room.startAudio().catch(() => {});
+    // Started inside the tap; if the browser still blocked playback, the button asks for a tap.
+    await audio;
     if (session !== s) return void room.disconnect().catch(() => {});
 
     set({ state: "connected", needsAudioTap: !room.canPlaybackAudio() });
@@ -209,6 +226,11 @@ export function createLiveTalk(deps: LiveTalkDeps) {
 }
 
 export type LiveTalk = ReturnType<typeof createLiveTalk>;
+
+function microphoneMessage(error: unknown): string {
+  if ((error as { name?: unknown } | null)?.name === "NotAllowedError") return MESSAGES.microphone;
+  return `Couldn't turn the microphone on: ${String((error as Error)?.message ?? error).slice(0, 200)}`;
+}
 
 /** Whether this browser can do live talk. The Kagu OS app before 1.1.0 has no microphone permission. */
 export function liveTalkSupport(userAgent: string, hasMicrophoneApi: boolean): { ok: true } | { ok: false; message: string } {

@@ -18,8 +18,11 @@ function fakeRoom(overrides: Partial<LiveRoom> = {}) {
     connect: vi.fn(async (url: string, token: string) => {
       calls.push(`connect ${url} ${token}`);
     }),
-    enableMicrophone: vi.fn(async () => {
-      calls.push("mic");
+    openMicrophone: vi.fn(async () => {
+      calls.push("openMic");
+    }),
+    publishMicrophone: vi.fn(async () => {
+      calls.push("publishMic");
     }),
     startAudio: vi.fn(async () => {
       calls.push("startAudio");
@@ -63,8 +66,26 @@ describe("live talk", () => {
     const { live, fake, fetchToken, last } = setup();
     await live.start();
     expect(fetchToken).toHaveBeenCalledTimes(1);
-    expect(fake.calls).toEqual([`connect ${liveRoom.url} ${liveRoom.token}`, "mic", "startAudio"]);
+    expect(fake.calls).toEqual(["startAudio", "openMic", `connect ${liveRoom.url} ${liveRoom.token}`, "publishMic"]);
     expect(last()).toMatchObject({ state: "connected", message: null, needsAudioTap: false });
+  });
+
+  it("live talk: starts audio and asks for the microphone inside the tap, before anything is awaited (iOS)", async () => {
+    let answer!: (r: Response) => void;
+    const { live, fake } = setup({ response: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const started = live.start();
+    // Synchronously, in the same call as the tap: nothing has been awaited yet.
+    expect(fake.calls).toEqual(["startAudio", "openMic"]);
+    answer(Response.json(liveRoom));
+    await started;
+    expect(fake.calls.slice(2)).toEqual([`connect ${liveRoom.url} ${liveRoom.token}`, "publishMic"]);
+  });
+
+  it("live talk: a token refused after the microphone opened lets the microphone go", async () => {
+    const { live, fake } = setup({ response: Response.json({ error: { code: "forbidden", message: "x" } }, { status: 403 }) });
+    await live.start();
+    expect(fake.calls).toContain("disconnect");
+    expect(fake.calls.some((c) => c.startsWith("connect"))).toBe(false);
   });
 
   it("live talk: a second press while starting does not open a second room", async () => {
@@ -76,7 +97,7 @@ describe("live talk", () => {
   it("live talk: refuses a room that isn't the brain's shape and never joins", async () => {
     const { live, fake, last } = setup({ response: Response.json({ ...liveRoom, url: "ws://evil.example.com" }) });
     await live.start();
-    expect(fake.calls).toEqual([]);
+    expect(fake.calls.some((c) => c.startsWith("connect"))).toBe(false);
     expect(last()).toMatchObject({ state: "idle", message: expect.stringContaining("unexpected") });
   });
 
@@ -84,7 +105,7 @@ describe("live talk", () => {
     const message = "The live voice worker is not running on the Mac. Run pnpm run doctor there.";
     const { live, fake, last } = setup({ response: Response.json({ error: { code: "live_unavailable", message } }, { status: 503 }) });
     await live.start();
-    expect(fake.calls).toEqual([]);
+    expect(fake.calls.some((c) => c.startsWith("connect"))).toBe(false);
     expect(last()).toMatchObject({ state: "idle", message });
   });
 
@@ -182,16 +203,29 @@ describe("live talk", () => {
     expect(last()).toMatchObject({ state: "idle", message: expect.stringContaining("Tailscale") });
   });
 
-  it("live talk: a refused microphone says how to allow it, and leaves the room", async () => {
+  it("live talk: a refused microphone says how to allow it, never joins, and leaves the room", async () => {
     const denied = fakeRoom({
-      enableMicrophone: vi.fn(async () => {
+      openMicrophone: vi.fn(async () => {
         throw new DOMException("denied", "NotAllowedError");
       }),
     });
     const { live, last } = setup({ room: denied });
     await live.start();
+    expect(denied.calls.some((c) => c.startsWith("connect"))).toBe(false);
     expect(denied.calls).toContain("disconnect");
-    expect(last()).toMatchObject({ state: "idle", message: expect.stringContaining("microphone") });
+    expect(last()).toMatchObject({ state: "idle", message: expect.stringContaining("Allow it for Kagu OS") });
+  });
+
+  it("live talk: a microphone that fails to publish says so and leaves the room", async () => {
+    const broken = fakeRoom({
+      publishMicrophone: vi.fn(async () => {
+        throw new Error("publish timed out");
+      }),
+    });
+    const { live, last } = setup({ room: broken });
+    await live.start();
+    expect(broken.calls.at(-1)).toBe("disconnect");
+    expect(last()).toMatchObject({ state: "idle", message: "Couldn't turn the microphone on: publish timed out" });
   });
 
   it("live talk: the second press ends the conversation, leaves the room and shows no error", async () => {
