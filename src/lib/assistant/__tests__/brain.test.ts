@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrainError, brainConfigFromEnv, createBrainClient } from "../brain";
-import { DRAFT_ID, HASH, draft } from "./fixtures";
+import { DRAFT_ID, HASH, draft, liveRoom } from "./fixtures";
 
 const USER_TOKEN = "user-access-token";
 const SERVICE_ROLE = "service-role-secret-that-must-never-leave";
@@ -101,6 +101,29 @@ describe("brain client", () => {
     const { fetch } = fakeFetch(() => Response.json({}));
     expect(() => createBrainClient({ ...config(fetch), baseUrl: "http://brain.example.com" }, USER_TOKEN)).toThrow(BrainError);
     expect(() => createBrainClient({ ...config(fetch), baseUrl: "http://127.0.0.1:8787" }, USER_TOKEN)).not.toThrow();
+  });
+
+  it("brain client: liveToken posts {} to /v1/voice/live/token with the user's own token", async () => {
+    const { fetch, calls } = fakeFetch(() => Response.json(liveRoom));
+    const room = await createBrainClient(config(fetch), USER_TOKEN).liveToken();
+    expect(calls[0].url).toBe("https://brain.example.com/v1/voice/live/token");
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({});
+    expect((calls[0].init.headers as Record<string, string>).authorization).toBe(`Bearer ${USER_TOKEN}`);
+    expect(room).toEqual(liveRoom);
+  });
+
+  it("brain client: liveToken refuses a room that isn't wss://, isn't a live- room or isn't for majed", async () => {
+    for (const bad of [{ url: "ws://mac.tailnet.ts.net:7443" }, { room: "other-room" }, { identity: "someone" }, { token: "" }]) {
+      const { fetch } = fakeFetch(() => Response.json({ ...liveRoom, ...bad }));
+      await expect(createBrainClient(config(fetch), USER_TOKEN).liveToken()).rejects.toMatchObject({ code: "bad_response" });
+    }
+  });
+
+  it("brain client: liveToken passes the brain's 503 through with its message", async () => {
+    const message = "The live voice worker is not running on the Mac.";
+    const { fetch } = fakeFetch(() => Response.json({ error: { code: "live_unavailable", message } }, { status: 503 }));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).liveToken()).rejects.toMatchObject({ code: "live_unavailable", status: 503, message });
   });
 
   it("brain client: says the panel isn't connected when the tunnel settings are missing", () => {

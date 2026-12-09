@@ -54,3 +54,12 @@ export function chunked(text: string, size = 7): ReadableStream<Uint8Array> {
     },
   });
 }
+
+/** The brain's answer to POST /v1/voice/live/token (majed-assistant packages/voice/src/live-token-route.ts). */
+export const liveRoom = {
+  url: "wss://mac.tailnet.ts.net:7443",
+  token: "header.payload.signature",
+  room: "live-44444444-4444-4444-8444-444444444444",
+  identity: "majed",
+  expiresAt: "2026-12-09T18:00:00.000Z",
+};

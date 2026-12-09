@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BrainError } from "../brain";
-import { CONVERSATION, TURN, chunked, sse, turn } from "./fixtures";
+import { CONVERSATION, TURN, chunked, liveRoom, sse, turn } from "./fixtures";
 
 const root = join(__dirname, "../../../..");
 
@@ -143,6 +143,81 @@ describe("assistant panel safety: chat route", () => {
     fetchSpy.mockRestore();
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: { code: "unreachable" } });
+  });
+});
+
+// ── 4. The live-talk route ──────────────────────────────────────────────────
+
+describe("assistant panel safety: live-talk route", () => {
+  const post = async (body?: string) => {
+    const { POST } = await import("@/app/api/assistant/live/route");
+    return POST(new Request("http://x/api/assistant/live", { method: "POST", ...(body === undefined ? {} : { body }) }));
+  };
+
+  it("live route: refuses a non-admin with 403 and never calls the brain", async () => {
+    session.ctx = { isAdmin: false, kind: "member", showcase: false };
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const response = await post("{}");
+    fetchSpy.mockRestore();
+    expect(response.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("live route: refuses a signed-out caller with 401 and never calls the brain", async () => {
+    supabaseAuth.userId = null;
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const response = await post("{}");
+    fetchSpy.mockRestore();
+    expect(response.status).toBe(401);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("live route: refuses any body other than {} with 400 and never calls the brain", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    for (const body of ['{"room":"live-x"}', '{"identity":"someone"}', "not json", "[]"]) {
+      expect((await post(body)).status).toBe(400);
+    }
+    fetchSpy.mockRestore();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("live route: forwards the user's own token and {} (never the service role key) and returns the room with no-store", async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-secret-that-must-never-leave";
+    let sent: { url: string; headers: Record<string, string>; body: unknown } | undefined;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      sent = { url: String(url), headers: init?.headers as Record<string, string>, body: JSON.parse(String(init?.body)) };
+      return Response.json(liveRoom);
+    });
+    const response = await post();
+    fetchSpy.mockRestore();
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    expect(sent?.url).toBe("https://brain.example.com/v1/voice/live/token");
+    expect(sent?.body).toEqual({});
+    expect(sent?.headers.authorization).toBe("Bearer user-token");
+    expect(JSON.stringify(sent)).not.toContain("service-role-secret");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(liveRoom);
+  });
+
+  it("live route: another admin gets the brain's 403", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ error: { code: "forbidden", message: "Live voice is limited to Majed." } }, { status: 403 }));
+    const response = await post("{}");
+    fetchSpy.mockRestore();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: { code: "forbidden", message: "Live voice is limited to Majed." } });
+  });
+
+  it("live route: a stopped worker comes back as 503 with the brain's message", async () => {
+    const message = "The live voice worker is not running on the Mac. Run pnpm run doctor there.";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ error: { code: "live_unavailable", message } }, { status: 503 }));
+    const response = await post("{}");
+    fetchSpy.mockRestore();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: { code: "live_unavailable", message } });
   });
 });
 

@@ -64,6 +64,18 @@ the owner's tokens and gives the request to `pg_net`, which sends it after the
 transaction commits. If Expo's enhanced push security is on, put its access
 token in Vault as `expo_access_token`.
 
+## Live talk
+
+Majed only: a "Talk live" button above the chat input starts a hands-free conversation with the assistant through LiveKit on his Mac. Other admins never see it, and the brain refuses them (403).
+
+1. The button calls `POST /api/assistant/live` with `{}`. The route checks the admin gate and asks the brain for a room (`POST /v1/voice/live/token`) with the caller's own Kagu OS token, never the service role key.
+2. The brain answers with `{ url, token, room, identity, expiresAt }`: one new room, for 15 minutes, at `wss://<mac>.<tailnet>.ts.net:7443`. The phone connects to it directly, so **Tailscale must be on on the phone**. The audio never goes through Kagu OS or Vercel.
+3. The page joins with `livekit-client` (microphone on, echo cancellation) and shows the agent's state: listening, thinking, speaking.
+
+It ends by itself, and says why, if the assistant doesn't join within 12 seconds, leaves, or the connection drops, after 5 minutes of listening without speech, or when the app goes to the background. If the Mac's live voice isn't running, the brain's 503 message is shown as it is (for example "Worker is not running on the Mac").
+
+In the iOS/Android app it needs version 1.1.0 or newer, which adds the microphone permission. Older versions show "Update the Kagu OS app for live talk, or open Kagu OS in Safari or Chrome". The logic is in `src/lib/assistant/live-talk.ts`, the button in `src/components/assistant/live-talk-button.tsx`, and the Mac side in majed-assistant's `packages/voice-live/README.md`.
+
 ## Going live
 
 1. **Apply the migration** to the KaguOs Supabase project. Done on 2026-12-06:

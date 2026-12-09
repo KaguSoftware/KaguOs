@@ -170,6 +170,26 @@ export const StatusResponseSchema = z.object({
 });
 export type StatusResponse = z.infer<typeof StatusResponseSchema>;
 
+// ── Live voice ──────────────────────────────────────────────────────────────
+
+/**
+ * POST /v1/voice/live/token (owner only): a LiveKit room on Majed's Mac for the
+ * live-talk button. A copy of LiveTokenResponseSchema in majed-assistant
+ * packages/voice/src/live-token-route.ts, stricter here: the phone only ever
+ * connects over TLS, to a live- room, as majed.
+ */
+export const LiveRoomSchema = z.object({
+  url: z.string().regex(/^wss:\/\/[^/\s]+(\/.*)?$/),
+  token: z.string().min(1).max(4_000),
+  room: z.string().regex(/^live-[0-9a-f-]{36}$/),
+  identity: z.literal("majed"),
+  expiresAt: z.iso.datetime(),
+});
+export type LiveRoom = z.infer<typeof LiveRoomSchema>;
+
+/** The token route's own 503: the phone path isn't set up, or the LiveKit server or the worker isn't running. */
+export const LiveUnavailableSchema = z.object({ error: z.object({ code: z.literal("live_unavailable"), message: z.string() }) });
+
 // ── Errors ──────────────────────────────────────────────────────────────────
 
 export const ApiErrorCodeSchema = z.enum([

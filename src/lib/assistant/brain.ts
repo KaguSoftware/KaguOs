@@ -6,12 +6,15 @@ import {
   ConversationResponseSchema,
   DraftListResponseSchema,
   DraftResponseSchema,
+  LiveRoomSchema,
+  LiveUnavailableSchema,
   StatusResponseSchema,
   type ApiErrorCode,
   type ChatRequest,
   type ConversationResponse,
   type Draft,
   type DraftStatus,
+  type LiveRoom,
   type StatusResponse,
 } from "./brain-api";
 
@@ -30,7 +33,7 @@ import {
  * Never the service role key.
  */
 
-export type BrainErrorCode = ApiErrorCode | "not_configured" | "unreachable" | "bad_response";
+export type BrainErrorCode = ApiErrorCode | "live_unavailable" | "not_configured" | "unreachable" | "bad_response";
 
 export class BrainError extends Error {
   constructor(
@@ -109,8 +112,12 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
 
     // A 403 or redirect without the brain's error shape means the gate or the
     // tunnel stopped us, not the brain.
-    const error = ApiErrorSchema.safeParse(await response.json().catch(() => undefined));
+    const body: unknown = await response.json().catch(() => undefined);
+    const error = ApiErrorSchema.safeParse(body);
     if (error.success) throw new BrainError(error.data.error.code, error.data.error.message, response.status);
+    // Only the live token route sends live_unavailable, and its message says what to fix on the Mac.
+    const live = path === "/v1/voice/live/token" ? LiveUnavailableSchema.safeParse(body) : undefined;
+    if (live?.success && response.status === 503) throw new BrainError("live_unavailable", live.data.error.message, 503);
     if ((response.status >= 300 && response.status < 400) || response.status === 403 || response.status === 404) {
       throw new BrainError("unreachable", "The gate on Majed's Mac refused the request. Check ASSISTANT_BRAIN_KEY.", 502);
     }
@@ -151,6 +158,11 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
 
     conversation(conversationId: string): Promise<ConversationResponse> {
       return json(ConversationResponseSchema, `/v1/conversations/${id(conversationId)}`, { method: "GET" });
+    },
+
+    /** A LiveKit room on Majed's Mac for the live-talk button. The brain answers only for Majed. */
+    liveToken(): Promise<LiveRoom> {
+      return json(LiveRoomSchema, "/v1/voice/live/token", { method: "POST", body: {} });
     },
 
     async feedback(turnId: string, rating: "up" | "down", note?: string): Promise<void> {

@@ -11,6 +11,7 @@ import { rateTurn } from "@/lib/actions/assistant";
 import type { AssistantUIMessage } from "@/lib/assistant/translate";
 import { cn } from "@/lib/utils";
 import { DraftCard } from "./draft-card";
+import { LiveTalkButton } from "./live-talk-button";
 
 const STOP_NOTES = {
   step_cap: "Stopped after 8 tool calls; this is what it found so far.",
@@ -126,6 +127,7 @@ export function AssistantChat({
           submit();
         }}
       >
+        {isOwner && <LiveTalkButton />}
         <div className="flex items-end gap-2">
           <label htmlFor="assistant-input" className="sr-only">
             Message the assistant
