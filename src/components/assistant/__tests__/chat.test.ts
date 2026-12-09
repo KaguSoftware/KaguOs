@@ -1,0 +1,74 @@
+/**
+ * The assistant chat as it renders on the server: who sees the live-talk
+ * button, and how a cut-off (`interrupted`) answer reads.
+ */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { StopReason } from "@/lib/assistant/brain-api";
+import type { AssistantUIMessage } from "@/lib/assistant/translate";
+import { CONVERSATION, SPOKEN, TURN } from "@/lib/assistant/__tests__/fixtures";
+
+// Server actions and the toast provider aren't part of what's checked here.
+vi.mock("@/lib/actions/assistant", () => ({ rateTurn: async () => ({ ok: true, message: "", data: undefined }) }));
+vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ error: () => {}, success: () => {} }) }));
+
+// The page: the admin gate passes (both are admins); /v1/status says who is the owner.
+const brain = vi.hoisted(() => ({ role: "owner" as "owner" | "admin" }));
+vi.mock("@/lib/assistant/access", () => ({ requireAssistantPage: async () => ({ isAdmin: true, kind: "member" }) }));
+vi.mock("@/lib/assistant/server", () => ({
+  getBrainState: async () => ({
+    online: true,
+    brain: {},
+    status: { apiVersion: 1, contractVersion: 1, role: brain.role, tools: [], claude: { allowed: true, runs: 0, maxRuns: 50, costUsd: 0, maxUsd: 5 }, health: null, pendingDrafts: 0 },
+  }),
+}));
+
+const { AssistantChat } = await import("../chat");
+const { default: AssistantPage } = await import("@/app/(app)/assistant/page");
+
+async function renderPage(role: "owner" | "admin"): Promise<string> {
+  brain.role = role;
+  return renderToStaticMarkup(await AssistantPage({ searchParams: Promise.resolve({}) }));
+}
+
+function render(props: { isOwner: boolean; messages?: AssistantUIMessage[] }): string {
+  return renderToStaticMarkup(createElement(AssistantChat, { initialMessages: props.messages ?? [], isOwner: props.isOwner, offline: null }));
+}
+
+function answer(stopReason: StopReason, text: string): AssistantUIMessage[] {
+  return [
+    { id: `${TURN}-q`, role: "user", parts: [{ type: "text", text: "what's tomorrow" }] },
+    { id: TURN, role: "assistant", parts: [{ type: "text", text }], metadata: { conversationId: CONVERSATION, turnId: TURN, model: "qwen", stopReason } },
+  ];
+}
+
+describe("assistant chat", () => {
+  it("chat: Majed (role owner) sees the live-talk button", () => {
+    expect(render({ isOwner: true })).toContain('aria-label="Start live talk"');
+  });
+
+  it("chat: another admin never sees the live-talk button", () => {
+    const html = render({ isOwner: false });
+    expect(html).not.toContain("Start live talk");
+    expect(html).not.toContain("Talk live");
+  });
+
+  it("assistant page: /v1/status role owner gets the button; another admin (role admin) doesn't", async () => {
+    expect(await renderPage("owner")).toContain('aria-label="Start live talk"');
+    expect(await renderPage("admin")).not.toContain("Start live talk");
+  });
+
+  it("chat: an interrupted answer shows the spoken text with a small label, not an error note", () => {
+    const html = render({ isOwner: true, messages: answer("interrupted", SPOKEN) });
+    expect(html).toContain(SPOKEN);
+    expect(html).toContain(">interrupted<");
+    expect(html).not.toContain("Something went wrong");
+  });
+
+  it("chat: an error answer still shows the error note and no interrupted label", () => {
+    const html = render({ isOwner: true, messages: answer("error", "Stopped.") });
+    expect(html).toContain("Something went wrong on the assistant&#x27;s side.");
+    expect(html).not.toContain(">interrupted<");
+  });
+});
