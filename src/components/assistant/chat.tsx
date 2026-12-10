@@ -12,6 +12,7 @@ import type { AssistantUIMessage } from "@/lib/assistant/translate";
 import { cn } from "@/lib/utils";
 import { DraftCard } from "./draft-card";
 import { LiveTalkButton } from "./live-talk-button";
+import { useKeyboardInset } from "./use-keyboard-inset";
 
 /** `interrupted` gets a label instead: what was said before the cut-off is a normal answer, not a failure. */
 const STOP_NOTES = {
@@ -75,6 +76,11 @@ export function AssistantChat({
   const [input, setInput] = useState("");
   const busy = status === "submitted" || status === "streaming";
   const endRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the composer rides on top of the keyboard instead of ending up behind it.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useKeyboardInset(rootRef, formRef);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages, status]);
@@ -95,7 +101,7 @@ export function AssistantChat({
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-16rem)] flex-col">
+    <div ref={rootRef} className="flex min-h-[calc(100dvh-16rem)] flex-col pb-[var(--kb,0px)]">
       {offline && (
         <p className="mb-4 rounded-md border border-amber/25 bg-amber/10 px-3 py-2 text-[13px] text-amber" role="status">
           {offline}
@@ -122,7 +128,9 @@ export function AssistantChat({
       </div>
 
       <form
-        className="sticky bottom-0 mt-6 border-t border-line bg-bg pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        ref={formRef}
+        // --kb / --kb-safe: the keyboard's height, set by useKeyboardInset. The curve is the keyboard's own.
+        className="sticky bottom-[var(--kb,0px)] mt-6 border-t border-line bg-bg pt-3 pb-[max(0.75rem,var(--kb-safe,env(safe-area-inset-bottom)))] motion-safe:transition-[bottom] motion-safe:duration-[250ms] motion-safe:ease-[cubic-bezier(0.38,0.7,0.125,1)]"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
