@@ -14,12 +14,14 @@ import { useEffect, type RefObject } from "react";
  *
  * WebKit only reports the new viewport once the keyboard has finished sliding,
  * which is exactly the lag this removes. So on focus the composer moves straight
- * away to the height the keyboard had last time (remembered per device), in step
- * with the keyboard's own animation, and the measurement corrects it when it
- * lands. On blur it drops back the same way.
+ * away to where the keyboard will be, in step with the keyboard's own animation,
+ * and the measurement corrects it when it lands. On blur it drops back the same
+ * way. "Where it will be" is the height it had last time on this device, or, the
+ * first time on an iPhone, the standard iPhone keyboard height for that screen.
  *
  * Where the layout viewport does resize with the keyboard (Android), the
- * measured inset is always 0, nothing is remembered, and this does nothing.
+ * measured inset is always 0, nothing is remembered or guessed, and this does
+ * nothing.
  */
 
 const STORAGE_KEY = "kagu.keyboard-inset";
@@ -45,6 +47,20 @@ export function keyboardInset({ layoutHeight, height, offsetTop, scale }: Viewpo
   if (Math.abs(scale - 1) > 0.01) return 0;
   const inset = Math.round(layoutHeight - height - offsetTop);
   return inset >= MIN_KEYBOARD ? inset : 0;
+}
+
+/**
+ * The iPhone keyboard's height in portrait with the suggestions bar, in CSS px,
+ * for the first open on a device (after that the measured height is used).
+ * 0 means don't guess: not an iPhone, or landscape, where it varies too much.
+ */
+export function iphoneKeyboardGuess(userAgent: string, screenWidth: number, screenHeight: number, landscape: boolean): number {
+  if (!/iPhone|iPod/.test(userAgent) || landscape) return 0;
+  const [short, long] = screenWidth < screenHeight ? [screenWidth, screenHeight] : [screenHeight, screenWidth];
+  // Home-button iPhones (SE): a shorter keyboard with nothing under it.
+  if (long < 812) return 260;
+  // Plus / Pro Max screens are a little taller.
+  return short >= 428 ? 346 : 336;
 }
 
 function remembered(): number {
@@ -124,9 +140,9 @@ export function useKeyboardInset(container: RefObject<HTMLElement | null>, field
     }
 
     function onFocus() {
-      const guess = remembered();
-      // Nothing remembered: first time on this device, or a browser where the
-      // keyboard resizes the page itself. Leave it to the measurement.
+      const guess = remembered() || iphoneKeyboardGuess(navigator.userAgent, window.screen.width, window.screen.height, window.innerWidth > window.innerHeight);
+      // No guess: a browser where the keyboard resizes the page itself, or an
+      // unknown device's first time. Leave it to the measurement.
       if (!guess || current > 0) return;
       expect("open");
       apply(guess);
