@@ -52,8 +52,82 @@ export interface LiveRoom {
   canPlaybackAudio(): boolean;
 }
 
+/**
+ * One line of the conversation as it is being said. The agent publishes both
+ * sides on LiveKit's `lk.transcription` text streams (majed-assistant's worker
+ * leaves that on): what Whisper heard from Majed, and the assistant's answer in
+ * step with the voice, so a cut-off answer shows only the part that was spoken.
+ */
+export type LiveLine = {
+  /** The segment id (`lk.segment_id`): one per utterance. */
+  id: string;
+  from: "user" | "assistant";
+  text: string;
+  /** False while it is still being heard or spoken. */
+  final: boolean;
+};
+
+/** One update from a transcription stream: `text` is everything that stream has sent so far. */
+export type TranscriptUpdate = { segmentId: string; streamId: string; from: LiveLine["from"]; text: string; final: boolean };
+
+const MAX_LINES = 400;
+const MAX_LINE_CHARS = 20_000;
+
+/**
+ * A stream's payload is plain text (what majed-assistant's worker sends), or,
+ * if the agent is ever set to send timings, one JSON object per line with the
+ * words in `text`. Either way: just the words.
+ */
+export function transcriptText(raw: string): string {
+  if (!raw.startsWith("{")) return raw;
+  let text = "";
+  let timed = false;
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const part = (JSON.parse(line) as { text?: unknown } | null)?.text;
+      if (typeof part !== "string") return raw;
+      timed = true;
+      text += part;
+    } catch {
+      // The last line of the timed format is still arriving; anything else is a sentence that starts with a brace.
+      if (!timed) return raw;
+    }
+  }
+  return text;
+}
+
+type LineState = LiveLine & { streams: Map<string, string> };
+
+/**
+ * Folds transcription streams into lines. Majed's side arrives as whole-text
+ * streams (each one replaces the line); the assistant's as one stream of
+ * deltas, plus at most a closing one, so its streams are joined in order.
+ */
+export function createTranscript() {
+  const lines = new Map<string, LineState>();
+  return {
+    apply(update: TranscriptUpdate): void {
+      const text = update.text.slice(0, MAX_LINE_CHARS);
+      let line = lines.get(update.segmentId);
+      if (!line) {
+        if (!text.trim()) return;
+        if (lines.size >= MAX_LINES) lines.delete(lines.keys().next().value!);
+        line = { id: update.segmentId, from: update.from, text: "", final: false, streams: new Map() };
+        lines.set(update.segmentId, line);
+      }
+      if (line.from === "user") line.streams.clear();
+      line.streams.set(update.streamId, text);
+      line.text = [...line.streams.values()].join("").slice(0, MAX_LINE_CHARS);
+      line.final = update.final;
+    },
+    lines: (): LiveLine[] => [...lines.values()].map(({ id, from, text, final }) => ({ id, from, text: text.trim(), final })).filter((l) => l.text),
+  };
+}
+
 /** Room events, bound to the conversation they came from, so a late event from an old room changes nothing. */
 export interface LiveEvents {
+  transcript(update: TranscriptUpdate): void;
   agentJoined(): void;
   agentLeft(): void;
   agentState(value: string | undefined): void;
@@ -66,6 +140,8 @@ export interface LiveTalkDeps {
   fetchToken: () => Promise<Response>;
   createRoom: (events: LiveEvents) => LiveRoom;
   onChange: (view: LiveView) => void;
+  /** The conversation so far, every time a word is added. Kept after it ends, so the page can still show it. */
+  onTranscript?: (lines: LiveLine[]) => void;
 }
 
 const IDLE: LiveView = { state: "idle", agentState: null, message: null, needsAudioTap: false };
@@ -84,7 +160,13 @@ const MESSAGES = {
   idle: "Ended after 5 minutes without speech.",
 };
 
-type Session = { room?: LiveRoom; joinTimer?: ReturnType<typeof setTimeout>; idleTimer?: ReturnType<typeof setTimeout>; agentSeen: boolean };
+type Session = {
+  room?: LiveRoom;
+  joinTimer?: ReturnType<typeof setTimeout>;
+  idleTimer?: ReturnType<typeof setTimeout>;
+  agentSeen: boolean;
+  transcript: ReturnType<typeof createTranscript>;
+};
 
 class ConnectTimeout extends Error {}
 
@@ -109,6 +191,11 @@ export function createLiveTalk(deps: LiveTalkDeps) {
   function eventsFor(s: Session): LiveEvents {
     const live = () => session === s;
     return {
+      transcript(update) {
+        if (!live()) return;
+        s.transcript.apply(update);
+        deps.onTranscript?.(s.transcript.lines());
+      },
       agentJoined() {
         if (!live()) return;
         s.agentSeen = true;
@@ -145,7 +232,7 @@ export function createLiveTalk(deps: LiveTalkDeps) {
 
   async function start(): Promise<void> {
     if (session) return;
-    const s: Session = { agentSeen: false };
+    const s: Session = { agentSeen: false, transcript: createTranscript() };
     session = s;
 
     // Still inside the tap: nothing has been awaited yet. Unlock audio and ask
@@ -221,6 +308,7 @@ export function createLiveTalk(deps: LiveTalkDeps) {
     agentLeft: () => session && eventsFor(session).agentLeft(),
     agentState: (value: string | undefined) => session && eventsFor(session).agentState(value),
     disconnected: () => session && eventsFor(session).disconnected(),
+    transcript: (update: TranscriptUpdate) => session && eventsFor(session).transcript(update),
     view: () => view,
   };
 }

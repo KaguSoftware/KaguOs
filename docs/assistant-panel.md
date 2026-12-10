@@ -70,7 +70,8 @@ Majed only: a "Talk live" button above the chat input starts a hands-free conver
 
 1. The button calls `POST /api/assistant/live` with `{}`. The route checks the admin gate and asks the brain for a room (`POST /v1/voice/live/token`) with the caller's own Kagu OS token, never the service role key.
 2. The brain answers with `{ url, token, room, identity, expiresAt }`: one new room, for 15 minutes, at `wss://<mac>.<tailnet>.ts.net:7443`. The phone connects to it directly, so **Tailscale must be on on the phone**. The audio never goes through Kagu OS or Vercel.
-3. The page joins with `livekit-client` (microphone on, echo cancellation) and shows the agent's state: listening, thinking, speaking.
+3. The page joins with `livekit-client` (microphone on, echo cancellation) and shows the agent's state with a particle orb and a label in the same colour: red while connecting or waiting for the assistant, green listening (the particles move with the microphone level), orange thinking, blue speaking. With reduced motion the orb is a still frame.
+4. The conversation writes itself into the chat as it is said. The agent publishes both sides on LiveKit's `lk.transcription` text streams (on by default in the worker; nothing to change in majed-assistant): Majed's words once Whisper has them, and the answer in step with the voice. When the conversation ends, the chat loads the saved voice chat from the brain (`loadVoiceChat`) in place of those lines, so it has the model badges and ratings, the next typed message continues it, and it is under History like any other.
 
 On iOS, Safari plays audio and opens the microphone only from inside a tap, and the token request takes longer than it waits. So the tap creates the room and calls `startAudio()` and `createLocalAudioTrack()` before anything is awaited; the microphone is published once the room is joined. If audio is still blocked, a "Tap to hear the assistant" button appears.
 

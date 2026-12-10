@@ -13,7 +13,7 @@
  *                    the answer), finish-step, finish (metadata: stop reason…)
  */
 import type { UIMessage, UIMessageChunk } from "ai";
-import type { ChatEvent, Draft, Model, StopReason } from "./brain-api";
+import type { ChatEvent, ConversationResponse, Draft, Model, StopReason } from "./brain-api";
 
 export type AssistantMetadata = {
   conversationId?: string;
@@ -43,6 +43,19 @@ const FINISH_REASON: Record<StopReason, "stop" | "other" | "error"> = {
   error: "error",
   interrupted: "other",
 };
+
+/** A stored conversation as chat messages: what reopening a chat shows, typed or spoken. */
+export function conversationMessages(conversation: ConversationResponse): AssistantUIMessage[] {
+  return conversation.turns.flatMap((t): AssistantUIMessage[] => [
+    { id: `${t.turnId}-q`, role: "user", parts: [{ type: "text", text: t.request }] },
+    {
+      id: t.turnId,
+      role: "assistant",
+      parts: [{ type: "text", text: t.answer }],
+      metadata: { conversationId: conversation.conversationId, turnId: t.turnId, model: t.model, stopReason: t.stopReason },
+    },
+  ]);
+}
 
 export const BRAIN_STOPPED_EARLY = "The assistant stopped before it finished. Try again.";
 

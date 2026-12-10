@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { rateTurn } from "@/lib/actions/assistant";
+import { loadVoiceChat, rateTurn } from "@/lib/actions/assistant";
+import type { LiveLine } from "@/lib/assistant/live-talk";
 import type { AssistantUIMessage } from "@/lib/assistant/translate";
 import { cn } from "@/lib/utils";
 import { DraftCard } from "./draft-card";
@@ -85,6 +86,28 @@ export function AssistantChat({
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages, status]);
 
+  // Live talk writes itself into the chat as it is said. When it ends, the saved
+  // voice chat replaces those lines, so it reads, rates and continues like any other.
+  const [liveLines, setLiveLines] = useState<LiveLine[]>([]);
+  const [liveNote, setLiveNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (liveLines.length) endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [liveLines]);
+
+  async function liveEnded(spoke: boolean) {
+    if (!spoke) return;
+    // The brain stores the last answer (or the part that was heard) a moment after the room closes.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const saved = await loadVoiceChat().catch(() => null);
+    if (saved?.length) {
+      setMessages(saved);
+      setLiveLines([]);
+      setLiveNote(null);
+    } else {
+      setLiveNote("This is what was said. The saved copy is under History.");
+    }
+  }
+
   function submit() {
     const text = input.trim();
     if (!text || busy) return;
@@ -109,7 +132,7 @@ export function AssistantChat({
       )}
 
       <div className="flex-1 space-y-5" aria-live="polite" aria-busy={busy}>
-        {messages.length === 0 && (
+        {messages.length === 0 && liveLines.length === 0 && (
           <div className="py-10 text-center text-muted">
             <p className="text-[15px]">Ask about your day, your projects or your mail.</p>
             <p className="mt-1 text-[13px] text-faint">
@@ -119,6 +142,19 @@ export function AssistantChat({
         )}
         {messages.map((m) => (m.role === "user" ? <UserBubble key={m.id} text={textOf(m)} /> : <AssistantTurn key={m.id} message={m} isOwner={isOwner} streaming={busy && m.id === messages[messages.length - 1]?.id} />))}
         {status === "submitted" && <p className="text-[13px] text-faint motion-safe:animate-pulse">Thinking…</p>}
+        {liveLines.map((line) =>
+          line.from === "user" ? (
+            <UserBubble key={line.id} text={line.text} />
+          ) : (
+            <div key={line.id} className="max-w-full">
+              <div className="mb-1">
+                <Badge tone="neutral">Live</Badge>
+              </div>
+              <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{line.text}</p>
+            </div>
+          ),
+        )}
+        {liveNote && <p className="text-[13px] text-faint">{liveNote}</p>}
         {error && (
           <p className="text-[13px] text-danger" role="alert">
             {friendlyError(error)}
@@ -136,7 +172,15 @@ export function AssistantChat({
           submit();
         }}
       >
-        {isOwner && <LiveTalkButton />}
+        {isOwner && (
+          <LiveTalkButton
+            onTranscript={(lines) => {
+              setLiveLines(lines);
+              if (lines.length === 0) setLiveNote(null);
+            }}
+            onEnded={(spoke) => void liveEnded(spoke)}
+          />
+        )}
         <div className="flex items-end gap-2">
           <label htmlFor="assistant-input" className="sr-only">
             Message the assistant

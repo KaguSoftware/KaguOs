@@ -4,7 +4,10 @@ import {
   CONNECT_TIMEOUT_MS,
   IDLE_LIMIT_MS,
   createLiveTalk,
+  createTranscript,
   liveTalkSupport,
+  transcriptText,
+  type LiveLine,
   type LiveRoom,
   type LiveView,
 } from "../live-talk";
@@ -274,5 +277,48 @@ describe("live talk support", () => {
     expect(liveTalkSupport(`${safari} KaguOsApp/1.1.0 (ios)`, true)).toEqual({ ok: true });
     expect(liveTalkSupport(`${safari} KaguOsApp/1.10.0 (android)`, true)).toEqual({ ok: true });
     expect(liveTalkSupport(`${safari} KaguOsApp/2.0.0 (ios)`, true)).toEqual({ ok: true });
+  });
+});
+
+describe("live transcript", () => {
+  const user = (text: string, final: boolean, streamId: string) => ({ segmentId: "u1", streamId, from: "user" as const, text, final });
+
+  it("my words replace the line as Whisper refines them; the answer grows as it is spoken", () => {
+    const t = createTranscript();
+    t.apply(user("what's on", false, "s1"));
+    t.apply(user("What's on my calendar?", true, "s2"));
+    t.apply({ segmentId: "a1", streamId: "s3", from: "assistant", text: "You have ", final: false });
+    t.apply({ segmentId: "a1", streamId: "s3", from: "assistant", text: "You have two meetings", final: false });
+    // A closing stream for the same sentence is added to it, not swapped in.
+    t.apply({ segmentId: "a1", streamId: "s4", from: "assistant", text: " today.", final: true });
+    expect(t.lines()).toEqual([
+      { id: "u1", from: "user", text: "What's on my calendar?", final: true },
+      { id: "a1", from: "assistant", text: "You have two meetings today.", final: true },
+    ]);
+  });
+
+  it("an utterance with no words (a cough) adds no line", () => {
+    const t = createTranscript();
+    t.apply(user("  ", true, "s1"));
+    expect(t.lines()).toEqual([]);
+  });
+
+  it("reads plain text as it is and the timed JSON format as its words", () => {
+    expect(transcriptText("Hello there")).toBe("Hello there");
+    expect(transcriptText('{"text":"Hello "}\n{"text":"there"}\n{"te')).toBe("Hello there");
+    expect(transcriptText("{not json} really")).toBe("{not json} really");
+    expect(transcriptText('{"answer":42}')).toBe('{"answer":42}');
+  });
+
+  it("the page gets the conversation so far, and nothing from a room that already ended", async () => {
+    const seen: LiveLine[][] = [];
+    const fake = fakeRoom();
+    const live = createLiveTalk({ fetchToken: async () => Response.json(liveRoom), createRoom: () => fake.room, onChange: () => {}, onTranscript: (l) => seen.push(l) });
+    await live.start();
+    live.transcript(user("Hello", true, "s1"));
+    expect(seen.at(-1)).toEqual([{ id: "u1", from: "user", text: "Hello", final: true }]);
+    await live.stop();
+    live.transcript(user("late", true, "s2"));
+    expect(seen).toHaveLength(1);
   });
 });

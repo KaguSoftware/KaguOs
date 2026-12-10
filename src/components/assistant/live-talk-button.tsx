@@ -3,11 +3,54 @@
 import { Mic, PhoneOff, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { createLiveTalk, liveTalkSupport, type LiveTalk, type LiveView } from "@/lib/assistant/live-talk";
+import { createLiveTalk, liveTalkSupport, transcriptText, type LiveLine, type LiveTalk, type LiveView } from "@/lib/assistant/live-talk";
+import { cn } from "@/lib/utils";
+import { LiveOrb, PHASE_COLOR, type LivePhase } from "./live-orb";
 
 type LiveKit = typeof import("livekit-client");
 
 const IDLE: LiveView = { state: "idle", agentState: null, message: null, needsAudioTap: false };
+
+/** Tailwind needs the whole class name in the source. */
+const PHASE_TEXT: Record<(typeof PHASE_COLOR)[LivePhase], string> = {
+  danger: "text-danger",
+  primary: "text-primary",
+  amber: "text-amber",
+  info: "text-info",
+};
+
+/** LiveKit's topic and attributes for the agent's transcripts (@livekit/agents, room output). */
+const TRANSCRIPTION_TOPIC = "lk.transcription";
+const SEGMENT_ID = "lk.segment_id";
+const FINAL = "lk.transcription_final";
+
+/** The microphone's loudness, 0 to 1, for the orb. Silent (0) wherever the browser won't run an AudioContext. */
+function micMeter(track: MediaStreamTrack): { level: () => number; close: () => void } {
+  try {
+    const context = new AudioContext();
+    void context.resume().catch(() => {});
+    const source = context.createMediaStreamSource(new MediaStream([track]));
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 256;
+    source.connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    return {
+      level: () => {
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) sum += (sample - 128) ** 2;
+        // Speech sits around 0.02 to 0.2 RMS; stretch that over 0 to 1.
+        return Math.min(1, Math.sqrt(sum / samples.length) / 128 / 0.18);
+      },
+      close: () => {
+        source.disconnect();
+        void context.close().catch(() => {});
+      },
+    };
+  } catch {
+    return { level: () => 0, close: () => {} };
+  }
+}
 
 const STATE_TEXT: Record<NonNullable<LiveView["agentState"]>, string> = {
   initializing: "Starting…",
@@ -21,8 +64,22 @@ const STATE_TEXT: Record<NonNullable<LiveView["agentState"]>, string> = {
  * Tailscale). Shown to Majed only; the brain refuses everyone else anyway.
  * The logic lives in lib/assistant/live-talk.ts; this adapts livekit-client.
  */
-export function LiveTalkButton() {
+export function LiveTalkButton({
+  onTranscript,
+  onEnded,
+}: {
+  /** The conversation so far, as it is said. An empty list when a new one starts. */
+  onTranscript?: (lines: LiveLine[]) => void;
+  /** It ended; `spoke` says whether anything was said. */
+  onEnded?: (spoke: boolean) => void;
+}) {
   const [view, setView] = useState<LiveView>(IDLE);
+  const meterRef = useRef<{ level: () => number; close: () => void } | null>(null);
+  const spokeRef = useRef(false);
+  const callbacks = useRef({ onTranscript, onEnded });
+  useEffect(() => {
+    callbacks.current = { onTranscript, onEnded };
+  }, [onTranscript, onEnded]);
   const liveRef = useRef<LiveTalk | null>(null);
   const lkRef = useRef<LiveKit | null>(null);
   const audioRef = useRef<HTMLDivElement>(null);
@@ -69,9 +126,23 @@ export function LiveTalkButton() {
       }
     }
     const { Room, RoomEvent, Track, createLocalAudioTrack } = lk;
+    spokeRef.current = false;
+    callbacks.current.onTranscript?.([]);
+    let wasActive = false;
     const live = createLiveTalk({
       fetchToken: () => fetch("/api/assistant/live", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", cache: "no-store" }),
-      onChange: setView,
+      onChange: (next) => {
+        setView(next);
+        if (next.state !== "idle") wasActive = true;
+        else if (wasActive) {
+          wasActive = false;
+          callbacks.current.onEnded?.(spokeRef.current);
+        }
+      },
+      onTranscript: (lines) => {
+        spokeRef.current = lines.length > 0;
+        callbacks.current.onTranscript?.(lines);
+      },
       createRoom: (events) => {
         const capture = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
         const room = new Room({ audioCaptureDefaults: capture });
@@ -91,12 +162,37 @@ export function LiveTalkButton() {
           .on(RoomEvent.ParticipantAttributesChanged, (_changed, participant) => events.agentState(participant.attributes["lk.agent.state"]))
           .on(RoomEvent.Disconnected, () => events.disconnected())
           .on(RoomEvent.AudioPlaybackStatusChanged, () => events.audioPlayback(room.canPlaybackAudio));
+        // Both sides of the conversation as text: Majed's words once Whisper has them, the answer as it is spoken.
+        room.registerTextStreamHandler(TRANSCRIPTION_TOPIC, (reader, sender) => {
+          const attributes = reader.info.attributes ?? {};
+          const update = {
+            streamId: reader.info.id,
+            segmentId: attributes[SEGMENT_ID] || reader.info.id,
+            from: sender.identity === room.localParticipant.identity ? ("user" as const) : ("assistant" as const),
+          };
+          void (async () => {
+            let raw = "";
+            try {
+              for await (const chunk of reader) {
+                raw += chunk;
+                events.transcript({ ...update, text: transcriptText(raw), final: false });
+              }
+            } catch {
+              // The stream broke off (the room closed): keep what arrived.
+            }
+            // Majed's lines say whether they are final; the assistant's stream ends when the sentence does.
+            events.transcript({ ...update, text: transcriptText(raw), final: update.from === "assistant" || attributes[FINAL] === "true" });
+          })();
+        });
         return {
           openMicrophone: async () => {
             const track = await createLocalAudioTrack(capture);
             // Ended before the microphone opened: let it go at once.
             if (closed) track.stop();
-            else microphone = track;
+            else {
+              microphone = track;
+              meterRef.current = micMeter(track.mediaStreamTrack);
+            }
           },
           connect: (url, token) => room.connect(url, token),
           publishMicrophone: async () => {
@@ -110,6 +206,8 @@ export function LiveTalkButton() {
             // A microphone opened but never published isn't stopped by the room.
             microphone?.stop();
             microphone = null;
+            meterRef.current?.close();
+            meterRef.current = null;
             audioRef.current?.replaceChildren();
           },
           remoteCount: () => room.remoteParticipants.size,
@@ -123,9 +221,12 @@ export function LiveTalkButton() {
 
   const active = view.state !== "idle";
   const status = view.state === "connecting" ? "Connecting to the Mac…" : view.agentState ? STATE_TEXT[view.agentState] : active ? "Waiting for the assistant…" : null;
+  // Red until the assistant is actually there, then green, orange or blue for what it is doing.
+  const phase: LivePhase = view.state === "connected" && view.agentState && view.agentState !== "initializing" ? view.agentState : "connecting";
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+      {active && <LiveOrb phase={phase} meter={meterRef} />}
       <Button
         type="button"
         size="sm"
@@ -138,7 +239,7 @@ export function LiveTalkButton() {
         {active ? "End" : "Talk live"}
       </Button>
       {status && (
-        <span className={view.agentState === "listening" ? "text-[13px] text-primary" : "text-[13px] text-muted"} role="status">
+        <span className={cn("text-[13px] font-medium", PHASE_TEXT[PHASE_COLOR[phase]])} role="status">
           {status}
         </span>
       )}

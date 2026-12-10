@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AssistantChat } from "@/components/assistant/chat";
 import { requireAssistantPage } from "@/lib/assistant/access";
 import { getBrainState } from "@/lib/assistant/server";
-import type { AssistantUIMessage } from "@/lib/assistant/translate";
+import { conversationMessages, type AssistantUIMessage } from "@/lib/assistant/translate";
 
 export const dynamic = "force-dynamic";
 
@@ -15,16 +15,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const conversationId = z.uuid().safeParse(c);
   if (state.online && conversationId.success) {
     try {
-      const conversation = await state.brain.conversation(conversationId.data);
-      initialMessages = conversation.turns.flatMap((t): AssistantUIMessage[] => [
-        { id: `${t.turnId}-q`, role: "user", parts: [{ type: "text", text: t.request }] },
-        {
-          id: t.turnId,
-          role: "assistant",
-          parts: [{ type: "text", text: t.answer }],
-          metadata: { conversationId: conversation.conversationId, turnId: t.turnId, model: t.model, stopReason: t.stopReason },
-        },
-      ]);
+      initialMessages = conversationMessages(await state.brain.conversation(conversationId.data));
     } catch {
       // Not this user's conversation, or gone: start fresh.
     }

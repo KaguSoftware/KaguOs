@@ -7,6 +7,7 @@ import { getSessionContext, getUserId } from "@/lib/data/session";
 import { assistantBrain } from "@/lib/assistant/access";
 import { BrainError } from "@/lib/assistant/brain";
 import type { Draft } from "@/lib/assistant/brain-api";
+import { conversationMessages, type AssistantUIMessage } from "@/lib/assistant/translate";
 
 /**
  * The assistant panel's server actions. Drafts go to the brain, which runs an
@@ -88,6 +89,23 @@ export async function rateTurn(turnId: string, rating: "up" | "down"): Promise<A
     return { ok: true, message: "Thanks.", data: undefined };
   } catch (error) {
     return failure(error);
+  }
+}
+
+/**
+ * The voice chat as the brain stored it: the one live talk (and push-to-talk)
+ * is continuing. The chat loads it when a live conversation ends, so what was
+ * just said becomes an ordinary chat that can be read, rated and continued.
+ * Null when there is none or the brain can't be reached.
+ */
+export async function loadVoiceChat(): Promise<AssistantUIMessage[] | null> {
+  try {
+    const { brain } = await assistantBrain();
+    const voice = (await brain.conversations()).find((c) => c.voice);
+    if (!voice) return null;
+    return conversationMessages(await brain.conversation(voice.conversationId));
+  } catch {
+    return null;
   }
 }
 
