@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   API_VERSION,
   ApiErrorSchema,
+  ConversationListResponseSchema,
   ConversationResponseSchema,
   DraftListResponseSchema,
   DraftResponseSchema,
@@ -13,6 +14,7 @@ import {
   type ApiErrorCode,
   type ChatRequest,
   type ConversationResponse,
+  type ConversationSummary,
   type Draft,
   type DraftStatus,
   type LiveRoom,
@@ -157,6 +159,13 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
       const response = await send("/v1/chat", { method: "POST", body: request, signal, stream: true });
       if (!response.body) throw new BrainError("bad_response", "The assistant sent an empty answer.");
       return response.body;
+    },
+
+    /** My past chats, newest first. `query` searches what I asked and what was answered. */
+    async conversations(query?: string): Promise<ConversationSummary[]> {
+      const q = query?.trim();
+      const path = q ? `/v1/conversations?q=${encodeURIComponent(q.slice(0, 200))}` : "/v1/conversations";
+      return (await json(ConversationListResponseSchema, path, { method: "GET" })).conversations;
     },
 
     conversation(conversationId: string): Promise<ConversationResponse> {

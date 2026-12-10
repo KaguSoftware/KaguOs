@@ -142,6 +142,23 @@ export const ConversationResponseSchema = z.object({
 });
 export type ConversationResponse = z.infer<typeof ConversationResponseSchema>;
 
+/** Mirrors ConversationListResponseSchema in the brain's api.ts: my past chats, newest first. */
+export const ConversationListResponseSchema = z.object({
+  conversations: z.array(
+    z.object({
+      conversationId: z.uuid(),
+      title: z.string(),
+      lastRequest: z.string(),
+      startedAt: z.iso.datetime(),
+      lastAt: z.iso.datetime(),
+      turns: z.number().int(),
+      voice: z.boolean(),
+    }),
+  ),
+});
+export type ConversationListResponse = z.infer<typeof ConversationListResponseSchema>;
+export type ConversationSummary = ConversationListResponse["conversations"][number];
+
 export const FeedbackRequestSchema = z.object({
   rating: z.enum(["up", "down"]),
   note: z.string().trim().max(2_000).optional(),

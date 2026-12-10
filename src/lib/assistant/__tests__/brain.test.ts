@@ -122,6 +122,17 @@ describe("brain client", () => {
     expect(conversation.turns[0]).toMatchObject({ answer: SPOKEN, stopReason: "interrupted" });
   });
 
+  it("brain client: lists my chats from /v1/conversations, and passes a search as ?q=", async () => {
+    const chat = { conversationId: CONVERSATION, title: "what's tomorrow", lastRequest: "and Friday?", startedAt: "2026-12-09T18:00:00.000Z", lastAt: "2026-12-09T18:05:00.000Z", turns: 2, voice: true };
+    const { fetch, calls } = fakeFetch(() => Response.json({ conversations: [chat] }));
+    const client = createBrainClient(config(fetch), USER_TOKEN);
+    expect(await client.conversations()).toEqual([chat]);
+    await client.conversations("  smart fil & co ");
+    expect(calls[0].url).toBe("https://brain.example.com/v1/conversations");
+    expect(calls[1].url).toBe("https://brain.example.com/v1/conversations?q=smart%20fil%20%26%20co");
+    expect((calls[1].init.headers as Record<string, string>).authorization).toBe(`Bearer ${USER_TOKEN}`);
+  });
+
   it("brain client: liveToken posts {} to /v1/voice/live/token with the user's own token", async () => {
     const { fetch, calls } = fakeFetch(() => Response.json(liveRoom));
     const room = await createBrainClient(config(fetch), USER_TOKEN).liveToken();
