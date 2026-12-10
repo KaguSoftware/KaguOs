@@ -77,6 +77,15 @@ On iOS, Safari plays audio and opens the microphone only from inside a tap, and 
 
 It ends by itself, and says why, if the assistant doesn't join within 12 seconds, leaves, or the connection drops, after 5 minutes of listening without speech, or when the app goes to the background. If the Mac's live voice isn't running, the brain's 503 message is shown as it is (for example "Worker is not running on the Mac").
 
+### "Hey Siri, Kagu"
+
+`/assistant?talk=1` starts a live conversation by itself (Majed only; the flag is removed from the URL straight away). A Siri shortcut opens it:
+
+1. Shortcuts app → **+** → add the action **Open URLs** with `kaguos://assistant?talk=1`.
+2. Name the shortcut **Kagu**. "Hey Siri, Kagu" now opens the app on the assistant and starts talking. The same shortcut can go on the Action Button.
+
+iOS has no way for an app to listen for its own wake word while closed, which is why this goes through Siri. Up to app 1.1.0 the first answer may need a tap on "Tap to hear the assistant", because the WebView holds sound back until a tap; the next build sets `mediaPlaybackRequiresUserAction={false}` (mobile/App.tsx) so it is hands-free. App Lock, if on, still asks for Face ID first.
+
 ### Interrupted answers
 
 Talking over an answer stops it. The brain then keeps only the part that was said, with the stop reason `interrupted`, so the next turn's context holds only that. The panel opts in to it (`X-Assistant-Stop-Reasons: interrupted` on every brain call, `src/lib/assistant/brain.ts`) and shows such an answer as it is, with a small "interrupted" label, not as an error. The same goes for the panel's own Stop button: the turn keeps the text streamed so far instead of "Stopped.". A live conversation is a conversation like any other, so `/assistant?c=<conversation id>` shows its turns.

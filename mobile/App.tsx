@@ -408,6 +408,9 @@ export default function App() {
           allowsBackForwardNavigationGestures
           pullToRefreshEnabled
           allowsInlineMediaPlayback
+          // The assistant's voice may start without a tap: live talk opened by a
+          // Siri shortcut (/assistant?talk=1) is hands-free. Only our own site loads here.
+          mediaPlaybackRequiresUserAction={false}
           allowsLinkPreview={false}
           decelerationRate="normal"
           // Links: everything goes through our policy (originWhitelist "*" so

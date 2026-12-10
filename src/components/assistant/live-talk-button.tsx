@@ -84,12 +84,29 @@ export function LiveTalkButton({
   const lkRef = useRef<LiveKit | null>(null);
   const audioRef = useRef<HTMLDivElement>(null);
 
+  const toggleRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
+    toggleRef.current = toggle;
+  });
+
+  useEffect(() => {
+    // /assistant?talk=1 starts a conversation by itself: what a Siri shortcut
+    // ("Hey Siri, Kagu") opens. The flag is dropped from the URL at once, so a
+    // reload or the back button doesn't start another one.
+    const url = new URL(window.location.href);
+    const autoStart = url.searchParams.get("talk") === "1";
+    if (autoStart) {
+      url.searchParams.delete("talk");
+      window.history.replaceState(null, "", url);
+    }
+    let unmounted = false;
     // Load livekit-client ahead of the tap, so the tap awaits nothing before
     // it starts audio and asks for the microphone (iOS allows both only there).
     import("livekit-client").then(
       (lk) => {
         lkRef.current = lk;
+        // No tap here, so the browser may hold the sound back: "Tap to hear the assistant" covers that.
+        if (autoStart && !unmounted) void toggleRef.current();
       },
       () => {},
     );
@@ -98,6 +115,7 @@ export function LiveTalkButton({
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      unmounted = true;
       document.removeEventListener("visibilitychange", onVisibility);
       void liveRef.current?.stop();
     };
