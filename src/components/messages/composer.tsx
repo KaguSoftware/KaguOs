@@ -11,6 +11,7 @@ import {
 import Image from "next/image";
 import { ImagePlus, SendHorizontal, X } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
+import { useGlobalKeyboardInset } from "@/components/assistant/use-keyboard-inset";
 import {
   ReplyRefBody,
   replySnippet,
@@ -22,6 +23,8 @@ import {
   MAX_IMAGE_BYTES,
   MAX_MESSAGE_LEN,
 } from "@/lib/messages-shared";
+import { haptic } from "@/lib/native-bridge";
+import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 import type { MessageReplyRef, MessageTaskRef } from "@/lib/types";
 
@@ -61,8 +64,28 @@ function readStored<T>(key: string | null): T | null {
   }
 }
 
+/**
+ * Bottom padding for whatever sits at the foot of the Messages pane (this
+ * composer, or the thread's closed/blocked notice in its place).
+ *
+ * The pane already stops above the tab bar and the keyboard (messages/layout.tsx),
+ * so all that is left is the home indicator, and only when nothing else covers
+ * it: `--kb-safe` is 0px while the keyboard is up, and the tab bar (`--tabbar-h`,
+ * safe area included) already sits over it when it is showing. With neither, the
+ * full inset applies. On desktop every term is 0, which leaves the old 1rem.
+ */
+export const PANE_FOOT_PB =
+  "pb-[max(1rem,calc(var(--kb-safe,env(safe-area-inset-bottom))-var(--tabbar-h,0px)))]";
+
 /** Tallest the box grows before it starts scrolling instead. */
 const MAX_HEIGHT_PX = 160;
+/**
+ * The X on a pinned reply or task chip: 24px to look at, and on touch an
+ * invisible ::after that takes the hit area to 44px without growing the chip.
+ */
+const CHIP_DISMISS =
+  "pressable relative grid size-6 shrink-0 place-items-center rounded-full text-faint transition-colors duration-150 hover:bg-line-strong/40 hover:text-ink touch:after:absolute touch:after:-inset-2.5 touch:after:content-['']";
+
 /** Only warn about the length limit once it is actually in reach. */
 const COUNTER_AT = MAX_MESSAGE_LEN * 0.9;
 
@@ -108,7 +131,11 @@ export const Composer = forwardRef<
       mentions: string[],
       refs: SendRefs
     ) => void;
-    /** Focus on mount — opening a chat should put the cursor where you type. */
+    /**
+     * Focus on mount — opening a chat should put the cursor where you type.
+     * Not on a touch screen, where focusing raises the keyboard over half the
+     * conversation you opened the thread to read.
+     */
     autoFocus?: boolean;
     /**
      * Stable per-thread key for draft persistence. Half-typed messages used to
@@ -166,6 +193,10 @@ export const Composer = forwardRef<
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const { error: toastError } = useToast();
+  const touch = useIsTouch();
+  // The pane above sizes itself with --kb, which this keeps up to date while a
+  // composer is on screen.
+  useGlobalKeyboardInset();
 
   useImperativeHandle(ref, () => ({
     restore: (text, files, refs) => {
@@ -193,7 +224,7 @@ export const Composer = forwardRef<
   }));
 
   useEffect(() => {
-    if (autoFocus && document.visibilityState === "visible")
+    if (autoFocus && document.visibilityState === "visible" && !isTouchDevice())
       boxRef.current?.focus();
   }, [autoFocus]);
 
@@ -262,7 +293,7 @@ export const Composer = forwardRef<
     const picked = Array.from(files);
     if (picked.length > room) {
       toastError(
-        `Only ${room} more image${room === 1 ? "" : "s"} fit — the rest were skipped.`
+        `Only ${room} more image${room === 1 ? "" : "s"} fit. The rest were skipped.`
       );
     }
     const added: Attachment[] = [];
@@ -370,13 +401,14 @@ export const Composer = forwardRef<
     setReplyTo(null);
     setTask(null);
     if (fileRef.current) fileRef.current.value = "";
+    haptic();
     onSend(clean, attachments, ids, { replyTo, task });
   }
 
   const overrun = draft.length >= COUNTER_AT;
 
   return (
-    <div className="relative pb-4 pt-2">
+    <div className={cn("relative pt-2", PANE_FOOT_PB)}>
       {/* The @ menu. Sits above the composer because there is nothing below it —
           the composer is already at the bottom of the pane. Frosted like every
           other transient surface in the app. */}
@@ -384,7 +416,7 @@ export const Composer = forwardRef<
         <ul
           role="listbox"
           aria-label="Mention someone"
-          className="absolute bottom-full left-0 z-10 mb-2 w-64 animate-pop-in overflow-hidden rounded-xl border border-line-strong bg-raised/90 py-1 backdrop-blur-md"
+          className="absolute bottom-full start-0 z-10 mb-2 w-64 animate-pop-in overflow-hidden rounded-xl border border-line-strong bg-raised/90 py-1 backdrop-blur-md"
         >
           {matches.map((p, i) => (
             <li key={p.id}>
@@ -400,12 +432,12 @@ export const Composer = forwardRef<
                 }}
                 onMouseEnter={() => setPick(i)}
                 className={cn(
-                  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-[calc(13px*var(--text-scale,1))]",
+                  "chrome flex w-full items-center gap-2 px-3 py-1.5 text-start text-[calc(13px*var(--text-scale,1))] touch:min-h-11",
                   i === pick ? "bg-line-strong/40 text-ink" : "text-muted"
                 )}
               >
                 <span className="truncate">{p.name}</span>
-                <span className="ml-auto shrink-0 font-mono text-xs text-faint">
+                <span className="ms-auto shrink-0 font-mono text-xs text-faint">
                   @{p.name.split(" ")[0]}
                 </span>
               </button>
@@ -430,7 +462,7 @@ export const Composer = forwardRef<
             type="button"
             onClick={() => setReplyTo(null)}
             aria-label={`Cancel reply to ${replyTo.senderName}`}
-            className="grid size-6 shrink-0 place-items-center rounded-full text-faint transition-colors duration-150 hover:bg-line-strong/40 hover:text-ink"
+            className={CHIP_DISMISS}
           >
             <X className="size-3.5" aria-hidden />
           </button>
@@ -445,7 +477,7 @@ export const Composer = forwardRef<
             type="button"
             onClick={() => setTask(null)}
             aria-label={`Remove task ${task.title}`}
-            className="grid size-6 shrink-0 place-items-center rounded-full text-faint transition-colors duration-150 hover:bg-line-strong/40 hover:text-ink"
+            className={CHIP_DISMISS}
           >
             <X className="size-3.5" aria-hidden />
           </button>
@@ -468,8 +500,9 @@ export const Composer = forwardRef<
                 onClick={() => removeAttachment(i)}
                 aria-label={`Remove ${a.file.name}`}
                 // size-6 not size-5: a 20px control was under the 24px minimum,
-                // and it overlaps the image it sits on.
-                className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border border-line bg-surface text-faint transition-colors duration-150 hover:border-line-strong hover:text-danger"
+                // and it overlaps the image it sits on. On touch an invisible
+                // ::after takes the hit area to 44px without moving the chip.
+                className="pressable absolute -end-2 -top-2 grid size-6 place-items-center rounded-full border border-line bg-surface text-faint transition-colors duration-150 hover:border-line-strong hover:text-danger touch:after:absolute touch:after:-inset-2.5 touch:after:content-['']"
               >
                 <X className="size-3" aria-hidden />
               </button>
@@ -509,7 +542,7 @@ export const Composer = forwardRef<
           onClick={() => fileRef.current?.click()}
           disabled={attachments.length >= MAX_IMAGES_PER_MESSAGE}
           aria-label="Attach image"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full text-faint transition-colors duration-150 hover:bg-line-strong/40 hover:text-ink disabled:opacity-40"
+          className="pressable flex size-10 shrink-0 items-center justify-center rounded-full text-faint transition-colors duration-150 hover:bg-line-strong/40 hover:text-ink disabled:opacity-40 touch:size-11"
         >
           <ImagePlus className="size-4" aria-hidden />
         </button>
@@ -557,40 +590,52 @@ export const Composer = forwardRef<
               return;
             }
             // Enter sends, Shift+Enter breaks the line — scoped to this
-            // textarea only, nothing global.
-            if (e.key === "Enter" && !e.shiftKey) {
+            // textarea only, nothing global. On a touch screen Return is a new
+            // line, as in Messages, and the send button sends.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !isTouchDevice()) {
               e.preventDefault();
               submit();
             }
           }}
           rows={1}
           maxLength={MAX_MESSAGE_LEN}
+          enterKeyHint={touch ? "enter" : "send"}
           placeholder="Write a message…"
           aria-label="Write a message"
-          aria-describedby="composer-hint"
+          aria-describedby={touch ? undefined : "composer-hint"}
           // Borderless inside the capsule. Its outline is suppressed ONLY
           // because the capsule draws the same ring (has-[textarea:focus-visible])
           // — the composer must never be the one input with no visible focus.
-          className="min-h-10 flex-1 resize-none overflow-y-hidden bg-transparent px-2 py-2.5 text-[calc(15px*var(--text-scale,1))] text-ink placeholder:text-muted focus-visible:outline-none"
+          // 16px on touch (iOS zooms into anything smaller), scaled like the
+          // global floor in globals.css.
+          className="min-h-10 flex-1 resize-none overflow-y-hidden bg-transparent px-2 py-2.5 text-[calc(15px*var(--text-scale,1))] text-ink placeholder:text-muted focus-visible:outline-none touch:min-h-11 touch:text-[length:max(16px,calc(1rem*var(--text-scale,1)))]"
         />
         <button
           type="button"
           onClick={submit}
+          // On a phone a tap here would take the focus off the box and drop the
+          // keyboard after every message. Keeping it lets the next line follow.
+          onMouseDown={(e) => {
+            if (isTouchDevice()) e.preventDefault();
+          }}
           disabled={!draft.trim() && attachments.length === 0 && !task}
           aria-label="Send"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-ink transition-[transform,opacity] duration-150 ease-mac active:scale-95 disabled:opacity-40"
+          className="chrome flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-ink transition-[transform,opacity] duration-150 ease-mac active:scale-95 disabled:opacity-40 touch:size-11"
         >
           <SendHorizontal className="size-4" aria-hidden />
         </button>
       </div>
       <div className="flex items-baseline justify-between gap-3 px-3 pt-1.5">
-        <p id="composer-hint" className="hidden text-xs text-faint md:block">
-          Enter to send · Shift+Enter for a new line
-        </p>
+        {/* Keyboard advice, so only where there is a keyboard. */}
+        {!touch && (
+          <p id="composer-hint" className="hidden text-xs text-faint md:block">
+            Enter to send · Shift+Enter for a new line
+          </p>
+        )}
         {/* Silent until the limit is in reach — maxLength truncates a long paste
             with no explanation otherwise. */}
         {overrun && (
-          <p className="ml-auto font-mono text-xs text-amber" aria-live="polite">
+          <p className="ms-auto font-mono text-xs text-amber" aria-live="polite">
             {draft.length} / {MAX_MESSAGE_LEN}
           </p>
         )}

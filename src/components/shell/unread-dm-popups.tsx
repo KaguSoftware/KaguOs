@@ -21,6 +21,10 @@ export type UnreadDmThread = {
  * The moment a thread is opened, `markThreadRead` drops its unread count to
  * 0 and the layout stops sending it here at all, which clears the entry
  * below and lets a future new message from that person pop fresh again.
+ *
+ * On a phone these are the toast system's top banners (see ui/toast.tsx): the
+ * whole banner opens the thread, a swipe up or sideways dismisses it, and the
+ * preview is clamped to two lines.
  */
 export function UnreadDmPopups({
   threads,
@@ -38,8 +42,12 @@ export function UnreadDmPopups({
       shown.current.set(t.partnerId, t.lastAt);
       toast({
         tone: "info",
-        message: `${members[t.partnerId]?.name ?? "Someone"}: ${t.lastBody}`,
+        // An image-only line has an empty body, which popped as "Sara: ".
+        message: `${members[t.partnerId]?.name ?? "Someone"}: ${t.lastBody.trim() || "New message"}`,
         href: `/messages/${t.partnerId}`,
+        // A preview, not the message: two lines on a phone, where the banner
+        // sits over the top of the screen. Tapping it opens the thread.
+        clamp: true,
       });
     }
     for (const id of [...shown.current.keys()]) {

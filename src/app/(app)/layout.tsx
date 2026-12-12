@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { SIDEBAR_COOKIE } from "@/lib/sidebar-pref";
+import { SIDEBAR_COOKIE, TAB_LAST_COOKIE } from "@/lib/sidebar-pref";
+import { parseLastSections } from "@/lib/nav-groups";
 import { INTRO_COOKIE } from "@/lib/intro-pref";
 import { istanbulGreeting } from "@/lib/greeting";
 import { todayInIstanbul } from "@/lib/utils";
@@ -33,6 +34,48 @@ import { NativeSession } from "@/components/shell/native-session";
 import { UnreadDmPopups } from "@/components/shell/unread-dm-popups";
 import { SECTION_LABELS, type Notification } from "@/lib/types";
 
+/**
+ * The phone shell's geometry, published as CSS variables on <html> so any
+ * screen can lay itself out against the bars without measuring them:
+ *
+ * - `--navbar-h`   the top nav bar: 44px row + 1px hairline + the top inset
+ *                  (components/shell/nav-bar.tsx). 0px on md+.
+ * - `--switcher-h` the Build/Business section switcher under it, 52px while
+ *                  one is on the page and not hidden by a drill-in
+ *                  (components/shell/group-switcher.tsx). 0px otherwise.
+ * - `--tabbar-h`   the bottom tab bar: 48px row + 1px hairline + the
+ *                  home-indicator inset (components/shell/tab-bar.tsx). 0px on
+ *                  md+, and 0px while the keyboard is open (`data-kb-open`,
+ *                  written by assistant/use-keyboard-inset.ts), when the tab bar
+ *                  is hidden.
+ * - `--rail-w`     the desktop sidebar rail's current width, following
+ *                  collapse/expand as it commits (the rail then animates its
+ *                  width over 300ms; anything pinned to it can transition `left`
+ *                  with the same duration). 0px on a phone.
+ * - `--header-h`   the older name for the phone's top bar (globals.css), still
+ *                  read by messages/layout.tsx; kept equal to --navbar-h here.
+ *
+ * Decided entirely in CSS (media queries and :has() on markup the server
+ * already rendered), so every value is right in the first paint and changes
+ * with the route without any JS. A plain <style> rendered after the global
+ * stylesheet, so it wins over globals.css's own --header-h at equal
+ * specificity; it lives here because only the team shell has these bars.
+ *
+ * scroll-padding keeps anchor jumps and focus scrolling clear of both bars
+ * (Next's own scroll-to-top skips fixed elements; see the Link docs).
+ */
+const SHELL_CSS = `
+:root{--navbar-h:0px;--switcher-h:0px;--tabbar-h:0px;--rail-w:0px;--header-h:var(--navbar-h)}
+@media (width < 48rem){
+:root{--navbar-h:calc(45px + env(safe-area-inset-top));--tabbar-h:calc(49px + env(safe-area-inset-bottom));scroll-padding-top:calc(var(--navbar-h) + var(--switcher-h));scroll-padding-bottom:var(--tabbar-h)}
+:root:has([data-group-switcher]):not(:has([data-nav-back])){--switcher-h:52px}
+:root[data-kb-open]{--tabbar-h:0px}
+}
+@media (width >= 48rem){
+:root{--rail-w:14rem}
+:root:has(aside[data-rail="collapsed"]){--rail-w:3.5rem}
+}`;
+
 export default async function AppLayout({
 	children,
 }: {
@@ -46,12 +89,13 @@ export default async function AppLayout({
 	const userId = await getUserId(supabase);
 	if (!userId) redirect("/login");
 
-	// Rail width and text size, read server-side so the first paint is already
-	// correct — see lib/sidebar-pref.ts and lib/text-size.ts. cookies() is
-	// already resolved for this request by the Supabase client above, so this
-	// costs nothing.
+	// Rail width, the phone tabs' last-used sections and text size, read
+	// server-side so the first paint is already correct — see
+	// lib/sidebar-pref.ts and lib/text-size.ts. cookies() is already resolved
+	// for this request by the Supabase client above, so this costs nothing.
 	const jar = await cookies();
 	const sidebarCollapsed = jar.get(SIDEBAR_COOKIE)?.value === "1";
+	const lastSections = parseLastSections(jar.get(TAB_LAST_COOKIE)?.value);
 	const textSize = parseTextSize(jar.get(TEXT_SIZE_COOKIE)?.value);
 
 	// One wave: the profile lookup, the notifications, and the members map all
@@ -87,9 +131,10 @@ export default async function AppLayout({
 	// homeFor() is the one place that answers "where does this person start".
 	if (isClient(ctx)) redirect(homeFor(ctx));
 
-	// Presence for the always-open sidebar panel + the mobile menu's live tile
-	// counts. Both need ctx (access/showcase gating), both are cache()-deduped,
-	// and they fly TOGETHER — so the pulse costs no extra round-trip.
+	// Presence for the always-open sidebar panel + the pulse behind the daily
+	// intro's numbers (and the More page's). Both need ctx (access/showcase
+	// gating), both are cache()-deduped, and they fly TOGETHER — so the pulse
+	// costs no extra round-trip.
 	const [presence, pulse, inbox] = await Promise.all([
 		getPresence(ctx),
 		getPulse(ctx),
@@ -105,6 +150,9 @@ export default async function AppLayout({
 	// The first open of the day plays the intro — decided HERE, from the
 	// cookie, so it covers the app from the first paint (see lib/intro-pref.ts).
 	// Never in showcase: a client demo shouldn't open on the team's numbers.
+	// Never on a phone either, but that's CSS inside DailyIntro: the server
+	// can't know the screen, and guessing from the user agent would be wrong
+	// for an iPad or a narrow desktop window.
 	const today = todayInIstanbul();
 	const showIntro = !ctx.showcase && jar.get(INTRO_COOKIE)?.value !== today;
 	// The day's loudest few sections, from the pulse the layout already has.
@@ -149,6 +197,8 @@ export default async function AppLayout({
         like any other child.
       */}
 			<style>{textScaleCss(textSize)}</style>
+			{/* The shell's geometry as CSS variables — see SHELL_CSS above. */}
+			<style>{SHELL_CSS}</style>
 			{showIntro && (
 				<DailyIntro
 					day={today}
@@ -208,7 +258,9 @@ export default async function AppLayout({
 				userId={ctx.userId}
 				unread={ctx.showcase ? 0 : (unreadMessages ?? 0)}
 			/>
-			<div className="flex min-h-dvh flex-col md:flex-row">
+			{/* data-shell marks the team shell for PageHeader (its phone nav-bar
+			    slot only exists inside it) and for SHELL_CSS. */}
+			<div data-shell="app" className="flex min-h-dvh flex-col md:flex-row">
 				<Sidebar
 					sections={[...ctx.sections]}
 					isAdmin={ctx.isAdmin}
@@ -225,24 +277,30 @@ export default async function AppLayout({
 					}
 					members={members}
 					presence={presence}
-					pulse={pulse}
 					meId={ctx.userId}
 					unreadMessages={unreadMessages}
 					defaultCollapsed={sidebarCollapsed}
+					lastSections={lastSections}
 					canStatus={canAccess(ctx, "status")}
 				/>
+				{/* On a phone the bars are fixed and translucent, so the column pads
+				    for them (and for the side insets in landscape); nothing ever
+				    sits under the nav bar, the tab bar or the home indicator. When
+				    the tab bar hides for the keyboard, --tabbar-h is 0px and the
+				    padding goes with it. Desktop is untouched. */}
 				<main
 					id="main"
 					tabIndex={-1}
-					className="min-w-0 flex-1 focus:outline-none"
+					className="min-w-0 flex-1 focus:outline-none max-md:pb-[var(--tabbar-h)] max-md:pl-[env(safe-area-inset-left)] max-md:pr-[env(safe-area-inset-right)] max-md:pt-[calc(var(--navbar-h)+var(--switcher-h))]"
 				>
 					{ctx.showcase && (
 						<ShowcaseBanner locked={isReviewAccount(ctx.profile.email)} />
 					)}
 					{/* Carries the section's colour to everything on the page —
-					    see components/shell/section-accent.tsx. */}
+					    see components/shell/section-accent.tsx. One 16px phone gutter on
+					    every side under the bars; desktop keeps px-8 py-10. */}
 					<SectionAccentScope
-						className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-10"
+						className="mx-auto w-full max-w-6xl px-4 pb-6 pt-4 md:px-8 md:py-10"
 						bleedClassName="w-full"
 					>
 						{children}

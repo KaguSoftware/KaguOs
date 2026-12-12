@@ -661,3 +661,82 @@ h3 {
     --header-h: 0px;
   }
 }
+
+/* ── Sheet (ui/sheet.tsx) ──────────────────────────────────────────────────
+ * Bottom sheet motion. Open = rise from the bottom edge in 300ms on the sheet
+ * curve (no overshoot); close = fall back out a little faster on the exit
+ * curve. Only transform and opacity move. From md up the same component is a
+ * centred dialog, so it pops in place instead of sliding.
+ *
+ * The entrance is an animation with `backwards` fill, NOT `both`: an animation
+ * that holds its last frame overrides inline styles, and the finger-follow
+ * drag writes an inline transform. With `backwards` the panel rests on its
+ * own (untransformed) style the moment the rise ends, so the drag can take it.
+ * The exit is a transition, so it starts from wherever the panel is (resting
+ * or mid-drag) instead of jumping. `--kb` is the on-screen keyboard height
+ * (use-keyboard-inset.ts); falling past it keeps the panel from flashing
+ * above the keyboard on the way out. */
+@layer components {
+  @keyframes sheet-rise {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes sheet-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  @keyframes sheet-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .sheet-backdrop {
+    animation: sheet-fade 300ms var(--ease-mac) backwards;
+    transition: opacity 240ms var(--ease-mac-in);
+  }
+  .sheet-backdrop[data-state="closing"] {
+    opacity: 0;
+  }
+
+  .sheet-panel {
+    animation: sheet-rise 300ms var(--ease-mac) backwards;
+    transition: transform 240ms var(--ease-mac-in);
+  }
+  .sheet-panel[data-state="closing"] {
+    animation: none;
+    transform: translateY(calc(100% + var(--kb, 0px)));
+  }
+
+  @media (min-width: 48rem) {
+    .sheet-panel {
+      animation: sheet-pop 200ms var(--ease-mac) backwards;
+      transition:
+        opacity 150ms var(--ease-mac-in),
+        transform 150ms var(--ease-mac-in);
+    }
+    .sheet-panel[data-state="closing"] {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  /* Reduced motion: no slide, no scale. The global rule above already cuts
+   * every duration to ~0, this also removes the travel so nothing moves even
+   * for that instant. */
+  @media (prefers-reduced-motion: reduce) {
+    .sheet-panel {
+      animation-name: sheet-fade;
+      transition-property: opacity, transform;
+    }
+    .sheet-panel[data-state="closing"] {
+      transform: none;
+      opacity: 0;
+    }
+  }
+}

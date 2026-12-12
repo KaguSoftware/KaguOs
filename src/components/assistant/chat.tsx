@@ -10,6 +10,8 @@ import { useToast } from "@/components/ui/toast";
 import { loadVoiceChat, rateTurn } from "@/lib/actions/assistant";
 import type { LiveLine } from "@/lib/assistant/live-talk";
 import type { AssistantUIMessage } from "@/lib/assistant/translate";
+import { haptic } from "@/lib/native-bridge";
+import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 import { DraftCard } from "./draft-card";
 import { LiveTalkButton } from "./live-talk-button";
@@ -77,6 +79,7 @@ export function AssistantChat({
   const [input, setInput] = useState("");
   const busy = status === "submitted" || status === "streaming";
   const endRef = useRef<HTMLDivElement>(null);
+  const touch = useIsTouch();
 
   // On a phone the composer rides on top of the keyboard instead of ending up behind it.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -112,6 +115,7 @@ export function AssistantChat({
     const text = input.trim();
     if (!text || busy) return;
     setInput("");
+    haptic();
     void sendMessage({ text }, { body: conversationId ? { conversationId } : {} });
   }
 
@@ -166,7 +170,11 @@ export function AssistantChat({
       <form
         ref={formRef}
         // --kb / --kb-safe: the keyboard's height, set by useKeyboardInset. The curve is the keyboard's own.
-        className="sticky bottom-[var(--kb,0px)] mt-6 border-t border-line bg-bg pt-3 pb-[max(0.75rem,var(--kb-safe,env(safe-area-inset-bottom)))] motion-safe:transition-[bottom] motion-safe:duration-[250ms] motion-safe:ease-[cubic-bezier(0.38,0.7,0.125,1)]"
+        // --tabbar-h: the phone tab bar (0px on md+ and while the keyboard is up), which the
+        // composer rides on top of. The tab bar already covers the home indicator, so the safe-area
+        // padding only counts for whatever of it the tab bar doesn't: max() leaves 0.75rem when the
+        // bar is there, and the full inset when it isn't.
+        className="sticky bottom-[calc(var(--kb,0px)+var(--tabbar-h,0px))] mt-6 border-t border-line bg-bg pt-3 pb-[max(0.75rem,calc(var(--kb-safe,env(safe-area-inset-bottom))-var(--tabbar-h,0px)))] motion-safe:transition-[bottom] motion-safe:duration-[250ms] motion-safe:ease-[cubic-bezier(0.38,0.7,0.125,1)]"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -190,11 +198,14 @@ export function AssistantChat({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              // Enter sends on a keyboard. On a phone Return is a new line, as in
+              // Messages, and the send button sends.
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !isTouchDevice()) {
                 e.preventDefault();
                 submit();
               }
             }}
+            enterKeyHint={touch ? "enter" : "send"}
             rows={Math.min(6, Math.max(1, input.split("\n").length))}
             maxLength={20_000}
             placeholder="Message the assistant"
@@ -205,7 +216,18 @@ export function AssistantChat({
               <Square className="size-4" aria-hidden />
             </Button>
           ) : (
-            <Button type="submit" variant="primary" disabled={!input.trim()} aria-label="Send" className="h-11 w-11 shrink-0 p-0">
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!input.trim()}
+              aria-label="Send"
+              // On a phone a tap here would take the focus off the box and drop the
+              // keyboard after every message. Keeping it lets the next line follow.
+              onMouseDown={(e) => {
+                if (isTouchDevice()) e.preventDefault();
+              }}
+              className="h-11 w-11 shrink-0 p-0"
+            >
               <ArrowUp className="size-5" aria-hidden />
             </Button>
           )}

@@ -29,9 +29,11 @@ export const TEXT_SIZE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
  * The ceiling is 1.25 rather than something more generous because this is a
  * dense tool — at 1.25 the busiest surfaces (the finance table, the board) are
  * tighter but still whole. Past that they start to wrap into unreadability,
- * and a setting that can break the page isn't an accessibility win. Anyone who
- * needs more than 1.25 has browser zoom, which scales the layout too; the
- * viewport export deliberately leaves pinch-zoom enabled for the same reason.
+ * and a setting that can break the page isn't an accessibility win. Pinch-zoom
+ * is OFF (the viewport export in app/layout.tsx sets maximumScale: 1 and
+ * userScalable: false, so the app behaves like a native one), which makes this
+ * setting the accessibility path for larger text. On desktop, browser zoom
+ * (Cmd/Ctrl +) still scales the whole layout for anyone who needs more.
  */
 export const TEXT_SIZES = [
   { key: "sm", label: "Small", scale: 0.9 },

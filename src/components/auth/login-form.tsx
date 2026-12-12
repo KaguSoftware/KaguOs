@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { EmailInput } from "@/components/ui/typed-inputs";
+import { isTouchDevice } from "@/lib/use-touch";
 
 /**
  * /login is the one route teammates and clients share, so this form has to be
@@ -38,6 +39,14 @@ export function LoginForm({ labels = LOGIN_LABELS_EN }: { labels?: LoginFormLabe
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The cursor starts in the email field on a computer. Not on a phone, where
+  // focusing raises the keyboard over the page before anyone has looked at it.
+  // An effect rather than `autoFocus`: the server can't know which device this
+  // is, and React would focus during hydration before the answer was known.
+  useEffect(() => {
+    if (!isTouchDevice()) document.getElementById("email")?.focus();
+  }, []);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,7 +80,21 @@ export function LoginForm({ labels = LOGIN_LABELS_EN }: { labels?: LoginFormLabe
           id="email"
           name="email"
           required
-          autoFocus
+          // "username" pairs this with the password below for password
+          // managers and iOS's saved-password bar.
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          enterKeyHint="next"
+          // On a phone Return moves on to the password, as the key says. If the
+          // password is already filled in (autofill), Return signs in as usual.
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || !isTouchDevice()) return;
+            const password = document.getElementById("password");
+            if (!(password instanceof HTMLInputElement) || password.value) return;
+            e.preventDefault();
+            password.focus();
+          }}
           placeholder={labels.emailPlaceholder}
         />
       </Field>
@@ -81,17 +104,19 @@ export function LoginForm({ labels = LOGIN_LABELS_EN }: { labels?: LoginFormLabe
           name="password"
           type="password"
           autoComplete="current-password"
+          enterKeyHint="go"
           required
         />
       </Field>
       <Button
         type="submit"
         variant="primary"
-        className="w-full"
+        // 50px on touch, the height of a sheet's or a form's main iOS button.
+        className="w-full touch:h-[50px] touch:text-base"
         disabled={pending}
         aria-busy={pending}
       >
-        {pending && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+        {pending && <Loader2 className="size-3.5 animate-spin touch:size-4" aria-hidden />}
         {labels.submit}
       </Button>
     </form>

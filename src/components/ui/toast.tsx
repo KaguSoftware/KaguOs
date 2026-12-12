@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,18 +24,35 @@ type Toast = {
   duration: number | null;
   /** Optional click-through target — wraps the message in a Link when set. */
   href?: string;
+  /** Clamp the message to two lines on a phone (a message preview, not an error to read in full). */
+  clamp?: boolean;
   /** true once dismissed: plays the exit animation, then unmounts. */
   exiting?: boolean;
 };
 
 /** Keep in sync with the toast-out keyframe duration in globals.css. */
 const EXIT_MS = 180;
+/** The phone banner's drop-in. */
+const ENTER_MS = 280;
+/** --ease-mac, for the script-driven phone animations (WAAPI can't read a CSS var). */
+const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+/** Below md the toasts are a top banner; md+ keeps the docked corner. */
+const BANNER_QUERY = "(max-width: 47.99rem)";
+
+function isBanner() {
+  return window.matchMedia(BANNER_QUERY).matches;
+}
+/** Script animations are out of reach of the global reduced-motion CSS switch. */
+function isCalm() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 type ToastInput = {
   tone?: ToastTone;
   message: string;
   duration?: number | null;
   href?: string;
+  clamp?: boolean;
 };
 
 type ToastHandle = {
@@ -177,6 +195,7 @@ export function ToastProvider({
         message: input.message,
         duration,
         href: input.href,
+        clamp: input.clamp,
       };
       setToasts((prev) => [...prev, next]);
       arm(id, duration);
@@ -199,6 +218,7 @@ export function ToastProvider({
                     message: u.message,
                     duration: uDuration,
                     href: u.href,
+                    clamp: u.clamp ?? t.clamp,
                   }
                 : t
             )
@@ -254,6 +274,18 @@ export function ToastProvider({
   );
 }
 
+/**
+ * Where the toasts live.
+ *
+ * md+: docked to the bottom corner, as always. Below md they drop from the top
+ * like an iOS banner instead, just under the status bar and over the nav bar:
+ * at the bottom they covered both composers and sat behind the keyboard. The
+ * newest banner is on top (`flex-col-reverse`), as in iOS.
+ *
+ * z-index: 70 on a phone, above the shell's overlays (z-50) and sheets
+ * (TeamSheet z-60), so a toast is never hidden by the sheet that caused it.
+ * md+ keeps the old z-50, under the daily intro (z-60).
+ */
 function ToastViewport({
   toasts,
   onDismiss,
@@ -265,62 +297,220 @@ function ToastViewport({
 }) {
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:items-end"
+      className={cn(
+        "pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col-reverse items-center gap-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
+        "md:top-auto md:bottom-0 md:z-50 md:flex-col md:items-end md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))]"
+      )}
       aria-live="polite"
     >
-      {toasts.map((t) => {
-        const meta = TONE_META[t.tone];
-        const Icon = meta.icon;
-        return (
-          <div
-            key={t.id}
-            role="status"
-            aria-live={meta.live}
-            className={cn(
-              "pointer-events-auto relative flex w-full max-w-sm items-start gap-2.5 overflow-hidden rounded-xl border bg-raised px-3.5 pb-3 pt-3.5 shadow-lg shadow-black/40",
-              // Centred on a phone it rises; docked to the corner on sm+ it
-              // slides in from the page's edge (mirrored under RTL).
-              t.exiting
-                ? "motion-safe:animate-[toast-out_180ms_var(--ease-mac)_both]"
-                : "motion-safe:animate-[toast-in_220ms_var(--ease-mac)_both] sm:ltr:motion-safe:animate-[toast-slide_380ms_var(--ease-mac)_both] sm:rtl:motion-safe:animate-[toast-slide-rtl_380ms_var(--ease-mac)_both]",
-              meta.className
-            )}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "pointer-events-none absolute inset-x-0 top-0 h-[3px] origin-left motion-safe:animate-[wipe-x_500ms_var(--ease-mac)_140ms_both] rtl:origin-right",
-                meta.bar
-              )}
-            />
-            <Icon className={cn("mt-px size-4 shrink-0", meta.iconClass)} aria-hidden />
-            {t.href ? (
-              <Link
-                href={t.href}
-                className="min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] leading-snug text-ink hover:underline"
-              >
-                {t.message}
-              </Link>
-            ) : (
-              <p className="min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] leading-snug text-ink">{t.message}</p>
-            )}
-            {/*
-              -me-1, not -mr-1: the negative margin bleeds the X outward into the
-              toast's own padding. Under RTL the button sits at the row's visual
-              left, so a physical right margin would pull it inward over the
-              message instead.
-            */}
-            <button
-              type="button"
-              onClick={() => onDismiss(t.id)}
-              className="-me-1 -mt-0.5 shrink-0 rounded p-0.5 text-faint transition-colors hover:text-ink"
-              aria-label={dismissLabel}
-            >
-              <X className="size-3.5" aria-hidden />
-            </button>
-          </div>
-        );
-      })}
+      {toasts.map((t) => (
+        <ToastItem key={t.id} toast={t} onDismiss={onDismiss} dismissLabel={dismissLabel} />
+      ))}
+    </div>
+  );
+}
+
+type Drag = {
+  id: number;
+  x: number;
+  y: number;
+  at: number;
+  /** Locked after the first few px, so a swipe is either across or along. */
+  axis: "x" | "y" | null;
+  dx: number;
+  dy: number;
+};
+
+/**
+ * One toast. On a touch screen it follows the finger: sideways either way, or
+ * toward the edge it came from (up for the phone banner, down for the corner),
+ * and lets go past a third of its size or on a quick flick. Anything else
+ * springs back. Movement the other way is damped, not refused, so it still
+ * feels attached. Mouse input is untouched.
+ */
+function ToastItem({
+  toast: t,
+  onDismiss,
+  dismissLabel,
+}: {
+  toast: Toast;
+  onDismiss: (id: string) => void;
+  dismissLabel: string;
+}) {
+  const meta = TONE_META[t.tone];
+  const Icon = meta.icon;
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  /** A drag happened: the click that ends it must not follow the link. */
+  const dragged = useRef(false);
+  /** Already thrown off by a swipe, so the exit below doesn't run twice. */
+  const flung = useRef(false);
+
+  // The phone banner drops in from above the screen. A layout effect, so the
+  // first frame painted is already the start of the drop, not the end of it.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !isBanner() || isCalm()) return;
+    el.animate(
+      [
+        { transform: "translateY(calc(-100% - 1rem))", opacity: 0 },
+        { transform: "translateY(0)", opacity: 1 },
+      ],
+      { duration: ENTER_MS, easing: EASE }
+    );
+  }, []);
+
+  // ...and leaves the way it came (timer or X). md+ uses the toast-out keyframe.
+  useEffect(() => {
+    const el = ref.current;
+    if (!t.exiting || !el || flung.current || !isBanner() || isCalm()) return;
+    el.animate([{ transform: "translateY(calc(-100% - 1rem))", opacity: 0 }], {
+      duration: EXIT_MS,
+      easing: EASE,
+      fill: "forwards",
+    });
+  }, [t.exiting]);
+
+  /** +1 when "toward the edge it came from" is down the screen. */
+  function home() {
+    return isBanner() ? -1 : 1;
+  }
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== "touch" || t.exiting) return;
+    dragged.current = false;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, axis: null, dx: 0, dy: 0 };
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    const el = ref.current;
+    if (!d || !el || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.axis) {
+      if (Math.hypot(dx, dy) < 6) return;
+      d.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      dragged.current = true;
+      el.setPointerCapture(e.pointerId);
+    }
+    if (d.axis === "x") {
+      d.dx = dx;
+      d.dy = 0;
+    } else {
+      d.dx = 0;
+      d.dy = dy * home() > 0 ? dy : dy * 0.2;
+    }
+    const progress =
+      d.axis === "x"
+        ? Math.abs(d.dx) / el.offsetWidth
+        : Math.max(0, d.dy * home()) / el.offsetHeight;
+    el.style.transform = `translate3d(${d.dx}px, ${d.dy}px, 0)`;
+    el.style.opacity = String(1 - Math.min(progress, 1) * 0.7);
+  }
+
+  function onPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    const el = ref.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!el || !d.axis) return;
+    const distance = d.axis === "x" ? Math.abs(d.dx) : Math.max(0, d.dy * home());
+    const size = d.axis === "x" ? el.offsetWidth : el.offsetHeight;
+    const speed = distance / Math.max(1, e.timeStamp - d.at); // px per ms
+    const calm = isCalm();
+    if (e.type === "pointerup" && (distance > size / 3 || (speed > 0.5 && distance > 16))) {
+      flung.current = true;
+      const to =
+        d.axis === "x"
+          ? `translate3d(${Math.sign(d.dx) * (size + 32)}px, 0, 0)`
+          : `translate3d(0, ${home() * (size + 32)}px, 0)`;
+      if (!calm) el.animate([{ transform: to, opacity: 0 }], { duration: EXIT_MS, easing: EASE, fill: "forwards" });
+      else el.style.opacity = "0";
+      onDismiss(t.id);
+      return;
+    }
+    const from = { transform: el.style.transform, opacity: el.style.opacity || "1" };
+    el.style.transform = "";
+    el.style.opacity = "";
+    if (!calm) el.animate([from, { transform: "translate3d(0, 0, 0)", opacity: 1 }], { duration: 200, easing: EASE });
+  }
+
+  return (
+    <div
+      ref={ref}
+      role="status"
+      aria-live={meta.live}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onClickCapture={(e) => {
+        if (!dragged.current) return;
+        dragged.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      className={cn(
+        "pointer-events-auto relative flex w-full max-w-sm items-start gap-2.5 overflow-hidden rounded-xl border bg-raised px-3.5 pb-3 pt-3.5 shadow-lg shadow-black/40",
+        // The finger owns the toast on touch: no page pan, no text selection
+        // or callout fighting the swipe.
+        "touch:touch-none touch:select-none touch:[-webkit-touch-callout:none]",
+        // Docked to the corner on md+ it slides in from the page's edge
+        // (mirrored under RTL). The phone banner's drop is scripted above.
+        t.exiting
+          ? "md:motion-safe:animate-[toast-out_180ms_var(--ease-mac)_both]"
+          : "md:ltr:motion-safe:animate-[toast-slide_380ms_var(--ease-mac)_both] md:rtl:motion-safe:animate-[toast-slide-rtl_380ms_var(--ease-mac)_both]",
+        meta.className
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-[3px] origin-left motion-safe:animate-[wipe-x_500ms_var(--ease-mac)_140ms_both] rtl:origin-right",
+          meta.bar
+        )}
+      />
+      <Icon className={cn("mt-px size-4 shrink-0", meta.iconClass)} aria-hidden />
+      {t.href ? (
+        <Link
+          href={t.href}
+          className={cn(
+            "min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] leading-snug text-ink hover:underline",
+            // On touch the whole banner is the link, as in iOS (the X sits above it).
+            "touch:after:absolute touch:after:inset-0 touch:after:content-['']",
+            t.clamp && "max-md:line-clamp-2"
+          )}
+        >
+          {t.message}
+        </Link>
+      ) : (
+        <p
+          className={cn(
+            "min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] leading-snug text-ink",
+            t.clamp && "max-md:line-clamp-2"
+          )}
+        >
+          {t.message}
+        </p>
+      )}
+      {/*
+        -me-1, not -mr-1: the negative margin bleeds the X outward into the
+        toast's own padding. Under RTL the button sits at the row's visual
+        left, so a physical right margin would pull it inward over the
+        message instead.
+        On touch the button is a 44px box whose negative margins sit inside the
+        toast's padding, so the icon stays where it was and the row barely grows.
+        relative z-10 keeps it above the stretched link.
+      */}
+      <button
+        type="button"
+        onClick={() => onDismiss(t.id)}
+        className="pressable relative z-10 -me-1 -mt-0.5 shrink-0 rounded p-0.5 text-faint transition-colors hover:text-ink touch:-my-2.5 touch:-me-3 touch:grid touch:size-11 touch:place-items-center touch:p-0"
+        aria-label={dismissLabel}
+      >
+        <X className="size-3.5" aria-hidden />
+      </button>
     </div>
   );
 }

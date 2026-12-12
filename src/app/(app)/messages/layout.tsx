@@ -88,9 +88,23 @@ export default async function MessagesLayout({
     // No LiveRefresh here — the shell's ChatLiveRefresh already watches these
     // tables app-wide, and a second channel would double the socket traffic.
     // Full-bleed (see SectionAccentScope): the whole area beside the sidebar,
-    // full height. --header-h (globals.css) is the phone's sticky top bar. Both panes share this
-    // height and the thread simply fills its column.
-    <div className="flex h-[calc(100dvh-var(--header-h))] min-h-0 flex-col md:h-dvh">
+    // full height. Both panes share this height and the thread simply fills its
+    // column, with its own scroller, so the page itself never scrolls.
+    //
+    // On a phone the pane is what is left of the screen between the bars and
+    // above the keyboard:
+    //   100dvh - --navbar-h (top bar, safe area included)
+    //          - --tabbar-h (bottom tab bar, safe area included; 0px while the
+    //                        keyboard is up, because the tab bar hides then)
+    //          - --kb       (keyboard height, 0px when it's down; written on
+    //                        <html> by useGlobalKeyboardInset in the composer)
+    // so the composer at the pane's foot always sits just above whichever of the
+    // three is lowest. The home indicator is the composer's own padding
+    // (PANE_FOOT_PB in composer.tsx). iOS keeps the layout viewport full height
+    // under the keyboard, so 100dvh does not shrink by itself; --kb is what does it.
+    // --header-h is the old phone top bar, the fallback until --navbar-h exists.
+    // md+: the sidebar replaces both bars and there is no on-screen keyboard.
+    <div className="flex h-[calc(100dvh-var(--navbar-h,var(--header-h,0px))-var(--tabbar-h,0px)-var(--kb,0px))] min-h-0 flex-col md:h-dvh">
       {/* Renders nothing once this device has answered — see alerts-prompt.tsx. */}
       <ChatAlertsPrompt />
       <MessagesPanes

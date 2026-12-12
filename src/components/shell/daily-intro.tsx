@@ -18,6 +18,13 @@ const HOLD_MS = 1700;
  * covers the app from the first paint. Marking the day happens on mount, so a
  * refresh mid-intro doesn't replay it. Reduced motion hides it outright: it
  * would only be a two-second wall.
+ *
+ * Desktop only. Below md it's display:none from the first paint (CSS, so
+ * nothing on a phone ever waits for it or glimpses it): a phone app opens
+ * straight to Home, and a 1.7s gate there is the opposite of native. The day
+ * is still marked, so turning a tablet or widening the window later doesn't
+ * spring it on you mid-session. The "Click or press any key" line below is
+ * therefore only ever seen with a mouse and keyboard.
  */
 export function DailyIntro({
   day,
@@ -63,7 +70,7 @@ export function DailyIntro({
         if (e.target === e.currentTarget && phase === "out") setPhase("gone");
       }}
       className={
-        "fixed inset-0 z-[60] cursor-pointer overflow-hidden bg-bg motion-reduce:hidden " +
+        "fixed inset-0 z-[60] cursor-pointer overflow-hidden bg-bg motion-reduce:hidden max-md:hidden " +
         (phase === "out" ? "animate-[wipe-out_420ms_var(--ease-mac-in)_both]" : "")
       }
     >

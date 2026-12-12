@@ -17,3 +17,15 @@ export const SIDEBAR_COOKIE = "kagu-sidebar-collapsed";
 
 /** A year. The preference is set once and should outlive the session. */
 export const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+/**
+ * The phone tab bar's memory: which section of Build and of Business you used
+ * last, so tapping the tab goes back there. A cookie for the same reason as
+ * the rail width: the tab's href has to be right in the server render, or the
+ * bar would point at Work and quietly re-point at Debug after hydration.
+ * Format and validation live in lib/nav-groups.ts (parseLastSections).
+ */
+export const TAB_LAST_COOKIE = "kagu-tab-last";
+
+/** Same lifetime as the rail preference. */
+export const TAB_LAST_COOKIE_MAX_AGE = SIDEBAR_COOKIE_MAX_AGE;

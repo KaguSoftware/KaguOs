@@ -2,8 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Sheet, labelTextFor } from "@/components/ui/sheet";
+import { haptic } from "@/lib/native-bridge";
 import { usePopoverSide } from "@/lib/use-popover-side";
-import { cn, formatDateIn } from "@/lib/utils";
+import { useIsTouch } from "@/lib/use-touch";
+import { buttonClasses, cn, formatDateIn } from "@/lib/utils";
 
 /** The picker's own words. Every `(app)` form gets these and passes nothing. */
 export type DatePickerLabels = {
@@ -14,6 +17,8 @@ export type DatePickerLabels = {
   nextMonth: string;
   today: string;
   clear: string;
+  /** Screen-reader close control of the phone sheet. Optional; "Close". */
+  close?: string;
 };
 
 /** The app's own two-letter column heads, Monday-first. See `weekdays` below. */
@@ -45,6 +50,10 @@ function todayISO() {
  * Shared with seventeen `(app)` forms that are English-only and never read a
  * locale cookie, so `locale` and `labels` are both optional and default to
  * exactly the English this shipped with.
+ *
+ * On touch the calendar opens in a bottom Sheet (44px day cells and month
+ * arrows, Clear / Today at the bottom) instead of the popover, which ran off
+ * the screen whenever the field sat on the right.
  */
 export function DatePicker({
   name,
@@ -93,9 +102,11 @@ export function DatePicker({
   const [viewYear, setViewYear] = useState(() => Number(initial.slice(0, 4)));
   const [viewMonth, setViewMonth] = useState(() => Number(initial.slice(5, 7)) - 1);
   const rootRef = useRef<HTMLDivElement>(null);
+  const touch = useIsTouch();
+  const [sheetTitle, setSheetTitle] = useState<string>();
   // The calendar is ~320px tall; flip it above the field when the field sits
   // too close to the bottom of the window.
-  const side = usePopoverSide(rootRef, open, 320);
+  const side = usePopoverSide(rootRef, open && !touch, 320);
 
   // Month and weekday names come from Intl, not from the dictionary, so the
   // calendar header can never disagree with the date `formatDateIn` writes
@@ -130,8 +141,10 @@ export function DatePicker({
     [locale]
   );
 
+  // Popover dismissal. The sheet has its own (backdrop, swipe, Escape) and
+  // portals out of rootRef, so this would close it on every touch inside.
   useEffect(() => {
-    if (!open) return;
+    if (!open || touch) return;
     function onPointerDown(event: MouseEvent | TouchEvent) {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -148,16 +161,24 @@ export function DatePicker({
       document.removeEventListener("touchstart", onPointerDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, touch]);
 
   function openCalendar() {
     // Re-read on every open, which is all a controlled value needs: the
-    // outside-pointerdown handler above closes the calendar the moment focus
-    // leaves this field, so nothing can move `value` while the grid is up.
+    // outside-pointerdown handler above (or the sheet's backdrop) closes the
+    // calendar the moment focus leaves this field, so nothing can move
+    // `value` while the grid is up.
     const base = value || todayISO();
     setViewYear(Number(base.slice(0, 4)));
     setViewMonth(Number(base.slice(5, 7)) - 1);
+    setSheetTitle(ariaLabel ?? labelTextFor(id) ?? labels.calendar);
     setOpen((v) => !v);
+  }
+
+  function pick(iso: string) {
+    if (touch) haptic("light");
+    setValue(iso);
+    setOpen(false);
   }
 
   function shiftMonth(delta: number) {
@@ -182,47 +203,133 @@ export function DatePicker({
   return (
     <div ref={rootRef} className={cn("relative", className)}>
       <input type="hidden" name={name} value={value} />
-      <button
-        type="button"
-        id={id}
-        onClick={openCalendar}
-        aria-label={ariaLabel}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className={cn(
-          "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-raised px-3 text-start text-sm transition-colors duration-150 hover:border-line-strong",
-          value ? "text-ink" : "text-muted"
-        )}
-      >
-        <span className="truncate">
-          {value ? formatDateIn(locale, value) : (placeholder ?? labels.placeholder)}
-        </span>
-        <span className="flex items-center gap-1">
-          {value && (
-            <span
-              role="button"
-              tabIndex={0}
-              aria-label={labels.clearDate}
-              onClick={(event) => {
-                event.stopPropagation();
-                setValue("");
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.stopPropagation();
-                  setValue("");
-                }
-              }}
-              className="rounded p-0.5 text-faint hover:text-ink"
-            >
-              <X className="size-3.5" aria-hidden />
-            </span>
+      {/* The trigger and the clear control are SIBLINGS: a button can't hold
+          another interactive control. The clear button sits over a spacer the
+          trigger reserves, so on desktop it lands exactly where the old nested
+          one did (33px = 1px border + 12px padding + 16px icon + 4px gap). On
+          touch it becomes a 44px square at the end of the field. */}
+      <div className="relative">
+        <button
+          type="button"
+          id={id}
+          onClick={openCalendar}
+          aria-label={ariaLabel}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className={cn(
+            "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-raised px-3 text-start text-sm transition-colors duration-150 hover:border-line-strong",
+            "chrome touch:h-11 touch:active:border-line-strong",
+            value ? "text-ink touch:pe-11" : "text-muted"
           )}
-          <CalendarDays className="size-4 shrink-0 text-faint" aria-hidden />
-        </span>
-      </button>
+        >
+          <span className="truncate">
+            {value ? formatDateIn(locale, value) : (placeholder ?? labels.placeholder)}
+          </span>
+          <span className="flex items-center gap-1">
+            {value && <span className="size-[18px] shrink-0 touch:hidden" aria-hidden />}
+            <CalendarDays className="size-4 shrink-0 text-faint" aria-hidden />
+          </span>
+        </button>
+        {value && (
+          <button
+            type="button"
+            aria-label={labels.clearDate}
+            onClick={() => setValue("")}
+            className={cn(
+              "absolute end-[33px] top-1/2 -translate-y-1/2 rounded p-0.5 text-faint transition-colors duration-150 hover:text-ink",
+              "chrome touch:end-0 touch:top-0 touch:grid touch:size-11 touch:translate-y-0 touch:place-items-center touch:p-0 touch:active:text-ink"
+            )}
+          >
+            <X className="size-3.5 touch:size-4" aria-hidden />
+          </button>
+        )}
+      </div>
 
-      {open && (
+      <Sheet
+        open={touch && open}
+        onClose={() => setOpen(false)}
+        title={sheetTitle}
+        closeLabel={labels.close}
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setValue("");
+                setOpen(false);
+              }}
+              className={buttonClasses("outline", "md", "flex-1 text-base")}
+            >
+              {labels.clear}
+            </button>
+            <button
+              type="button"
+              onClick={() => pick(today)}
+              className={buttonClasses("outline", "md", "flex-1 text-base text-primary-dim")}
+            >
+              {labels.today}
+            </button>
+          </div>
+        }
+      >
+        {/* Same grid as the popover, at finger size: 44px arrows, 44px-tall
+            day cells as wide as the column allows. */}
+        <div className="mb-1 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => shiftMonth(-1)}
+            aria-label={labels.prevMonth}
+            className="chrome pressable grid size-11 place-items-center rounded-lg text-muted active:bg-surface"
+          >
+            <ChevronLeft className="size-5 rtl:rotate-180" aria-hidden />
+          </button>
+          <p className="chrome text-base font-medium text-ink" aria-live="polite">
+            {months[viewMonth]} {viewYear}
+          </p>
+          <button
+            type="button"
+            onClick={() => shiftMonth(1)}
+            aria-label={labels.nextMonth}
+            className="chrome pressable grid size-11 place-items-center rounded-lg text-muted active:bg-surface"
+          >
+            <ChevronRight className="size-5 rtl:rotate-180" aria-hidden />
+          </button>
+        </div>
+        <div className="chrome grid grid-cols-7 gap-y-1 text-center">
+          {weekdays.map((day, index) => (
+            <span key={index} className="py-1.5 text-xs font-medium text-faint">
+              {day}
+            </span>
+          ))}
+          {cells.map((cell) => {
+            const isSelected = cell.iso === value;
+            const isToday = cell.iso === today;
+            return (
+              <button
+                key={cell.iso}
+                type="button"
+                onClick={() => pick(cell.iso)}
+                aria-label={cell.iso}
+                aria-pressed={isSelected}
+                className={cn(
+                  "pressable mx-auto flex h-11 w-full max-w-14 items-center justify-center rounded-lg text-base tabular-nums",
+                  isSelected
+                    ? "bg-primary font-medium text-primary-ink"
+                    : cn(
+                        cell.inMonth ? "text-ink" : "text-faint/60",
+                        "active:bg-surface",
+                        isToday && "border border-primary/40"
+                      )
+                )}
+              >
+                {cell.day}
+              </button>
+            );
+          })}
+        </div>
+      </Sheet>
+
+      {open && !touch && (
         <div
           role="dialog"
           aria-label={labels.calendar}
@@ -277,10 +384,7 @@ export function DatePicker({
                 <button
                   key={cell.iso}
                   type="button"
-                  onClick={() => {
-                    setValue(cell.iso);
-                    setOpen(false);
-                  }}
+                  onClick={() => pick(cell.iso)}
                   aria-label={cell.iso}
                   aria-pressed={isSelected}
                   className={cn(
@@ -303,10 +407,7 @@ export function DatePicker({
           <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
             <button
               type="button"
-              onClick={() => {
-                setValue(today);
-                setOpen(false);
-              }}
+              onClick={() => pick(today)}
               className="rounded-md px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-primary-dim transition-colors duration-150 hover:bg-surface"
             >
               {labels.today}

@@ -55,13 +55,21 @@ export default async function LoginPage({
     // The front door gets the same display language as the intro it opens
     // onto: the wordmark rises out of its mask, the brand rule draws in, then
     // the form arrives. A brand surface, so the one soft glow is allowed.
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden px-6">
+    //
+    // Safe areas: the side padding grows into a landscape notch, and the top and
+    // bottom clear the status bar and home indicator, so the form never sits
+    // under either when the screen is short. Physical left/right on purpose:
+    // env(safe-area-inset-left) is the physical left edge in both directions.
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] max-md:pt-[calc(env(safe-area-inset-top)+4.5rem)] md:py-0">
       <div
         aria-hidden
         className="pointer-events-none absolute -right-40 -top-40 size-[36rem] rounded-full bg-primary/10 blur-3xl"
       />
       <div className="relative w-full max-w-sm">
-        <div className="mb-8 flex justify-end">
+        {/* Desktop: above the wordmark at the column's end. Phone: pinned to the
+            screen's top end corner (left under RTL), clear of the notch, the
+            way an iOS screen keeps its one control in the corner. */}
+        <div className="mb-8 flex justify-end max-md:fixed max-md:top-[max(0.75rem,env(safe-area-inset-top))] max-md:z-10 max-md:mb-0 ltr:max-md:right-[max(1rem,env(safe-area-inset-right))] rtl:max-md:left-[max(1rem,env(safe-area-inset-left))]">
           <LanguageToggle current={locale} label={t.language} />
         </div>
         {/* dir="ltr": the wordmark is a Latin brand mark in both locales. */}

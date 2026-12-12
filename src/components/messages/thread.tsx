@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Lightbox } from "@/components/ui/lightbox";
 import {
   Composer,
+  PANE_FOOT_PB,
   type Attachment,
   type ComposerHandle,
   type SendRefs,
@@ -410,6 +411,27 @@ export function MessageThread({
       if (channel) supabase.removeChannel(channel);
     };
   }, [otherId, meId, accepts]);
+
+  // The pane shrinks when the phone keyboard opens (messages/layout.tsx sizes it
+  // with --kb), and so does this scroller when the composer grows a line or the
+  // typing row appears. A shrinking scroller keeps its scrollTop, so the newest
+  // lines slid out of view under the composer. If the reader was at the bottom
+  // before the shrink (measured against the OLD height), keep them there.
+  // Instant, like the pane's own change: a smooth scroll would trail it.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let last = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      const height = el.clientHeight;
+      if (height < last && el.scrollHeight - el.scrollTop - last < READ_SLACK_PX) {
+        el.scrollTop = el.scrollHeight;
+      }
+      last = height;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Put the reader back where they were after older history is prepended.
   // Runs BEFORE the scroll effect below (layout effects go first), so that one
@@ -1291,15 +1313,16 @@ export function MessageThread({
       )}
 
       {readOnly ? (
-        <div className="pb-4 pt-2">
+        <div className={cn("pt-2", PANE_FOOT_PB)}>
           <p className="py-2 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
-            This conversation is closed —{" "}
-            {members[otherId ?? ""]?.name ?? "they"} is no longer on the work
-            team.
+            This conversation is closed.{" "}
+            {members[otherId ?? ""]?.name
+              ? `${members[otherId ?? ""]!.name} is no longer on the work team.`
+              : "They are no longer on the work team."}
           </p>
         </div>
       ) : blockedName && otherId ? (
-        <div className="pb-4 pt-2">
+        <div className={cn("pt-2", PANE_FOOT_PB)}>
           <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 py-2 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
             <span>
               You blocked {blockedName}. Unblock to message.
@@ -1329,6 +1352,8 @@ export function MessageThread({
         <Composer
           ref={composerRef}
           onSend={handleSend}
+          // Desktop only: the composer skips it on touch, where it would raise
+          // the keyboard over the thread you opened to read.
           autoFocus
           draftKey={`kagu:draft:${otherId ?? "team"}`}
           onTyping={notifyTyping}

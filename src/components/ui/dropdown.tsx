@@ -2,8 +2,11 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
+import { Sheet, labelTextFor, sheetRowClass } from "@/components/ui/sheet";
+import { haptic } from "@/lib/native-bridge";
 import { usePopoverSide } from "@/lib/use-popover-side";
-import { cn } from "@/lib/utils";
+import { useIsTouch } from "@/lib/use-touch";
+import { buttonClasses, cn } from "@/lib/utils";
 
 export type DropdownOption = {
   value: string;
@@ -22,6 +25,11 @@ export type DropdownOption = {
 /**
  * KaguOs custom dropdown — button + listbox popover, full keyboard support.
  * Carries its value through a hidden input so plain FormData forms work.
+ *
+ * On touch the options open in a bottom Sheet instead (50px rows, a check on
+ * the selected one, Cancel), titled with the field's <label> when it has one.
+ * The filter box still appears for long lists but is never focused for you:
+ * on a phone that would throw the keyboard over the list you came to read.
  */
 export function Dropdown({
   name,
@@ -60,9 +68,11 @@ export function Dropdown({
   const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
+  const touch = useIsTouch();
+  const [sheetTitle, setSheetTitle] = useState<string>();
   // Open upward when the trigger is near the bottom of the window — otherwise
   // the menu lands below the fold and every pick costs a scroll.
-  const side = usePopoverSide(rootRef, open);
+  const side = usePopoverSide(rootRef, open && !touch);
 
   const searchable = searchThreshold > 0 && options.length >= searchThreshold;
 
@@ -80,8 +90,10 @@ export function Dropdown({
 
   const selected = options.find((o) => o.value === value);
 
+  // Outside press closes the popover only: the sheet portals out of rootRef
+  // (every touch inside it would count as "outside") and has its own backdrop.
   useEffect(() => {
-    if (!open) return;
+    if (!open || touch) return;
     function onPointerDown(event: MouseEvent | TouchEvent) {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -93,23 +105,26 @@ export function Dropdown({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
     };
-  }, [open]);
+  }, [open, touch]);
 
+  // Keep the highlighted row visible, scrolling the list only: scrollIntoView
+  // would also scroll the page when the popover hangs past the fold.
   useEffect(() => {
-    if (open && listRef.current) {
+    if (open && !touch && listRef.current) {
       const el = listRef.current.children[active] as HTMLElement | undefined;
-      el?.scrollIntoView({ block: "nearest" });
+      if (el) scrollWithinList(listRef.current, el);
     }
-  }, [open, active]);
+  }, [open, active, touch]);
 
   // Focusing the search box is a DOM side-effect, so it stays in an effect —
   // but the state resets (query/active) happen in setOpenState below, NOT here,
   // to avoid a setState-in-effect cascade (react-hooks/set-state-in-effect).
+  // Desktop only: on touch, focus would raise the keyboard uninvited.
   useEffect(() => {
-    if (open && searchable) {
+    if (open && searchable && !touch) {
       requestAnimationFrame(() => searchRef.current?.focus());
     }
-  }, [open, searchable]);
+  }, [open, searchable, touch]);
 
   // Keep the highlighted row valid as the filtered list shrinks/grows. Done
   // DURING RENDER (tracking the previous length), not in an effect — the same
@@ -126,6 +141,7 @@ export function Dropdown({
     if (next) {
       setQuery("");
       setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+      setSheetTitle(labelTextFor(id));
     }
     setOpen(next);
   }
@@ -203,6 +219,7 @@ export function Dropdown({
         className={cn(
           "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-raised px-3 text-left text-sm transition-colors duration-150",
           "hover:border-line-strong disabled:pointer-events-none disabled:opacity-50",
+          "chrome touch:h-11 touch:active:border-line-strong",
           selected ? "text-ink" : "text-muted"
         )}
       >
@@ -216,7 +233,33 @@ export function Dropdown({
         />
       </button>
 
-      {open && (
+      <OptionsSheet
+        open={touch && open}
+        onClose={() => setOpen(false)}
+        title={sheetTitle}
+        label={sheetTitle ?? placeholder}
+        listboxId={listboxId}
+        options={filtered}
+        isSelected={(o) => o.value === value}
+        onPick={(o) => {
+          haptic("light");
+          select(o);
+        }}
+        search={
+          searchable ? { query, setQuery, placeholder: searchPlaceholder } : undefined
+        }
+        footer={
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className={buttonClasses("outline", "md", "w-full text-base")}
+          >
+            Cancel
+          </button>
+        }
+      />
+
+      {open && !touch && (
         <div
           className={cn(
             "absolute z-10 w-full animate-pop-in overflow-hidden rounded-md border border-line bg-raised/90 shadow-lg shadow-black/40 backdrop-blur-md",
@@ -338,7 +381,8 @@ export function MultiDropdown({
   const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
-  const side = usePopoverSide(rootRef, open);
+  const touch = useIsTouch();
+  const side = usePopoverSide(rootRef, open && !touch);
 
   const searchable = searchThreshold > 0 && options.length >= searchThreshold;
 
@@ -351,8 +395,10 @@ export function MultiDropdown({
     );
   }, [options, query]);
 
+  // Outside press closes the popover only: the sheet portals out of rootRef
+  // (every touch inside it would count as "outside") and has its own backdrop.
   useEffect(() => {
-    if (!open) return;
+    if (!open || touch) return;
     function onPointerDown(event: MouseEvent | TouchEvent) {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -364,20 +410,22 @@ export function MultiDropdown({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
     };
-  }, [open]);
+  }, [open, touch]);
 
+  // Keep the highlighted row visible, scrolling the list only: scrollIntoView
+  // would also scroll the page when the popover hangs past the fold.
   useEffect(() => {
-    if (open && listRef.current) {
+    if (open && !touch && listRef.current) {
       const el = listRef.current.children[active] as HTMLElement | undefined;
-      el?.scrollIntoView({ block: "nearest" });
+      if (el) scrollWithinList(listRef.current, el);
     }
-  }, [open, active]);
+  }, [open, active, touch]);
 
   useEffect(() => {
-    if (open && searchable) {
+    if (open && searchable && !touch) {
       requestAnimationFrame(() => searchRef.current?.focus());
     }
-  }, [open, searchable]);
+  }, [open, searchable, touch]);
 
   // Same during-render clamp as Dropdown — keeps the highlight valid as the
   // filtered list shrinks, without a setState-in-effect cascade.
@@ -468,6 +516,7 @@ export function MultiDropdown({
         className={cn(
           "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-raised px-3 text-left text-sm transition-colors duration-150",
           "hover:border-line-strong disabled:pointer-events-none disabled:opacity-50",
+          "chrome touch:h-11 touch:active:border-line-strong",
           values.length > 0 ? "text-ink" : "text-muted"
         )}
       >
@@ -481,7 +530,44 @@ export function MultiDropdown({
         />
       </button>
 
-      {open && (
+      <OptionsSheet
+        open={touch && open}
+        onClose={() => setOpen(false)}
+        title={label}
+        label={label}
+        multi
+        listboxId={listboxId}
+        options={filtered}
+        isSelected={(o) => values.includes(o.value)}
+        onPick={(o) => {
+          haptic("light");
+          toggle(o);
+        }}
+        search={
+          searchable ? { query, setQuery, placeholder: searchPlaceholder } : undefined
+        }
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={values.length === 0}
+              onClick={() => onChange([])}
+              className={buttonClasses("outline", "md", "flex-1 text-base")}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className={buttonClasses("primary", "md", "flex-1 text-base")}
+            >
+              Done
+            </button>
+          </div>
+        }
+      />
+
+      {open && !touch && (
         <div
           className={cn(
             "absolute z-10 w-full min-w-44 animate-pop-in overflow-hidden rounded-md border border-line bg-raised/90 shadow-lg shadow-black/40 backdrop-blur-md",
@@ -578,4 +664,127 @@ export function MultiDropdown({
       )}
     </div>
   );
+}
+
+/**
+ * The touch face of Dropdown / MultiDropdown: the same options as a list in a
+ * bottom Sheet. 50px rows with the check at the end (the iOS idiom); the
+ * filter box pins to the top while the list scrolls under it.
+ */
+function OptionsSheet({
+  open,
+  onClose,
+  title,
+  label,
+  multi,
+  listboxId,
+  options,
+  isSelected,
+  onPick,
+  search,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title?: string;
+  label: string;
+  multi?: boolean;
+  listboxId: string;
+  options: DropdownOption[];
+  isSelected: (option: DropdownOption) => boolean;
+  onPick: (option: DropdownOption) => void;
+  search?: { query: string; setQuery: (q: string) => void; placeholder: string };
+  footer: React.ReactNode;
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title} label={label} flush footer={footer}>
+      {search && (
+        <div className="sticky top-0 z-10 bg-raised px-4 pb-2">
+          <label className="flex h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3">
+            <Search className="size-4 shrink-0 text-faint" aria-hidden />
+            <input
+              type="search"
+              data-no-ring
+              value={search.query}
+              onChange={(e) => search.setQuery(e.target.value)}
+              placeholder={search.placeholder}
+              aria-label="Filter options"
+              aria-controls={listboxId}
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="h-full w-full bg-transparent text-base text-ink placeholder:text-faint focus:outline-none"
+            />
+          </label>
+        </div>
+      )}
+      <ul
+        id={listboxId}
+        role="listbox"
+        aria-label={label}
+        aria-multiselectable={multi || undefined}
+        className="divide-y divide-line"
+      >
+        {options.length === 0 && (
+          <li className="px-4 py-4 text-base text-faint" role="presentation">
+            No matches.
+          </li>
+        )}
+        {options.map((option) => {
+          const selected = isSelected(option);
+          return (
+            <li
+              key={option.value}
+              role="option"
+              aria-selected={selected}
+              tabIndex={0}
+              onClick={() => onPick(option)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onPick(option);
+                }
+              }}
+              className={cn(sheetRowClass, "cursor-pointer justify-between py-2 text-ink")}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{option.label}</span>
+                {option.hint && (
+                  <span className="block truncate text-[calc(13px*var(--text-scale,1))] text-faint">
+                    {option.hint}
+                  </span>
+                )}
+              </span>
+              {/* Count then check, in a fixed order, as in the popover. */}
+              <span className="flex shrink-0 items-center gap-3">
+                {option.count !== undefined && (
+                  <span className="font-mono text-[calc(13px*var(--text-scale,1))] tabular-nums text-faint">
+                    {option.count}
+                  </span>
+                )}
+                <Check
+                  className={cn("size-[18px] shrink-0 text-primary-dim", !selected && "invisible")}
+                  aria-hidden
+                />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Sheet>
+  );
+}
+
+/**
+ * Scroll `list` just enough to show `el` (like block: "nearest"), touching no
+ * other scroller. Element.scrollIntoView walks up and scrolls the page too.
+ */
+function scrollWithinList(list: HTMLElement, el: HTMLElement) {
+  const top = el.offsetTop - list.offsetTop;
+  const bottom = top + el.offsetHeight;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) {
+    list.scrollTop = bottom - list.clientHeight;
+  }
 }
