@@ -10,6 +10,7 @@ The iOS and Android app for KaguOs. It's an Expo app (SDK 58) that shows the liv
 - native share sheet, file "downloads" (CSV exports) via the share sheet, and haptics
 - native offline and error screens that retry automatically
 - the microphone for the assistant's live talk (from 1.1.0; the site checks the version in the user agent)
+- a native feel (from 1.2.0): see "What changed in 1.2.0"
 
 Sign-in is the website's own (Supabase cookies). The WebView shares the system cookie store, so the session persists.
 
@@ -23,6 +24,20 @@ The contract lives in `../src/lib/native-bridge.ts` (web) and is **copied** into
 - The app only accepts messages from pages on the site's own host. It also injects a small `history` patch so it always knows the current path, which it uses for push suppression and screen-capture rules.
 
 Links: same-host URLs stay in the WebView. Other `http(s)` links open in the in-app browser. `mailto:`, `tel:` and `sms:` links go to the OS.
+
+## What changed in 1.2.0
+
+**A new native build is required** (`eas build`); these are WebView props, so an over-the-air update won't carry them. The site changes work in any build.
+
+- `pullToRefreshEnabled={false}`: the native pull-to-refresh reloaded the whole WebView (blank flash, full re-boot). The site now has its own (below).
+- `bounces={false}` (iOS) and `overScrollMode="never"` (Android): no rubber-band or edge glow; the site already sets `overscroll-behavior-y: none`.
+- `hideKeyboardAccessoryView`: removes the keyboard's previous/next/Done bar (iOS).
+- `keyboardDisplayRequiresUserAction={false}`: a script `focus()` now raises the keyboard (iOS).
+- Version `1.2.0` in `app.config.ts`. Build numbers are remote (`appVersionSource: remote`, production auto-increments), so nothing else to bump. The bridge is unchanged.
+
+### Web pull-to-refresh
+
+`../src/components/shell/pull-to-refresh.tsx`, mounted in the `(app)` and `(client)` layouts. It only runs inside this app or an installed PWA (standalone display mode); in a normal browser tab it attaches nothing. At the very top of the page, dragging down past the threshold (with a light haptic) and releasing calls `router.refresh()`: server data reloads in place, no page reload. It stays out of the way inside sheets and dialogs, inner scrollers that aren't at their top, horizontal strips, the Messages routes, while the keyboard is open, and during text selection.
 
 ## Files
 

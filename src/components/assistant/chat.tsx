@@ -135,7 +135,17 @@ export function AssistantChat({
         </p>
       )}
 
-      <div className="flex-1 space-y-5" aria-live="polite" aria-busy={busy}>
+      {/* While live talk is on, its particle field (live-field.tsx) covers the bottom half of
+          the screen, brightest at the bottom and fading out by the midpoint. Extra space under
+          the list lifts the newest transcript line to about two thirds of the way up the field,
+          where the particles are faint: a third of the visible height, less what already sits
+          below the list (the phone tab bar, and about 9rem of composer and its top margin).
+          Keyed off the field's own marker, so it follows the field without any state here. */}
+      <div
+        className="flex-1 space-y-5 [body:has([data-live-field])_&]:pb-[max(0px,calc((100dvh-var(--kb,0px))*0.33-var(--tabbar-h,0px)-9rem))]"
+        aria-live="polite"
+        aria-busy={busy}
+      >
         {messages.length === 0 && liveLines.length === 0 && (
           <div className="py-10 text-center text-muted">
             <p className="text-[15px]">Ask about your day, your projects or your mail.</p>

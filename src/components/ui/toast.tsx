@@ -283,8 +283,8 @@ export function ToastProvider({
  * newest banner is on top (`flex-col-reverse`), as in iOS.
  *
  * z-index: 70 on a phone, above the shell's overlays (z-50) and sheets
- * (TeamSheet z-60), so a toast is never hidden by the sheet that caused it.
- * md+ keeps the old z-50, under the daily intro (z-60).
+ * (z-55), so a toast is never hidden by the sheet that caused it. md+ is 56:
+ * above a desktop Sheet's backdrop (z-55), still under the daily intro (z-60).
  */
 function ToastViewport({
   toasts,
@@ -299,7 +299,7 @@ function ToastViewport({
     <div
       className={cn(
         "pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col-reverse items-center gap-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
-        "md:top-auto md:bottom-0 md:z-50 md:flex-col md:items-end md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))]"
+        "md:top-auto md:bottom-0 md:z-[56] md:flex-col md:items-end md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))]"
       )}
       aria-live="polite"
     >

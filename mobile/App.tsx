@@ -406,11 +406,25 @@ export default function App() {
           automaticallyAdjustContentInsets={false}
           // Feel.
           allowsBackForwardNavigationGestures
-          pullToRefreshEnabled
+          // No native pull-to-refresh (iOS): it reloads the whole WebView (blank
+          // flash, full re-boot). The site draws its own, which soft-refreshes
+          // server data with router.refresh() (components/shell/pull-to-refresh.tsx).
+          pullToRefreshEnabled={false}
+          // No rubber-band either (iOS; the site sets overscroll-behavior-y: none
+          // on <body>, and the web pull-to-refresh needs the page to stay put).
+          bounces={false}
+          // Android's edge glow, same reason.
+          overScrollMode="never"
+          // Drop the keyboard's ‹ › Done accessory bar (iOS).
+          hideKeyboardAccessoryView
+          // So focus() from script (opening a composer, the palette) raises the keyboard (iOS).
+          keyboardDisplayRequiresUserAction={false}
           allowsInlineMediaPlayback
           // The assistant's voice may start without a tap: live talk opened by a
           // Siri shortcut (/assistant?talk=1) is hands-free. Only our own site loads here.
           mediaPlaybackRequiresUserAction={false}
+          // No peek preview on long-press (iOS). The raw-URL sheet can still appear
+          // for plain links; the site's -webkit-touch-callout: none handles that.
           allowsLinkPreview={false}
           decelerationRate="normal"
           // Links: everything goes through our policy (originWhitelist "*" so

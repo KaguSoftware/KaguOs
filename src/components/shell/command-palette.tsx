@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   Bug,
@@ -22,6 +23,8 @@ import {
 import { searchContent, type SearchHit } from "@/lib/actions/search";
 import type { Section } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useScrollLock } from "@/lib/use-scroll-lock";
+import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { RiseText } from "@/components/ui/rise-text";
 import {
   accentForPath,
@@ -112,6 +115,7 @@ export function CommandPalette({
   showcase: boolean;
 }) {
   const router = useRouter();
+  const touch = useIsTouch();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -203,18 +207,59 @@ export function CommandPalette({
     [actionResults, contentResults]
   );
 
+  // Opening is an EVENT, not an effect: everything that has to happen when the
+  // palette opens (a fresh query, the first row highlighted, the content load,
+  // focus) happens right here, in the handler of the key press or tap that
+  // opened it. No frame is painted with the last session's query, and there's
+  // no setState-in-an-effect pass.
+  //
+  // Focus is taken synchronously inside that handler, after flushSync has
+  // mounted the input: iOS only raises the keyboard for a focus() made inside
+  // the user's own tap, never one from an effect or a frame later. On touch it
+  // is taken ONLY when this really is a tap (transient user activation), so an
+  // open that didn't come from a finger never pops the keyboard by itself.
+  function show() {
+    flushSync(() => {
+      setQuery("");
+      setActive(0);
+      setOpen(true);
+    });
+    const fromUser =
+      !isTouchDevice() || navigator.userActivation?.isActive !== false;
+    if (fromUser) inputRef.current?.focus({ preventScroll: true });
+    // Load searchable content once (first open), then reuse it for the session.
+    // One wave of small queries; every keystroke after filters it in-memory.
+    if (content === null && !loadingContent) {
+      setLoadingContent(true);
+      searchContent()
+        .then((hits) => setContent(hits))
+        .catch(() => setContent([])) // fail soft — actions still work
+        .finally(() => setLoadingContent(false));
+    }
+  }
+
+  // The listeners below are bound once; they reach the current `show` and
+  // `open` through this ref, synced after every render (not during it).
+  const latest = useRef({ show, open });
+  useLayoutEffect(() => {
+    latest.current = { show, open };
+  });
+
   // Global ⌘K / Ctrl+K toggle, plus a custom event so a click target (the
-  // sidebar's search button) can open it too.
+  // sidebar's search button, the phone's Search row and nav-bar button) can
+  // open it too. Those dispatch it from their click handlers, so `show` still
+  // runs inside the tap.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
+        if (latest.current.open) setOpen(false);
+        else latest.current.show();
       }
       if (e.key === "Escape") setOpen(false);
     }
     function onOpen() {
-      setOpen(true);
+      latest.current.show();
     }
     document.addEventListener("keydown", onKey);
     window.addEventListener("open-command-palette", onOpen);
@@ -224,23 +269,10 @@ export function CommandPalette({
     };
   }, []);
 
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      setActive(0);
-      // focus after paint
-      requestAnimationFrame(() => inputRef.current?.focus());
-      // Load searchable content once (first open), then reuse it for the session.
-      // One wave of small queries; every keystroke after filters it in-memory.
-      if (content === null && !loadingContent) {
-        setLoadingContent(true);
-        searchContent()
-          .then((hits) => setContent(hits))
-          .catch(() => setContent([])) // fail soft — actions still work
-          .finally(() => setLoadingContent(false));
-      }
-    }
-  }, [open, content, loadingContent]);
+  // The phone view is a whole screen; the desktop card has a backdrop. Either
+  // way the page behind must not scroll under it (and on iOS only a
+  // position-fixed body lock holds).
+  useScrollLock(open);
 
   // Reset the highlight to the first hit whenever the query changes. During
   // render, not in an effect: an effect would paint one frame with the old
@@ -257,11 +289,27 @@ export function CommandPalette({
     router.push(item.href);
   }
 
+  // Dragging the results puts the keyboard away, as in any iOS search: you've
+  // stopped typing and started looking.
+  function dismissKeyboard() {
+    if (document.activeElement === inputRef.current) inputRef.current?.blur();
+  }
+
   if (!open) return null;
 
+  /*
+   * Two shapes from one tree, split at md:
+   * - md+: the ⌘K spotlight card, exactly as before.
+   * - Phone: a full-screen search view. A rounded field and a Cancel button at
+   *   the top (under the status bar), results as 48px rows filling the rest,
+   *   padded at the bottom for the home indicator and, while it's up, the
+   *   keyboard (`--kb`, use-keyboard-inset.ts). Cancel is the visible way
+   *   out; there's no backdrop left to tap.
+   * Keyboard hints (esc) are hidden on touch, where there's no Escape key.
+   */
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[max(1rem,min(12vh,12dvh))]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[max(1rem,min(12vh,12dvh))] max-md:items-stretch max-md:bg-bg max-md:p-0"
       onMouseDown={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
@@ -269,44 +317,66 @@ export function CommandPalette({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-lg animate-overlay-in overflow-hidden rounded-2xl border border-line-strong bg-raised shadow-2xl shadow-black/50"
+        className="w-full max-w-lg animate-overlay-in overflow-hidden rounded-2xl border border-line-strong bg-raised shadow-2xl shadow-black/50 max-md:flex max-md:max-w-none max-md:flex-col max-md:rounded-none max-md:border-0 max-md:bg-bg max-md:pl-[env(safe-area-inset-left)] max-md:pr-[env(safe-area-inset-right)] max-md:shadow-none"
       >
-        <div className="flex items-center gap-2.5 border-b border-line px-3.5">
-          <Search className="size-4 shrink-0 text-faint" aria-hidden />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setActive((i) => Math.min(results.length - 1, i + 1));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setActive((i) => Math.max(0, i - 1));
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                choose(results[active]);
+        <div className="flex items-center gap-2.5 border-b border-line px-3.5 max-md:shrink-0 max-md:gap-1 max-md:border-b-0 max-md:pb-2 max-md:pe-1 max-md:ps-4 max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+          <label className="flex min-w-0 flex-1 items-center gap-2.5 max-md:h-11 max-md:rounded-xl max-md:bg-raised max-md:px-3">
+            <Search className="size-4 shrink-0 text-faint" aria-hidden />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setActive((i) => Math.min(results.length - 1, i + 1));
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setActive((i) => Math.max(0, i - 1));
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  choose(results[active]);
+                }
+              }}
+              placeholder={
+                touch
+                  ? "Search pages, tasks, people"
+                  : "Jump to a page, or search tasks, projects, people…"
               }
-            }}
-            placeholder="Jump to a page, or search tasks, projects, people…"
-            data-no-ring
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-faint focus:outline-none"
-          />
-          {loadingContent && (
-            <Loader2 className="size-3.5 shrink-0 animate-spin text-faint" aria-hidden />
-          )}
-          <kbd className="hidden rounded border border-line px-1.5 py-0.5 font-mono text-[calc(10px*var(--text-scale,1))] text-faint sm:block">
+              aria-label="Search"
+              // The phone keyboard's return key opens the highlighted row.
+              enterKeyHint="go"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              data-no-ring
+              className="h-12 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-faint focus:outline-none max-md:h-full touch:text-base"
+            />
+            {loadingContent && (
+              <Loader2 className="size-3.5 shrink-0 animate-spin text-faint" aria-hidden />
+            )}
+          </label>
+          <kbd className="hidden rounded border border-line px-1.5 py-0.5 font-mono text-[calc(10px*var(--text-scale,1))] text-faint sm:block touch:hidden">
             esc
           </kbd>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="chrome pressable h-11 shrink-0 rounded-md px-3 text-[calc(16px*var(--text-scale,1))] text-ink md:hidden"
+          >
+            Cancel
+          </button>
         </div>
 
         {results.length === 0 ? (
-          <p className="px-4 py-8 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
+          <p className="px-4 py-8 text-center text-[calc(13px*var(--text-scale,1))] text-faint max-md:text-[calc(15px*var(--text-scale,1))]">
             {q && loadingContent ? "Searching…" : `Nothing matches “${query}”.`}
           </p>
         ) : (
-          <ul className="max-h-[min(20rem,50dvh)] overflow-y-auto py-1.5">
+          <ul
+            onTouchMove={dismissKeyboard}
+            className="max-h-[min(20rem,50dvh)] overflow-y-auto py-1.5 max-md:max-h-none max-md:min-h-0 max-md:flex-1 max-md:overscroll-contain max-md:pb-[calc(var(--kb,0px)+var(--kb-safe,env(safe-area-inset-bottom))+0.5rem)]"
+          >
             {results.map((item, i) => {
               const Icon = item.icon;
               // Commands are fixed words (DESIGN.md's casing rule); content
@@ -323,7 +393,8 @@ export function CommandPalette({
                     onMouseEnter={() => setActive(i)}
                     onClick={() => choose(item)}
                     className={cn(
-                      "relative flex w-full items-center gap-3 overflow-hidden px-3.5 py-2 text-left transition-colors duration-75",
+                      "chrome pressable relative flex w-full items-center gap-3 overflow-hidden px-3.5 py-2 text-start transition-colors duration-75",
+                      "max-md:min-h-12 max-md:px-4 md:touch:min-h-11 touch:active:bg-surface",
                       i !== active && "hover:bg-surface"
                     )}
                   >
@@ -346,7 +417,7 @@ export function CommandPalette({
                     )}
                     <Icon
                       className={cn(
-                        "relative size-4 shrink-0",
+                        "relative size-4 shrink-0 max-md:size-4.5",
                         i === active && !item.accent && "text-primary-dim",
                         i !== active && "text-faint"
                       )}
@@ -366,8 +437,8 @@ export function CommandPalette({
                       innerClassName={cn(
                         "truncate text-ink",
                         command
-                          ? "text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide"
-                          : "text-sm"
+                          ? "text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide max-md:text-[calc(13px*var(--text-scale,1))]"
+                          : "text-sm max-md:text-[calc(15px*var(--text-scale,1))]"
                       )}
                     >
                       {item.label}
@@ -376,7 +447,7 @@ export function CommandPalette({
                       <span className="relative truncate text-xs text-faint">· {item.sub}</span>
                     )}
                     {item.typeLabel && (
-                      <span className="relative ml-auto shrink-0 rounded border border-line px-1.5 py-px text-[calc(10px*var(--text-scale,1))] uppercase tracking-wide text-faint">
+                      <span className="relative ms-auto shrink-0 rounded border border-line px-1.5 py-px text-[calc(10px*var(--text-scale,1))] uppercase tracking-wide text-faint">
                         {item.typeLabel}
                       </span>
                     )}

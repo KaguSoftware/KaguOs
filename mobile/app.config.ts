@@ -42,7 +42,10 @@ const config: ExpoConfig = {
   scheme: "kaguos",
   // 1.1.0 adds the microphone (live talk). The site checks this version in the
   // user agent (src/lib/assistant/live-talk.ts, LIVE_TALK_MIN_APP_VERSION).
-  version: "1.1.0",
+  // 1.2.0 is the native-feel shell: no native pull-to-refresh or bounce, no
+  // keyboard accessory bar, programmatic focus raises the keyboard. Build
+  // numbers are remote (eas.json appVersionSource), so only this changes.
+  version: "1.2.0",
   orientation: "default",
   userInterfaceStyle: "dark",
   backgroundColor: BLACK,

@@ -4,8 +4,9 @@ import { Mic, PhoneOff, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createLiveTalk, liveTalkSupport, transcriptText, type LiveLine, type LiveTalk, type LiveView } from "@/lib/assistant/live-talk";
+import { haptic } from "@/lib/native-bridge";
 import { cn } from "@/lib/utils";
-import { LiveOrb, PHASE_COLOR, type LivePhase } from "./live-orb";
+import { LiveField, PHASE_COLOR, type LivePhase } from "./live-field";
 
 type LiveKit = typeof import("livekit-client");
 
@@ -24,7 +25,11 @@ const TRANSCRIPTION_TOPIC = "lk.transcription";
 const SEGMENT_ID = "lk.segment_id";
 const FINAL = "lk.transcription_final";
 
-/** The microphone's loudness, 0 to 1, for the orb. Silent (0) wherever the browser won't run an AudioContext. */
+/**
+ * The microphone's loudness, 0 to 1, for the particle field. Silent (0) wherever
+ * the browser won't run an AudioContext. `level()` is read every frame, so it
+ * allocates nothing (an indexed loop, not for…of, which makes an iterator).
+ */
 function micMeter(track: MediaStreamTrack): { level: () => number; close: () => void } {
   try {
     const context = new AudioContext();
@@ -38,7 +43,10 @@ function micMeter(track: MediaStreamTrack): { level: () => number; close: () => 
       level: () => {
         analyser.getByteTimeDomainData(samples);
         let sum = 0;
-        for (const sample of samples) sum += (sample - 128) ** 2;
+        for (let i = 0; i < samples.length; i++) {
+          const d = samples[i] - 128;
+          sum += d * d;
+        }
         // Speech sits around 0.02 to 0.2 RMS; stretch that over 0 to 1.
         return Math.min(1, Math.sqrt(sum / samples.length) / 128 / 0.18);
       },
@@ -242,22 +250,36 @@ export function LiveTalkButton({
   // Red until the assistant is actually there, then green, orange or blue for what it is doing.
   const phase: LivePhase = view.state === "connected" && view.agentState && view.agentState !== "initializing" ? view.agentState : "connecting";
 
+  // The row keeps one height on touch (44px, End's height) so the composer
+  // doesn't jump when a conversation starts or ends. The button stays at the
+  // start of the row in both states, so "Talk live" becomes "End" under the
+  // same thumb, away from Send at the other end of the composer.
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-      {active && <LiveOrb phase={phase} meter={meterRef} />}
+    <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 touch:min-h-11">
+      {/* The state, drawn across the bottom of the screen (portalled to <body>). */}
+      <LiveField active={active} phase={phase} meter={meterRef} />
       <Button
         type="button"
         size="sm"
         variant={active ? "danger" : "outline"}
-        onClick={() => void toggle()}
+        onClick={() => {
+          haptic();
+          void toggle();
+        }}
         aria-label={active ? "End live talk" : "Start live talk"}
         aria-pressed={active}
+        // End is the way out of a live conversation: a full 44px on touch, not just a 44px hit area.
+        className={cn(active && "touch:h-11 touch:px-4")}
       >
         {active ? <PhoneOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />}
         {active ? "End" : "Talk live"}
       </Button>
       {status && (
-        <span className={cn("text-[13px] font-medium", PHASE_TEXT[PHASE_COLOR[phase]])} role="status">
+        // Same colour as the field, changing with it.
+        <span
+          className={cn("text-[calc(13px*var(--text-scale,1))] font-medium transition-colors duration-300 ease-mac", PHASE_TEXT[PHASE_COLOR[phase]])}
+          role="status"
+        >
           {status}
         </span>
       )}
@@ -268,7 +290,7 @@ export function LiveTalkButton({
         </Button>
       )}
       {view.message && (
-        <span className="text-[13px] text-amber" role="alert">
+        <span className="text-[calc(13px*var(--text-scale,1))] text-amber" role="alert">
           {view.message}
         </span>
       )}

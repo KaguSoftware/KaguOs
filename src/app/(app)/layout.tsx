@@ -31,6 +31,7 @@ import { DailyIntro } from "@/components/shell/daily-intro";
 import { ToastProvider } from "@/components/ui/toast";
 import { TitleUnread } from "@/components/shell/title-unread";
 import { NativeSession } from "@/components/shell/native-session";
+import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import { UnreadDmPopups } from "@/components/shell/unread-dm-popups";
 import { SECTION_LABELS, type Notification } from "@/lib/types";
 
@@ -251,6 +252,7 @@ export default async function AppLayout({
 			{/* Unread in the tab title — this app lives in a background tab, where the
           sidebar badge can't be seen. */}
 			{!ctx.showcase && <TitleUnread count={unreadMessages ?? 0} />}
+			<PullToRefresh />
 			{/* Native app only (no-op on the web): signed-in signal, push token,
           app-icon badge. Mounted in showcase too — the store reviewer's
           account is a showcase one and must see the push prompt. */}

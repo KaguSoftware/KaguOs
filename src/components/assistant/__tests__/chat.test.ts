@@ -59,6 +59,11 @@ describe("assistant chat", () => {
     expect(await renderPage("admin")).not.toContain("Start live talk");
   });
 
+  it("chat: the message list makes room under itself while the live particle field is up", () => {
+    // live-field.tsx marks itself data-live-field while active; the list pads off that marker.
+    expect(render({ isOwner: true })).toContain("[body:has([data-live-field])_&amp;]:pb-");
+  });
+
   it("chat: an interrupted answer shows the spoken text with a small label, not an error note", () => {
     const html = render({ isOwner: true, messages: answer("interrupted", SPOKEN) });
     expect(html).toContain(SPOKEN);

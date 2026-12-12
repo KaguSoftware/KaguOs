@@ -3,6 +3,7 @@ import { loadPortal, portalCounts } from "@/lib/data/portal";
 import { PortalSidebar } from "@/components/portal/portal-sidebar";
 import { ToastProvider } from "@/components/ui/toast";
 import { NativeSession } from "@/components/shell/native-session";
+import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import { LanguageToggle } from "@/components/portal/language-toggle";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { dict } from "@/lib/i18n";
@@ -84,6 +85,7 @@ export default async function ClientLayout({
         {t.skipToContent}
       </a>
 
+      <PullToRefresh />
       {/* Native app only: signed-in signal + push token. Clients have no chat,
           so no unread badge. */}
       <NativeSession userId={portal.ctx.userId} />

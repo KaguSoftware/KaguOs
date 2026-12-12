@@ -8,9 +8,12 @@ import { updateMyStatus } from "@/lib/actions/account";
 import { Input } from "@/components/ui/input";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
 import { useAction } from "@/lib/use-action";
 import { useLivePresence, type LiveState } from "@/lib/use-live-presence";
-import { cn, formatRelative } from "@/lib/utils";
+import { useScrollLock } from "@/lib/use-scroll-lock";
+import { useIsTouch } from "@/lib/use-touch";
+import { buttonClasses, cn, formatRelative } from "@/lib/utils";
 import {
   STATUS_KINDS,
   STATUS_PRESETS,
@@ -228,6 +231,12 @@ type SetFields = {
 };
 
 type EditorProps = {
+  /**
+   * Controlled. Keep the editor mounted and flip this, so the touch sheet can
+   * animate out; give it a fresh `key` on every open so the draft starts from
+   * the saved status again (see StatusButton).
+   */
+  open: boolean;
   me: PresencePerson;
   now: number;
   pending: boolean;
@@ -284,30 +293,34 @@ function draftsEqual(a: Draft, b: Draft): boolean {
 }
 
 /**
- * Centered modal editor. A DRAFT is composed locally — presets, emoji + note,
+ * The status editor. A DRAFT is composed locally — presets, emoji + note,
  * duration, and call toggle all mutate draft state, and the live preview row
- * reflects it instantly — then committed once with Save (not per-tap). Frosted,
- * macOS pop-in, portaled out of the sidebar's stacking context, Esc / backdrop
- * to dismiss. The body is intentionally shell-agnostic so an anchored-popover
- * variant could reuse it later.
+ * reflects it instantly — then committed once with Save (not per-tap).
+ *
+ * Two shells around the same fields:
+ * - Pointer (desktop): a centred modal. Frosted, macOS pop-in, portaled out of
+ *   the sidebar's stacking context, Esc / backdrop to dismiss.
+ * - Touch: a bottom sheet (ui/sheet.tsx) with a grabber and swipe-down, and
+ *   Clear · Cancel · Save as full-size buttons in its footer. It portals to
+ *   <body> as well, which the phone needs: StatusButton sits in the nav bar,
+ *   whose backdrop-filter would trap a fixed child.
+ * Both lock the page behind with useScrollLock (the sheet does it itself).
  */
-function StatusModal({ me, now, pending, onSet, onClose }: EditorProps) {
+function StatusModal({ open, me, now, pending, onSet, onClose }: EditorProps) {
+  const touch = useIsTouch();
   const baseline = draftFromMe(me, now);
   const [draft, setDraft] = useState<Draft>(baseline);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
+  useScrollLock(open && !touch);
   useEffect(() => {
+    if (!open || touch) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, touch, onClose]);
 
   const active = draft.kind !== "none";
   const dirty = !draftsEqual(draft, baseline);
@@ -356,6 +369,296 @@ function StatusModal({ me, now, pending, onSet, onClose }: EditorProps) {
     onClose();
   }
 
+  function clearDraft() {
+    setCustomOpen(false);
+    setCustomH("");
+    setCustomM("");
+    set({ kind: "none", emoji: "", note: "", durationMs: 0 });
+  }
+
+  // The editor itself, shared by both shells. `touch:` variants size it for a
+  // finger (44px chips, the duration row stacked under its label); they only
+  // ever apply inside the sheet, since touch always gets the sheet.
+  const fields = (
+    <>
+      {/* Live preview — how your row will read to the team, updating as you edit. */}
+      <div className="rounded-lg border border-line bg-surface/60 p-1">
+        <PresenceRow person={previewPerson(me, draft, now)} live="online" now={now} label="You" />
+      </div>
+
+      {/* Presets. */}
+      <div>
+        <p className="mb-2 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
+          Status
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {PRESET_CHIPS.map((kind) => {
+            const selected = draft.kind === kind;
+            return (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => pickPreset(kind)}
+                aria-pressed={selected}
+                className={cn(
+                  "chrome flex flex-col items-center gap-1.5 rounded-lg border px-2 py-3 text-center",
+                  "transition-[background-color,border-color,transform] duration-150 ease-mac",
+                  "active:scale-[0.97]",
+                  selected
+                    ? "border-primary/50 bg-primary/10 text-ink"
+                    : "border-line text-muted hover:border-line-strong hover:bg-raised/50 hover:text-ink"
+                )}
+              >
+                <span className="text-xl leading-none" aria-hidden>
+                  {STATUS_PRESETS[kind].emoji}
+                </span>
+                <span className="text-[calc(12px*var(--text-scale,1))] font-medium touch:text-[calc(13px*var(--text-scale,1))]">
+                  {STATUS_PRESETS[kind].label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Custom emoji + note — typing here promotes the draft to a custom status. */}
+      <div>
+        <p className="mb-2 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
+          Or write your own
+        </p>
+        <div className="flex items-center gap-2">
+          {/* Was a bare 4-char text input — the last un-typed control in the
+              app, and the worst field to type into on a phone. The grid
+              carries every preset emoji plus the ones people actually reach
+              for; anything else still arrives via the OS emoji keyboard
+              into the note field beside it. */}
+          <EmojiPicker
+            value={draft.emoji}
+            onChange={(emoji) =>
+              set({
+                emoji,
+                kind: draft.kind === "none" ? "custom" : draft.kind,
+              })
+            }
+          />
+          {/* Never auto-focused: on a phone that would raise the keyboard over
+              the presets most people came for. */}
+          <Input
+            value={draft.note}
+            maxLength={80}
+            placeholder="What's up?"
+            aria-label="Custom status note"
+            enterKeyHint="done"
+            onChange={(e) =>
+              set({
+                note: e.target.value,
+                kind: draft.kind === "none" ? "custom" : draft.kind,
+              })
+            }
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && dirty) {
+                e.preventDefault();
+                save();
+              }
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Refinements — only meaningful once a status is set. */}
+      {active && (
+        <div className="space-y-3 border-t border-line pt-4">
+          <div className="flex items-center gap-3 touch:flex-col touch:items-stretch touch:gap-2">
+            <span className="w-16 shrink-0 text-[calc(13px*var(--text-scale,1))] text-muted touch:w-auto">Clear in</span>
+            <div className="flex flex-1 flex-wrap gap-1.5 touch:grid touch:grid-cols-3 touch:gap-2">
+              {DURATIONS.map((d) => {
+                const selected = d.ms === draft.durationMs;
+                return (
+                  <button
+                    key={d.ms}
+                    type="button"
+                    onClick={() => {
+                      setCustomOpen(false);
+                      set({ durationMs: d.ms });
+                    }}
+                    aria-pressed={selected}
+                    className={cn(
+                      "chrome pressable rounded-md border px-2.5 py-1 font-mono text-[calc(12px*var(--text-scale,1))]",
+                      "transition-colors duration-150 ease-mac",
+                      "touch:min-h-11 touch:min-w-11 touch:px-3 touch:text-[calc(14px*var(--text-scale,1))]",
+                      selected
+                        ? "border-primary/50 bg-primary/10 text-ink"
+                        : "border-line text-muted hover:border-line-strong hover:text-ink"
+                    )}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+              {/* Custom duration. Shows the chosen value once set, so a
+                  custom pick reads like the presets rather than hiding
+                  behind a "+" that gives no clue what's selected. */}
+              <button
+                type="button"
+                onClick={() => setCustomOpen((v) => !v)}
+                aria-pressed={isCustomDuration}
+                aria-expanded={customOpen}
+                aria-label={
+                  isCustomDuration
+                    ? `Custom duration: ${formatDuration(draft.durationMs)}`
+                    : "Set a custom duration"
+                }
+                className={cn(
+                  "chrome pressable rounded-md border px-2.5 py-1 font-mono text-[calc(12px*var(--text-scale,1))]",
+                  "transition-colors duration-150 ease-mac",
+                  "touch:min-h-11 touch:px-3 touch:text-[calc(14px*var(--text-scale,1))]",
+                  isCustomDuration || customOpen
+                    ? "border-primary/50 bg-primary/10 text-ink"
+                    : "border-line text-muted hover:border-line-strong hover:text-ink"
+                )}
+              >
+                {isCustomDuration ? formatDuration(draft.durationMs) : "Custom"}
+              </button>
+            </div>
+          </div>
+
+          {customOpen && (
+            <div
+              className="flex items-center gap-2 pl-19 touch:pl-0"
+              // Enter commits the duration, matching the note field. Without
+              // it the only way out of these inputs is a mouse.
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || !customMs) return;
+                e.preventDefault();
+                set({ durationMs: customMs });
+                setCustomOpen(false);
+              }}
+            >
+              {/* Plain controlled Inputs, not NumberInput — that one is an
+                  uncontrolled form field that normalizes to decimals on
+                  blur ("3" → "3.00"), which is wrong for hours/minutes. */}
+              <Input
+                value={customH}
+                onChange={(e) => setCustomH(digits(e.target.value, 3))}
+                inputMode="numeric"
+                enterKeyHint="done"
+                placeholder="0"
+                aria-label="Hours"
+                className="w-14 text-center font-mono touch:w-16"
+              />
+              <span className="text-[calc(12px*var(--text-scale,1))] text-faint">h</span>
+              <Input
+                value={customM}
+                onChange={(e) => setCustomM(digits(e.target.value, 2))}
+                inputMode="numeric"
+                enterKeyHint="done"
+                placeholder="0"
+                aria-label="Minutes"
+                className="w-14 text-center font-mono touch:w-16"
+              />
+              <span className="text-[calc(12px*var(--text-scale,1))] text-faint">m</span>
+              <Button
+                type="button"
+                size={touch ? "md" : "sm"}
+                variant="outline"
+                className="touch:ms-auto"
+                disabled={!customMs}
+                onClick={() => {
+                  if (!customMs) return;
+                  set({ durationMs: customMs });
+                  setCustomOpen(false);
+                }}
+              >
+                Set
+              </Button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => set({ call: !draft.call })}
+            aria-pressed={draft.call}
+            className={cn(
+              "chrome pressable flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[calc(13px*var(--text-scale,1))]",
+              "transition-colors duration-150 ease-mac",
+              "touch:min-h-12 touch:text-[calc(15px*var(--text-scale,1))]",
+              draft.call
+                ? "border-primary/50 bg-primary/10 text-ink"
+                : "border-line text-muted hover:border-line-strong hover:text-ink"
+            )}
+          >
+            <Phone className="size-4 shrink-0" aria-hidden />
+            <span className="font-medium">Available to call</span>
+            <span className="ml-auto text-[calc(11px*var(--text-scale,1))] text-faint touch:text-[calc(13px*var(--text-scale,1))]">
+              {draft.call ? "On" : "Off"}
+            </span>
+            <span
+              className={cn(
+                "relative h-5 w-9 rounded-full transition-colors duration-150 ease-mac",
+                draft.call ? "bg-primary" : "bg-line-strong"
+              )}
+              aria-hidden
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 size-4 rounded-full bg-surface transition-[left] duration-150 ease-mac",
+                  draft.call ? "left-4.5" : "left-0.5"
+                )}
+              />
+            </span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  if (touch) {
+    return (
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title="Set your status"
+        className="md:max-w-sm"
+        footer={
+          // Clear (when a status exists) · Cancel · Save, all 44px. Cancel is
+          // the sheet's visible way out, next to swipe and the backdrop.
+          <div className="flex items-center gap-2">
+            {active && (
+              <button
+                type="button"
+                onClick={clearDraft}
+                className="chrome pressable min-h-11 shrink-0 rounded-md px-2 text-[calc(15px*var(--text-scale,1))] text-faint active:text-danger"
+              >
+                Clear
+              </button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1 text-base"
+              onClick={onClose}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              className="flex-1 text-base"
+              disabled={pending || !dirty}
+              onClick={save}
+            >
+              Save
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-5 pb-1">{fields}</div>
+      </Sheet>
+    );
+  }
+
+  if (!open) return null;
+
   return createPortal(
     <div
       role="dialog"
@@ -387,239 +690,14 @@ function StatusModal({ me, now, pending, onSet, onClose }: EditorProps) {
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-1">
-          {/* Live preview — how your row will read to the team, updating as you edit. */}
-          <div className="rounded-lg border border-line bg-surface/60 p-1">
-            <PresenceRow person={previewPerson(me, draft, now)} live="online" now={now} label="You" />
-          </div>
-
-          {/* Presets. */}
-          <div>
-            <p className="mb-2 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
-              Status
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {PRESET_CHIPS.map((kind) => {
-                const selected = draft.kind === kind;
-                return (
-                  <button
-                    key={kind}
-                    type="button"
-                    onClick={() => pickPreset(kind)}
-                    aria-pressed={selected}
-                    className={cn(
-                      "flex flex-col items-center gap-1.5 rounded-lg border px-2 py-3 text-center",
-                      "transition-[background-color,border-color,transform] duration-150 ease-mac",
-                      "active:scale-[0.97]",
-                      selected
-                        ? "border-primary/50 bg-primary/10 text-ink"
-                        : "border-line text-muted hover:border-line-strong hover:bg-raised/50 hover:text-ink"
-                    )}
-                  >
-                    <span className="text-xl leading-none" aria-hidden>
-                      {STATUS_PRESETS[kind].emoji}
-                    </span>
-                    <span className="text-[calc(12px*var(--text-scale,1))] font-medium">
-                      {STATUS_PRESETS[kind].label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Custom emoji + note — typing here promotes the draft to a custom status. */}
-          <div>
-            <p className="mb-2 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
-              Or write your own
-            </p>
-            <div className="flex items-center gap-2">
-              {/* Was a bare 4-char text input — the last un-typed control in the
-                  app, and the worst field to type into on a phone. The grid
-                  carries every preset emoji plus the ones people actually reach
-                  for; anything else still arrives via the OS emoji keyboard
-                  into the note field beside it. */}
-              <EmojiPicker
-                value={draft.emoji}
-                onChange={(emoji) =>
-                  set({
-                    emoji,
-                    kind: draft.kind === "none" ? "custom" : draft.kind,
-                  })
-                }
-              />
-              <Input
-                value={draft.note}
-                maxLength={80}
-                placeholder="What's up?"
-                aria-label="Custom status note"
-                onChange={(e) =>
-                  set({
-                    note: e.target.value,
-                    kind: draft.kind === "none" ? "custom" : draft.kind,
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && dirty) {
-                    e.preventDefault();
-                    save();
-                  }
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Refinements — only meaningful once a status is set. */}
-          {active && (
-            <div className="space-y-3 border-t border-line pt-4">
-              <div className="flex items-center gap-3">
-                <span className="w-16 shrink-0 text-[calc(13px*var(--text-scale,1))] text-muted">Clear in</span>
-                <div className="flex flex-1 flex-wrap gap-1.5">
-                  {DURATIONS.map((d) => {
-                    const selected = d.ms === draft.durationMs;
-                    return (
-                      <button
-                        key={d.ms}
-                        type="button"
-                        onClick={() => {
-                          setCustomOpen(false);
-                          set({ durationMs: d.ms });
-                        }}
-                        aria-pressed={selected}
-                        className={cn(
-                          "rounded-md border px-2.5 py-1 font-mono text-[calc(12px*var(--text-scale,1))]",
-                          "transition-colors duration-150 ease-mac",
-                          selected
-                            ? "border-primary/50 bg-primary/10 text-ink"
-                            : "border-line text-muted hover:border-line-strong hover:text-ink"
-                        )}
-                      >
-                        {d.label}
-                      </button>
-                    );
-                  })}
-                  {/* Custom duration. Shows the chosen value once set, so a
-                      custom pick reads like the presets rather than hiding
-                      behind a "+" that gives no clue what's selected. */}
-                  <button
-                    type="button"
-                    onClick={() => setCustomOpen((v) => !v)}
-                    aria-pressed={isCustomDuration}
-                    aria-expanded={customOpen}
-                    aria-label={
-                      isCustomDuration
-                        ? `Custom duration: ${formatDuration(draft.durationMs)}`
-                        : "Set a custom duration"
-                    }
-                    className={cn(
-                      "rounded-md border px-2.5 py-1 font-mono text-[calc(12px*var(--text-scale,1))]",
-                      "transition-colors duration-150 ease-mac",
-                      isCustomDuration || customOpen
-                        ? "border-primary/50 bg-primary/10 text-ink"
-                        : "border-line text-muted hover:border-line-strong hover:text-ink"
-                    )}
-                  >
-                    {isCustomDuration ? formatDuration(draft.durationMs) : "Custom"}
-                  </button>
-                </div>
-              </div>
-
-              {customOpen && (
-                <div
-                  className="flex items-center gap-2 pl-19"
-                  // Enter commits the duration, matching the note field. Without
-                  // it the only way out of these inputs is a mouse.
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" || !customMs) return;
-                    e.preventDefault();
-                    set({ durationMs: customMs });
-                    setCustomOpen(false);
-                  }}
-                >
-                  {/* Plain controlled Inputs, not NumberInput — that one is an
-                      uncontrolled form field that normalizes to decimals on
-                      blur ("3" → "3.00"), which is wrong for hours/minutes. */}
-                  <Input
-                    value={customH}
-                    onChange={(e) => setCustomH(digits(e.target.value, 3))}
-                    inputMode="numeric"
-                    placeholder="0"
-                    aria-label="Hours"
-                    className="w-14 text-center font-mono"
-                  />
-                  <span className="text-[calc(12px*var(--text-scale,1))] text-faint">h</span>
-                  <Input
-                    value={customM}
-                    onChange={(e) => setCustomM(digits(e.target.value, 2))}
-                    inputMode="numeric"
-                    placeholder="0"
-                    aria-label="Minutes"
-                    className="w-14 text-center font-mono"
-                  />
-                  <span className="text-[calc(12px*var(--text-scale,1))] text-faint">m</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={!customMs}
-                    onClick={() => {
-                      if (!customMs) return;
-                      set({ durationMs: customMs });
-                      setCustomOpen(false);
-                    }}
-                  >
-                    Set
-                  </Button>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => set({ call: !draft.call })}
-                aria-pressed={draft.call}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[calc(13px*var(--text-scale,1))]",
-                  "transition-colors duration-150 ease-mac",
-                  draft.call
-                    ? "border-primary/50 bg-primary/10 text-ink"
-                    : "border-line text-muted hover:border-line-strong hover:text-ink"
-                )}
-              >
-                <Phone className="size-4 shrink-0" aria-hidden />
-                <span className="font-medium">Available to call</span>
-                <span className="ml-auto text-[calc(11px*var(--text-scale,1))] text-faint">
-                  {draft.call ? "On" : "Off"}
-                </span>
-                <span
-                  className={cn(
-                    "relative h-5 w-9 rounded-full transition-colors duration-150 ease-mac",
-                    draft.call ? "bg-primary" : "bg-line-strong"
-                  )}
-                  aria-hidden
-                >
-                  <span
-                    className={cn(
-                      "absolute top-0.5 size-4 rounded-full bg-surface transition-[left] duration-150 ease-mac",
-                      draft.call ? "left-4.5" : "left-0.5"
-                    )}
-                  />
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-1">{fields}</div>
 
         {/* Footer — Clear (when a status exists) · Cancel · Save. */}
         <div className="flex items-center gap-2 border-t border-line px-5 py-4">
           {active && (
             <button
               type="button"
-              onClick={() => {
-                setCustomOpen(false);
-                setCustomH("");
-                setCustomM("");
-                set({ kind: "none", emoji: "", note: "", durationMs: 0 });
-              }}
+              onClick={clearDraft}
               className="text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-danger"
             >
               Clear
@@ -805,7 +883,9 @@ function TeammateRow({
                 <span>Message</span>
                 <span className="flex items-center gap-1 text-faint">
                   <MessageCircle className="size-3" aria-hidden />
-                  Click the row
+                  {/* The panel also shows on a tablet, where nobody clicks. */}
+                  <span className="touch:hidden">Click the row</span>
+                  <span className="hidden touch:inline">Tap the row</span>
                 </span>
               </p>
             </div>
@@ -855,6 +935,7 @@ export function SidebarPresence({
   }, []);
 
   const [editing, setEditing] = useState(false);
+  const [session, setSession] = useState(0);
 
   const me = people.find((p) => p.id === meId);
 
@@ -903,7 +984,7 @@ export function SidebarPresence({
           <button
             type="button"
             onClick={onExpand}
-            title={`Team — ${people.length} ${people.length === 1 ? "person" : "people"}`}
+            title={`Team: ${people.length} ${people.length === 1 ? "person" : "people"}`}
             aria-label={`Team: ${people.length} people. Expand the sidebar.`}
             className="flex w-full flex-col items-center gap-1.5 rounded-md py-1 transition-colors duration-150 hover:bg-raised/60"
           >
@@ -963,7 +1044,7 @@ export function SidebarPresence({
         <button
           type="button"
           onClick={onExpand}
-          title={`${onlineCount} of ${people.length} online — expand for status`}
+          title={`${onlineCount} of ${people.length} online. Expand for status.`}
           aria-label={`Team: ${onlineCount} of ${people.length} online. Expand the sidebar for status.`}
           className="flex w-full flex-col items-center gap-1.5 rounded-md py-1 transition-colors duration-150 hover:bg-raised/60"
         >
@@ -1009,17 +1090,26 @@ export function SidebarPresence({
             now={now}
             label="You"
             active={editing}
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => {
+              if (editing) {
+                setEditing(false);
+                return;
+              }
+              setSession((s) => s + 1);
+              setEditing(true);
+            }}
           />
-          {editing && (
-            <StatusModal
-              me={me}
-              now={now}
-              pending={pending}
-              onSet={setStatus}
-              onClose={() => setEditing(false)}
-            />
-          )}
+          {/* Kept mounted so the touch sheet can slide out; the key resets
+              the draft on every open (see StatusButton). */}
+          <StatusModal
+            key={session}
+            open={editing}
+            me={me}
+            now={now}
+            pending={pending}
+            onSet={setStatus}
+            onClose={() => setEditing(false)}
+          />
         </>
       )}
 
@@ -1036,32 +1126,29 @@ export function SidebarPresence({
  * The desktop panel shows this inline with hover cards, which don't exist on
  * touch, so on a phone there was no way to see who's around or what anyone is
  * doing. Rows are expanded rather than hover-revealed: everything (status text,
- * remaining time, call availability, last seen) is on the row itself.
+ * remaining time, call availability, last seen) is on the row itself, and a
+ * long status wraps to two lines instead of being cut off.
+ *
+ * Built on Sheet (ui/sheet.tsx): grabber with real swipe-to-dismiss, backdrop
+ * tap, Escape, the shared scroll lock and focus trap. A teammate's whole row
+ * opens your chat with them.
+ *
+ * `open` is optional so `{show && <TeamSheet … />}` keeps working; pass it
+ * (and keep the sheet mounted) to get the slide-out on dismissal as well.
  */
 export function TeamSheet({
   people,
   meId,
   onClose,
+  open = true,
 }: {
   people: PresencePerson[];
   meId: string;
   onClose: () => void;
+  open?: boolean;
 }) {
   const live = useLivePresence(meId);
   const [now] = useState(() => Date.now());
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
 
   const stateOf = (id: string): LiveState => live[id] ?? "offline";
   const sorted = [...people].sort(
@@ -1072,102 +1159,98 @@ export function TeamSheet({
   );
   const onlineCount = people.filter((p) => stateOf(p.id) === "online").length;
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Team status"
-      className="fixed inset-0 z-60 flex items-end md:hidden"
-    >
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-bg/70 backdrop-blur-sm motion-safe:animate-[overlay-in_150ms_var(--ease-mac)_both]"
-      />
-      <div className="relative flex max-h-[85dvh] w-full flex-col rounded-t-2xl pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] border-t border-line-strong bg-raised/95 backdrop-blur-md motion-safe:animate-[sheet-up_260ms_var(--ease-mac)_both]">
-        {/* Grab handle — the affordance that says "this sheet is dismissible". */}
-        <span
-          className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong"
-          aria-hidden
-        />
-        <div className="flex items-center justify-between px-5 pb-3 pt-3">
-          <h2 className="text-[calc(15px*var(--text-scale,1))] font-semibold tracking-tight text-ink">
-            Team
-          </h2>
-          <span className="flex items-center gap-2">
-            <span className="font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
-              {onlineCount}/{people.length} online
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="rounded-md p-1.5 text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
-            >
-              <X className="size-4" aria-hidden />
-            </button>
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={
+        <span className="flex items-baseline justify-between gap-3">
+          <span>Team</span>
+          <span className="font-mono text-[calc(12px*var(--text-scale,1))] font-normal tracking-normal text-faint">
+            {onlineCount}/{people.length} online
           </span>
-        </div>
-
-        <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
-          {sorted.map((p) => {
-            const state = stateOf(p.id);
-            const text = statusText(p, now);
-            const emoji = statusEmoji(p, now);
-            const remaining = remainingLabel(p.status_until, now);
-            return (
-              <li key={p.id} className="flex items-start gap-3 px-5 py-3">
-                <span className="relative shrink-0" aria-hidden>
-                  <span
-                    style={{ backgroundColor: p.color }}
-                    className="grid size-9 place-items-center rounded-full text-[calc(11px*var(--text-scale,1))] font-semibold text-bg"
-                  >
-                    {initials(p.name)}
-                  </span>
-                  <span
-                    className={cn(
-                      "absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-raised",
-                      state === "online"
-                        ? "bg-primary"
-                        : state === "away"
-                          ? "bg-amber"
-                          : "bg-line-strong"
-                    )}
-                  />
+        </span>
+      }
+      flush
+      footer={
+        <button
+          type="button"
+          onClick={onClose}
+          className={buttonClasses("outline", "md", "w-full text-base")}
+        >
+          Done
+        </button>
+      }
+    >
+      <ul className="divide-y divide-line border-y border-line">
+        {sorted.map((p) => {
+          const state = stateOf(p.id);
+          const text = statusText(p, now);
+          const emoji = statusEmoji(p, now);
+          const remaining = remainingLabel(p.status_until, now);
+          const mine = p.id === meId;
+          const body = (
+            <>
+              <span className="relative mt-0.5 shrink-0" aria-hidden>
+                <span
+                  style={{ backgroundColor: p.color }}
+                  className="grid size-9 place-items-center rounded-full text-[calc(11px*var(--text-scale,1))] font-semibold text-bg"
+                >
+                  {initials(p.name)}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate text-[calc(14px*var(--text-scale,1))] font-medium text-ink">
-                      {p.id === meId ? "You" : p.name}
-                    </span>
-                    {p.available_to_call && (
-                      <Phone className="size-3 shrink-0 text-primary-dim" aria-hidden />
-                    )}
+                <span
+                  className={cn(
+                    "absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-raised",
+                    state === "online"
+                      ? "bg-primary"
+                      : state === "away"
+                        ? "bg-amber"
+                        : "bg-line-strong"
+                  )}
+                />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-[calc(15px*var(--text-scale,1))] font-medium text-ink">
+                    {mine ? "You" : p.name}
                   </span>
-                  <span className="mt-0.5 block truncate text-[calc(12px*var(--text-scale,1))] text-muted">
-                    {emoji && <span className="mr-1">{emoji}</span>}
-                    {text ?? (state === "online" ? "Online" : "No status")}
-                    {remaining && <span className="text-faint"> · {remaining}</span>}
-                  </span>
+                  {p.available_to_call && (
+                    <Phone className="size-3.5 shrink-0 text-primary-dim" aria-label="Available to call" />
+                  )}
                 </span>
-                {p.id !== meId && (
-                  <Link
-                    href={`/messages/${p.id}`}
-                    onClick={onClose}
-                    aria-label={`Message ${p.name}`}
-                    className="shrink-0 rounded-md p-2 text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
-                  >
-                    <MessageCircle className="size-4" aria-hidden />
-                  </Link>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </div>,
-    document.body
+                <span className="mt-0.5 line-clamp-2 text-[calc(13px*var(--text-scale,1))] text-muted">
+                  {emoji && <span className="me-1">{emoji}</span>}
+                  {text ?? (state === "online" ? "Online" : "No status")}
+                  {remaining && <span className="text-faint"> · {remaining}</span>}
+                </span>
+              </span>
+              {!mine && (
+                <span className="grid size-9 shrink-0 place-items-center self-center text-muted">
+                  <MessageCircle className="size-4.5" aria-hidden />
+                  <span className="sr-only">Message</span>
+                </span>
+              )}
+            </>
+          );
+          const row = "flex min-h-14 w-full items-start gap-3 px-4 py-3 text-start";
+          return (
+            <li key={p.id}>
+              {mine ? (
+                <div className={row}>{body}</div>
+              ) : (
+                <Link
+                  href={`/messages/${p.id}`}
+                  onClick={onClose}
+                  className={cn(row, "chrome pressable transition-colors duration-150 hover:bg-surface active:bg-surface")}
+                >
+                  {body}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Sheet>
   );
 }
 
@@ -1177,9 +1260,11 @@ export function TeamSheet({
  * The whole presence panel lives inside the desktop `<aside>`, which is
  * `hidden md:flex` — so on a phone there was NO way to change your own status
  * at all (reported by Sait, 2026-07-19). Rather than duplicate the editor, this
- * is just a trigger that opens the same portaled `StatusModal`; teammates'
- * presence stays desktop-only, since that's a browsing affordance and this is
- * the one thing you cannot otherwise do.
+ * is just a trigger that opens the same `StatusModal` (a bottom sheet on
+ * touch); teammates' presence is in TeamSheet on the More page.
+ *
+ * The button is 44px with a 20px glyph on touch, matching the nav bar's other
+ * controls; 32px on desktop.
  */
 export function StatusButton({
   people,
@@ -1190,6 +1275,9 @@ export function StatusButton({
 }) {
   const { pending, run } = useAction();
   const [editing, setEditing] = useState(false);
+  // A fresh key per open: the editor stays mounted so its sheet can slide
+  // out, and the key is what resets the draft to the saved status next time.
+  const [session, setSession] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -1206,38 +1294,46 @@ export function StatusButton({
     <>
       <button
         type="button"
-        onClick={() => setEditing(true)}
+        onClick={() => {
+          // Only a real open starts a new draft. The More page's status row
+          // forwards stray clicks to this button, and a second "open" while
+          // editing must not throw the draft away.
+          if (editing) return;
+          setSession((s) => s + 1);
+          setEditing(true);
+        }}
         aria-label="Set your status"
+        aria-haspopup="dialog"
         title="Set your status"
-        className="flex size-8 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-raised hover:text-ink"
+        className="chrome pressable flex size-8 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-raised hover:text-ink touch:size-11 touch:rounded-full touch:text-ink"
       >
         {emoji ? (
-          <span className="text-base leading-none" aria-hidden>
+          <span className="text-base leading-none touch:text-xl" aria-hidden>
             {emoji}
           </span>
         ) : (
-          <Smile className="size-4" aria-hidden />
+          <Smile className="size-4 touch:size-5" aria-hidden />
         )}
       </button>
-      {editing && (
-        <StatusModal
-          me={me}
-          now={now}
-          pending={pending}
-          onSet={(fields) =>
-            run(() =>
-              updateMyStatus({
-                kind: fields.kind,
-                emoji: fields.emoji,
-                text: fields.text,
-                availableToCall: fields.call,
-                durationMs: fields.durationMs,
-              })
-            )
-          }
-          onClose={() => setEditing(false)}
-        />
-      )}
+      <StatusModal
+        key={session}
+        open={editing}
+        me={me}
+        now={now}
+        pending={pending}
+        onSet={(fields) =>
+          run(() =>
+            updateMyStatus({
+              kind: fields.kind,
+              emoji: fields.emoji,
+              text: fields.text,
+              availableToCall: fields.call,
+              durationMs: fields.durationMs,
+            })
+          )
+        }
+        onClose={() => setEditing(false)}
+      />
     </>
   );
 }
