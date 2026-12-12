@@ -1,23 +1,19 @@
-import { PageHeaderSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { RouteProgress } from "@/components/shell/route-progress";
 
 /**
- * Streams instantly on navigation so sections never feel like they hang.
+ * Shown instantly on navigation, for the dashboard and every route below it
+ * that doesn't ship its own loading.tsx (debug, testing, finance and the
+ * messages thread do).
  *
- * Deliberately GENERIC. This file sits at the (app) segment, so it is both the
- * dashboard's skeleton AND the fallback for every route below that doesn't
- * ship its own loading.tsx (debug and finance do). Shaping it to the dashboard
- * would make every other section flash the wrong silhouette, so it stays a
- * neutral header-plus-blocks: header, a banner, then content.
+ * Deliberately NOT a skeleton. This file is generic, so any skeleton here would
+ * be the wrong silhouette for most pages and flash before the real one. A thin
+ * top progress bar over an empty content area says "working" without
+ * pretending to know the layout.
+ *
+ * Next 16 has no way to keep the previous screen mounted behind a segment's
+ * loading.tsx (the segment swaps to its fallback), so the bar is the whole
+ * indicator.
  */
 export default function Loading() {
-  return (
-    <div>
-      <PageHeaderSkeleton width="w-48" />
-      <div className="space-y-3">
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
-    </div>
-  );
+  return <RouteProgress />;
 }

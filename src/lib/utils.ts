@@ -17,10 +17,19 @@ const buttonVariants: Record<ButtonVariant, string> = {
     "border border-danger/40 text-danger hover:bg-danger/15 active:bg-danger/15",
 };
 
+// Touch (hover: none): md grows to 44px. sm stays 36px to look like a small
+// button but gets a 44px hit area from an invisible ::after that extends 4px
+// above and below it, so layout doesn't shift. (The ::after is the button's own
+// child, so a tap on it is a tap on the button.)
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: "h-7 gap-1.5 rounded-md px-2.5 text-[calc(13px*var(--text-scale,1))]",
-  md: "h-9 gap-2 rounded-md px-3.5 text-sm",
+  sm:
+    "h-7 gap-1.5 rounded-md px-2.5 text-[calc(13px*var(--text-scale,1))] " +
+    "touch:relative touch:h-9 touch:after:absolute touch:after:-inset-y-1 touch:after:inset-x-0 touch:after:content-['']",
+  md: "h-9 gap-2 rounded-md px-3.5 text-sm touch:h-11",
 };
+
+/** Square icon-only button box: 44px on touch, `size-8` on desktop. */
+export const iconButtonSize = "size-8 touch:size-11";
 
 export function buttonClasses(
   variant: ButtonVariant = "outline",
@@ -28,7 +37,7 @@ export function buttonClasses(
   className?: string
 ) {
   return cn(
-    "inline-flex shrink-0 items-center justify-center whitespace-nowrap",
+    "chrome pressable inline-flex shrink-0 items-center justify-center whitespace-nowrap",
     "transition-[color,background-color,border-color,transform] duration-150 ease-mac active:scale-[0.98]",
     "disabled:pointer-events-none disabled:opacity-50",
     buttonVariants[variant],

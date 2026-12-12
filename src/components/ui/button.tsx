@@ -3,6 +3,8 @@
 import { forwardRef } from "react";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
+import { haptic } from "@/lib/native-bridge";
+import { useIsTouch } from "@/lib/use-touch";
 import { useConfirm } from "@/lib/use-confirm";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "@/lib/utils";
 
@@ -47,15 +49,26 @@ export function SubmitButton({
 /** Destructive action with an inline two-step confirm (no modal). */
 export function ConfirmButton({
   children,
-  confirmLabel = "Click again to confirm",
+  confirmLabel,
   onConfirm,
   ...props
 }: ButtonProps & { confirmLabel?: string; onConfirm: () => void }) {
   const { armed, trigger } = useConfirm(onConfirm);
+  const touch = useIsTouch();
+  // "Click" is a website word: on a phone the copy says "Tap".
+  const label =
+    confirmLabel ?? (touch ? "Tap again to confirm" : "Click again to confirm");
 
   return (
-    <Button variant="danger" onClick={trigger} {...props}>
-      {armed ? confirmLabel : children}
+    <Button
+      variant="danger"
+      onClick={() => {
+        if (armed) haptic("warning");
+        trigger();
+      }}
+      {...props}
+    >
+      {armed ? label : children}
     </Button>
   );
 }

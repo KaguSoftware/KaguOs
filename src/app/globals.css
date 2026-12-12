@@ -504,23 +504,42 @@ html {
    * (e.g. an open dropdown) never pops the scrollbar in and shifts the whole
    * UI left. The space is allocated whether or not the bar is visible. */
   scrollbar-gutter: stable;
+  /* No double-tap-to-zoom delay; taps fire immediately. Pinch zoom is off at
+   * the viewport level (see layout.tsx). */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   background: var(--bg);
-  /* Faint brand-hued light pooling from the top — depth, not decoration. */
-  background-image: radial-gradient(
-    120% 60% at 50% -10%,
-    oklch(0.86 0.14 160 / 5%),
-    transparent 60%
-  );
-  background-attachment: fixed;
+  /* No rubber-band / pull-to-refresh bounce at the document edge. */
+  overscroll-behavior-y: none;
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
   /* 15px — daily-tool density without squinting. Scaled like everything else:
      this is the size inherited by anything that never names one. */
   font-size: calc(0.9375rem * var(--text-scale, 1));
   line-height: 1.5;
+}
+
+/* The faint brand-hued light pooling from the top — depth, not decoration.
+ * It lives on a fixed pseudo-element rather than `background-attachment:
+ * fixed`, which iOS Safari repaints on every scroll frame. z-index -1 sits
+ * above the canvas background (--bg) and below all content; body creates no
+ * stacking context, so nothing can end up behind it. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(
+    120% 60% at 50% -10%,
+    oklch(0.86 0.14 160 / 5%),
+    transparent 60%
+  );
 }
 
 ::selection {
@@ -579,6 +598,51 @@ h3 {
 }
 .scrollbar-none::-webkit-scrollbar {
   display: none; /* WebKit */
+}
+
+/* iOS Safari zooms the page on focusing any field under 16px. Zoom is off in
+ * the viewport, but the focus-jump still happens on some versions, so text
+ * fields never compute below 16px on touch. The floor scales with
+ * --text-scale (16px at 0.9–1, 20px at 1.25), matching the type ramp above.
+ * Deliberately UNLAYERED and without !important: Tailwind's utilities live in
+ * @layer utilities, and any unlayered rule beats every layered one regardless
+ * of specificity, so `text-sm` / `text-[13px]` on a field lose to this. Inline
+ * style attributes would still win (none are used for field sizes). */
+@media (hover: none) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]),
+  textarea,
+  select,
+  [contenteditable]:not([contenteditable="false"]) {
+    font-size: max(16px, calc(1rem * var(--text-scale, 1)));
+  }
+}
+
+/* App chrome (nav links, tab labels, buttons, titles): not selectable, no iOS
+ * long-press callout. Content (messages, notes, table cells) stays selectable. */
+@utility chrome {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Shared pressed state. Touch-only (`hover: none`), so desktop is untouched.
+ * Dims on :active with a near-instant transition; the tiny scale is dropped
+ * under prefers-reduced-motion. */
+@utility pressable {
+  @media (hover: none) {
+    transition:
+      opacity 80ms ease-out,
+      transform 80ms ease-out;
+    &:active {
+      opacity: 0.65;
+      transform: scale(0.98);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      &:active {
+        transform: none;
+      }
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

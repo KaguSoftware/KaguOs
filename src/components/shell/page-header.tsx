@@ -16,9 +16,9 @@ export function PageHeader({
 }) {
   return (
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      {/* Display type, StaggeredMenu-style: the title rises out of its own
-          mask on every route change (template.tsx remounts the page), and the
-          section's colour draws in beneath it as a short rule.
+      {/* Display type, StaggeredMenu-style: the title sits in its own
+          mask and the section's colour shows beneath it as a short rule. It
+          renders statically: no rise, wipe or fade on route or tab changes.
 
           The rule repeats "where am I" at the one place every page starts —
           the sidebar answers it only while you're looking at it, and on a
@@ -31,17 +31,17 @@ export function PageHeader({
       <div className="min-w-0">
         {/* pb gives descenders room so the mask doesn't clip them. */}
         <div className="overflow-hidden pb-[0.12em]">
-          <h1 className={`${text ? "" : "uppercase "}origin-bottom text-[calc(34px*var(--text-scale,1))] leading-[1.02] font-semibold tracking-[-0.04em] text-balance md:text-[calc(48px*var(--text-scale,1))] motion-safe:animate-[line-rise_650ms_var(--ease-mac)_both]`}>
+          <h1 className={`${text ? "" : "uppercase "}text-[calc(34px*var(--text-scale,1))] leading-[1.02] font-semibold tracking-[-0.04em] text-balance md:text-[calc(48px*var(--text-scale,1))]`}>
             {title}
           </h1>
         </div>
         <span
           aria-hidden
-          className="mt-3 block h-[3px] w-12 origin-left rounded-full motion-safe:animate-[wipe-x_500ms_var(--ease-mac)_180ms_both]"
+          className="mt-3 block h-[3px] w-12 rounded-full"
           style={{ backgroundColor: CURRENT_ACCENT }}
         />
         {description && (
-          <p className="mt-3 text-sm text-muted motion-safe:animate-[page-in_400ms_var(--ease-mac)_260ms_both]">
+          <p className="mt-3 text-sm text-muted">
             {description}
           </p>
         )}

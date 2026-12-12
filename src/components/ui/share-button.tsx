@@ -38,7 +38,7 @@ export function ShareButton({
         if (await shareLink({ url, title })) haptic("light");
       }}
       className={cn(
-        "inline-flex items-center justify-center text-faint transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        "chrome pressable inline-flex items-center justify-center text-faint touch:size-11 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         className,
       )}
     >

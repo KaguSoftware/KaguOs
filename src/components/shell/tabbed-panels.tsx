@@ -73,14 +73,13 @@ export function TabbedPanels({
       />
 
       {/* Every panel stays mounted (their client state survives a switch).
-          Going from hidden to shown restarts a CSS animation, so the page-in
-          fade plays on each switch without re-keying anything. */}
+          Switching just toggles `hidden`: instant, no fade, so it reads as a
+          native segmented control rather than a page load. */}
       {panels.map((tab) => (
         <div
           key={tab.key}
           role="tabpanel"
           hidden={tab.key !== active}
-          className="motion-safe:animate-page-in"
         >
           {tab.content}
         </div>

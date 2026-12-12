@@ -83,15 +83,18 @@ export async function generateMetadata(): Promise<Metadata> {
  * `resizes-content` shrinks the layout viewport with the keyboard, which makes
  * every existing `100dvh` calculation correct for free.
  *
- * Deliberately NOT setting maximumScale/userScalable (the doc's example shows
- * them together): disabling pinch-zoom fails WCAG 1.4.4, and this app commits to
- * AA.
+ * Pinch-zoom is deliberately disabled (`maximumScale: 1`, `userScalable:
+ * false`) so the installed app feels native rather than like a web page. The
+ * accessibility path for larger type is Account → Text size, the
+ * `--text-scale` multiplier (see lib/text-size.ts), not browser zoom.
  */
 export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
   // Edge-to-edge under the notch and home indicator; surfaces pad with
   // env(safe-area-inset-*) themselves.
   viewportFit: "cover",
+  maximumScale: 1,
+  userScalable: false,
   // `--bg` as sRGB hex (theme-color doesn't take oklch). Tints the mobile
   // browser bar and the installed app's title bar to match the page.
   themeColor: "#020403",

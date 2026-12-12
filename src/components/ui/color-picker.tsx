@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
+import { haptic } from "@/lib/native-bridge";
 import { MEMBER_COLORS, isHexColor } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ export function ColorPicker({
   const customActive = !!value && isHexColor(value);
   const [hex, setHex] = useState(customActive ? value! : "");
   const trimmed = hex.trim();
+  const selectedLabel = MEMBER_COLORS.find((c) => c.key === value)?.label;
   const canSubmit = isHexColor(trimmed) && !disabled;
 
   function submitHex() {
@@ -32,7 +34,7 @@ export function ColorPicker({
       <div
         role="radiogroup"
         aria-label="Pick your color"
-        className="flex max-w-xs flex-wrap gap-1.5"
+        className="flex max-w-xs flex-wrap gap-1.5 touch:max-w-sm touch:gap-0"
       >
         {MEMBER_COLORS.map((color) => {
           const selected = value === color.key;
@@ -45,19 +47,33 @@ export function ColorPicker({
               aria-label={color.label}
               title={color.label}
               disabled={disabled}
-              onClick={() => onChange(color.key)}
-              style={{ backgroundColor: color.css }}
-              className={cn(
-                "flex size-6 items-center justify-center rounded-full transition-transform duration-150 ease-mac",
-                "hover:scale-110 disabled:pointer-events-none disabled:opacity-50",
-                selected && "ring-2 ring-ink ring-offset-2 ring-offset-surface"
-              )}
+              onClick={() => {
+                haptic("light");
+                onChange(color.key);
+              }}
+              // The button is the 44px target on touch; the 24px dot inside is
+              // what you see, so the look is unchanged.
+              className="group chrome pressable flex size-6 items-center justify-center rounded-full disabled:pointer-events-none disabled:opacity-50 touch:size-11"
             >
-              {selected && <Check className="size-3 text-primary-ink" aria-hidden />}
+              <span
+                style={{ backgroundColor: color.css }}
+                className={cn(
+                  "flex size-6 items-center justify-center rounded-full transition-transform duration-150 ease-mac",
+                  "group-hover:scale-110",
+                  selected && "ring-2 ring-ink ring-offset-2 ring-offset-surface"
+                )}
+              >
+                {selected && <Check className="size-3 text-primary-ink" aria-hidden />}
+              </span>
             </button>
           );
         })}
       </div>
+
+      {/* A phone has no tooltip, so the picked color's name is shown as text. */}
+      {selectedLabel && (
+        <p className="hidden text-xs text-muted touch:block">{selectedLabel}</p>
+      )}
 
       <div className="flex items-center gap-1.5">
         <span
@@ -83,7 +99,7 @@ export function ColorPicker({
           disabled={disabled}
           aria-label="Custom hex color"
           data-no-ring
-          className="w-24 rounded-md border border-line bg-surface px-2 py-1 font-mono text-xs text-ink placeholder:text-faint focus:border-line-strong focus:outline-none disabled:opacity-50"
+          className="w-24 rounded-md border border-line bg-surface px-2 py-1 font-mono text-xs text-ink touch:h-11 touch:w-32 touch:text-base placeholder:text-faint focus:border-line-strong focus:outline-none disabled:opacity-50"
         />
         <button
           type="button"
@@ -91,7 +107,7 @@ export function ColorPicker({
           disabled={!canSubmit}
           aria-label="Use custom color"
           title="Use custom color"
-          className="inline-flex size-6 items-center justify-center rounded-md border border-line-strong text-muted transition-colors duration-150 hover:border-primary hover:text-primary-dim disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:text-muted"
+          className="chrome pressable inline-flex size-6 items-center justify-center rounded-md border border-line-strong text-muted touch:size-11 transition-colors duration-150 hover:border-primary hover:text-primary-dim disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:text-muted"
         >
           <ArrowRight className="size-3.5" aria-hidden />
         </button>

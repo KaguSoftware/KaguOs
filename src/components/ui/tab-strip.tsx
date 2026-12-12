@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { haptic } from "@/lib/native-bridge";
 import { CURRENT_ACCENT } from "@/lib/section-accent";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,11 @@ export type Tab<K extends string> = { key: K; label: string };
  * ResizeObserver re-measures when the strip reflows (fonts landing, a label
  * changing), and the first placement skips the transition so it doesn't sweep
  * in from the left edge on load. Reduced motion: it simply jumps.
+ *
+ * Never wider than its column: it scrolls sideways (no scrollbar) and fades its
+ * edges only while it actually overflows. The selected tab is scrolled into
+ * view by setting the strip's own scrollLeft — never scrollIntoView, which
+ * would also scroll the page.
  */
 export function TabStrip<K extends string>({
   tabs,
@@ -49,7 +55,22 @@ export function TabStrip<K extends string>({
       }
     };
     place();
-    const ro = new ResizeObserver(place);
+    const fit = () => {
+      list.toggleAttribute("data-overflow", list.scrollWidth > list.clientWidth + 1);
+    };
+    fit();
+    const el = list.querySelector<HTMLElement>(`[data-tab="${CSS.escape(active)}"]`);
+    if (el && list.scrollWidth > list.clientWidth) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      list.scrollTo({
+        left: el.offsetLeft - (list.clientWidth - el.offsetWidth) / 2,
+        behavior: reduce || !bar.dataset.ready ? "auto" : "smooth",
+      });
+    }
+    const ro = new ResizeObserver(() => {
+      place();
+      fit();
+    });
     ro.observe(list);
     return () => ro.disconnect();
   }, [active, tabs]);
@@ -59,7 +80,11 @@ export function TabStrip<K extends string>({
       ref={listRef}
       role="tablist"
       aria-label={ariaLabel}
-      className={cn("relative mb-5 flex gap-1 border-b border-line", className)}
+      className={cn(
+        "scrollbar-none relative mb-5 flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-line",
+        "data-[overflow]:[mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]",
+        className
+      )}
     >
       {tabs.map((tab) => {
         const selected = tab.key === active;
@@ -70,9 +95,12 @@ export function TabStrip<K extends string>({
             type="button"
             role="tab"
             aria-selected={selected}
-            onClick={() => onSelect(tab.key)}
+            onClick={() => {
+              if (!selected) haptic("light");
+              onSelect(tab.key);
+            }}
             className={cn(
-              "cursor-pointer px-3 py-2.5 text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide transition-colors duration-150",
+              "chrome pressable shrink-0 cursor-pointer whitespace-nowrap px-3 py-2.5 touch:min-h-11 text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide transition-colors duration-150",
               selected ? "text-ink" : "text-muted hover:text-ink"
             )}
           >
@@ -83,7 +111,7 @@ export function TabStrip<K extends string>({
       <span
         ref={barRef}
         aria-hidden
-        className="pointer-events-none absolute -bottom-px left-0 h-0.5 w-0 rounded-full opacity-0 data-[ready]:transition-[transform,width] data-[ready]:duration-300 data-[ready]:ease-mac motion-reduce:transition-none"
+        className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-0 rounded-full opacity-0 data-[ready]:transition-[transform,width] data-[ready]:duration-300 data-[ready]:ease-mac motion-reduce:transition-none"
         style={{ backgroundColor: CURRENT_ACCENT }}
       />
     </div>

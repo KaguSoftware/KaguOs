@@ -1,4 +1,7 @@
+"use client";
+
 import { Check } from "lucide-react";
+import { haptic } from "@/lib/native-bridge";
 import { cn } from "@/lib/utils";
 
 type CheckboxProps = Omit<React.ComponentProps<"input">, "type" | "size"> & {
@@ -32,20 +35,34 @@ export function Checkbox({
   size = "md",
   className,
   disabled,
+  onChange,
   ...input
 }: CheckboxProps) {
   return (
     <label
       className={cn(
-        "group inline-flex items-center gap-2 text-sm text-muted select-none",
+        "chrome pressable group inline-flex items-center gap-2 text-sm text-muted select-none touch:min-h-11",
         disabled ? "cursor-not-allowed opacity-55" : "cursor-pointer",
         className
       )}
     >
-      <span className={cn(BOX[size], "relative inline-grid shrink-0 place-items-center")}>
+      {/* On touch an invisible ::after stretches the hit area to 44px around the
+          unchanged visual box; it lives inside the <label>, so a tap on it
+          toggles the input like any other tap on the label. */}
+      <span
+        className={cn(
+          BOX[size],
+          "relative inline-grid shrink-0 place-items-center",
+          "touch:after:absolute touch:after:-inset-3.5 touch:after:content-['']"
+        )}
+      >
         <input
           type="checkbox"
           disabled={disabled}
+          onChange={(event) => {
+            haptic("light");
+            onChange?.(event);
+          }}
           className="peer absolute inset-0 z-10 size-full cursor-[inherit] appearance-none rounded-[5px]"
           {...input}
         />

@@ -1,5 +1,7 @@
 "use client";
 
+import { haptic } from "@/lib/native-bridge";
+import { useIsTouch } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 
 /**
@@ -34,6 +36,7 @@ export function Segmented<T extends string>({
   disabled?: boolean;
   className?: string;
 }) {
+  const touch = useIsTouch();
   return (
     <div
       role="group"
@@ -52,18 +55,23 @@ export function Segmented<T extends string>({
             aria-pressed={active}
             disabled={disabled}
             title={option.title ?? option.label}
+            aria-label={option.title ?? option.label}
             onClick={() => {
-              if (!active) onChange(option.key);
+              if (active) return;
+              haptic("light");
+              onChange(option.key);
             }}
             className={cn(
-              "transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50",
+              "chrome pressable transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 touch:min-h-11 active:bg-raised",
               size === "sm"
                 ? "px-2.5 py-1 text-[calc(12px*var(--text-scale,1))]"
                 : "px-3 py-1.5 text-[calc(13px*var(--text-scale,1))]",
               active ? "bg-raised font-medium text-ink" : "text-faint hover:text-muted"
             )}
           >
-            {option.short ?? option.label}
+            {/* The short form is a desktop space-saver whose full name lives in a
+            tooltip; a phone has no tooltip, so it gets the full label. */}
+            {touch ? option.label : (option.short ?? option.label)}
           </button>
         );
       })}

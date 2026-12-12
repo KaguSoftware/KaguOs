@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const fieldClasses =
-  "h-9 w-full rounded-md border border-line bg-raised ps-9 pe-3 text-sm text-ink placeholder:text-muted transition-colors duration-150 hover:border-line-strong focus-visible:border-line-strong disabled:pointer-events-none disabled:opacity-50";
+  "h-9 w-full rounded-md border border-line bg-raised ps-9 pe-3 text-sm text-ink touch:h-11 touch:text-base placeholder:text-muted transition-colors duration-150 hover:border-line-strong focus-visible:border-line-strong disabled:pointer-events-none disabled:opacity-50";
 
 function IconShell({
   icon,
@@ -116,7 +116,8 @@ export function FileInput({
               if (inputRef.current) inputRef.current.value = "";
               setFileName(null);
             }}
-            className="text-faint hover:text-danger"
+            // 12px icon; on touch an invisible ::after stretches the hit area to 44px.
+            className="chrome pressable text-faint hover:text-danger touch:relative touch:after:absolute touch:after:-inset-4 touch:after:content-['']"
           >
             <X className="size-3" aria-hidden />
           </button>

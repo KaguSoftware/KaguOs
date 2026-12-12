@@ -12,7 +12,7 @@ const tones: Record<BadgeTone, string> = {
 };
 
 const base =
-  "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-px text-xs font-medium";
+  "chrome inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-px text-xs font-medium";
 
 /**
  * A status pill. Given an `onClick` it becomes the control for the status it
@@ -44,7 +44,9 @@ export function Badge({
         className={cn(
           base,
           tones[tone],
-          "transition-colors duration-150 hover:brightness-125 disabled:pointer-events-none disabled:opacity-50",
+          // Pill is ~20px tall: on touch an invisible ::after stretches the hit area to 44px.
+          "pressable transition-colors duration-150 hover:brightness-125 active:brightness-125 disabled:pointer-events-none disabled:opacity-50",
+          "touch:relative touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3 touch:after:content-['']",
           className
         )}
       >
