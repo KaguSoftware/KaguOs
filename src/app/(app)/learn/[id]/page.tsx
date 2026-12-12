@@ -4,10 +4,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
-import { PageHeader } from "@/components/shell/page-header";
+import { LinkButton } from "@/components/ui/link-button";
+import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { LinkButton } from "@/components/ui/link-button";
 import { SprintProgress } from "@/components/learn/sprint-progress";
 import { SprintQuestions } from "@/components/learn/sprint-questions";
 import { ProofReview } from "@/components/learn/proof-review";
@@ -286,17 +286,34 @@ export default async function SprintPage({
     <div className="[&>*:last-child]:mb-0">
       <Link
         href="/learn"
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        // Desktop only: on a phone the nav bar's back chevron (PageHeader
+        // `back`) is the way up.
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All sprints
       </Link>
       <PageHeader
         title={sprint.title}
+        back="/learn"
         text
         description={
           sprint.tagline ??
           `${formatDate(sprint.starts_on)} → ${formatDate(sprint.ends_on)}`
+        }
+        actions={
+          // Phone only: the nav bar's Edit. Desktop keeps the original button
+          // inside `action`, in its original place and size.
+          ctx.isAdmin ? (
+            <span className="md:hidden">
+              <NavAction
+                href={`/learn/${id}/edit`}
+                label="Edit"
+                icon={<Pencil className="size-3.5" aria-hidden />}
+                variant="outline"
+              />
+            </span>
+          ) : undefined
         }
         action={
           <span className="flex items-center gap-2">
@@ -309,7 +326,7 @@ export default async function SprintPage({
               />
             )}
             {ctx.isAdmin && (
-              <LinkButton href={`/learn/${id}/edit`} variant="outline">
+              <LinkButton href={`/learn/${id}/edit`} variant="outline" className="max-md:hidden">
                 <Pencil className="size-3.5" aria-hidden />
                 Edit
               </LinkButton>

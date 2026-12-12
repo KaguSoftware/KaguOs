@@ -33,7 +33,7 @@ export default function SectionError({
   }, [error]);
 
   return (
-    <div className="flex min-h-[60vh] items-center justify-center px-4">
+    <div className="flex min-h-[60vh] items-center justify-center md:px-4">
       <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6">
         <div className="min-w-0">
           <AlertTriangle className="mb-3 size-5 text-danger" aria-hidden />
@@ -43,7 +43,7 @@ export default function SectionError({
           <AccentRule color="var(--danger)" />
           {/* Says what to do, without apologising or guessing at a cause. */}
           <p className="mt-3 text-sm text-muted">
-            Something went wrong fetching the data — not an empty section. Try
+            Something went wrong fetching the data, not an empty section. Try
             again; if it keeps happening, send the reference below to Parsa.
           </p>
         </div>

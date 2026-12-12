@@ -3,9 +3,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { ActionSheet } from "@/components/ui/sheet";
 import { setProjectStatus } from "@/lib/actions/work";
 import { useAction } from "@/lib/use-action";
 import { usePopoverSide } from "@/lib/use-popover-side";
+import { useIsTouch } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 import type { ProjectStatus } from "@/lib/types";
 
@@ -18,6 +20,9 @@ import type { ProjectStatus } from "@/lib/types";
  *
  * Optimistic: the pill flips on click and rolls back if the server refuses
  * (read-only mode, RLS), which `useAction` surfaces as an error toast.
+ *
+ * On touch the four statuses open in an ActionSheet instead of the popover
+ * (a check marks the current one); the pill gets a 44px hit area.
  */
 export function ProjectStatusPicker({
   projectId,
@@ -39,6 +44,8 @@ export function ProjectStatusPicker({
   const listboxId = useId();
   const side = usePopoverSide(rootRef, open, 160);
   const { pending, run } = useAction();
+  const touch = useIsTouch();
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   // The server row is the truth: once revalidation lands, drop the optimistic
   // value. Done during render (no effect) so the pill never paints stale.
@@ -115,13 +122,28 @@ export function ProjectStatusPicker({
     <div ref={rootRef} className="relative inline-block" onKeyDown={onKeyDown}>
       <Badge
         tone={tones[shown]}
-        onClick={() => openMenu(!open)}
+        onClick={() => (touch ? setSheetOpen(true) : openMenu(!open))}
         disabled={pending}
         title="Change status"
-        className={cn("cursor-pointer", open && "brightness-125")}
+        className={cn(
+          "pressable cursor-pointer touch:relative touch:after:absolute touch:after:-inset-x-1 touch:after:-inset-y-3 touch:after:content-['']",
+          (open || sheetOpen) && "brightness-125"
+        )}
       >
         {shown}
       </Badge>
+
+      <ActionSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title="Project status"
+        actions={statuses.map((option) => ({
+          label: option.charAt(0).toUpperCase() + option.slice(1),
+          // Every row keeps the icon column so the labels line up.
+          icon: option === shown ? <Check className="text-primary-dim" /> : <span />,
+          onSelect: () => select(option),
+        }))}
+      />
 
       {open && (
         <div

@@ -1,36 +1,10 @@
-import { PageHeaderSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { RouteProgress } from "@/components/shell/route-progress";
 
-// Route-specific skeleton mirroring the finance layout (stat tiles, chart,
-// panels) so a cold navigation shows the real shape, not generic cards.
+// The app's thin top progress bar, not a skeleton. This boundary also covers
+// every route nested under /management/finance (new transaction, new recurring,
+// the edit pages), so a dashboard-shaped skeleton here flashed tiles and charts
+// before a form; and on a phone, where the header lives in the nav bar and the
+// tiles sit two to a row, it didn't match the dashboard either.
 export default function FinanceLoading() {
-  return (
-    <div>
-      <PageHeaderSkeleton width="w-52" />
-
-      {/* tabs */}
-      <Skeleton className="mb-5 h-8 w-48" />
-
-      <div className="grid gap-6">
-        {/* stat tiles */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[86px] w-full" />
-          ))}
-        </div>
-
-        {/* cash-flow chart */}
-        <Skeleton className="h-64 w-full" />
-
-        {/* two side panels */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-48 w-full" />
-        </div>
-
-        {/* tables */}
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-56 w-full" />
-      </div>
-    </div>
-  );
+  return <RouteProgress />;
 }

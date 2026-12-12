@@ -1,9 +1,26 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
+import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { TabStrip } from "@/components/ui/tab-strip";
 
 type Key = "/assistant" | "/assistant/chats" | "/assistant/approvals" | "/assistant/urgent";
+
+/**
+ * The one PageHeader of every assistant screen (the layout renders it, the pages
+ * don't, so the phone nav bar never gets two). "New chat" belongs to History, so it
+ * is only in the header there: a "+" in the nav bar on a phone.
+ */
+export function AssistantHeader() {
+  const pathname = usePathname();
+  return (
+    <PageHeader
+      title="Assistant"
+      actions={pathname.startsWith("/assistant/chats") ? <NavAction href="/assistant" label="New chat" icon={<Plus />} /> : undefined}
+    />
+  );
+}
 
 export function AssistantTabs({ pending, isOwner }: { pending: number | null; isOwner: boolean }) {
   const pathname = usePathname();

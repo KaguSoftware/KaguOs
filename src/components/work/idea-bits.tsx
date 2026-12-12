@@ -74,14 +74,15 @@ export function VoteControl({
         return;
       }
       if (result?.promotedProjectId) {
-        toast.success("Voted in — opening the new project.");
+        toast.success("Voted in. Opening the new project.");
         router.push(`/work/projects/${result.promotedProjectId}`);
       }
     });
   }
 
+  // 44px cells on touch, whatever the desktop size.
   const cell =
-    size === "sm" ? "size-7" : "size-8";
+    size === "sm" ? "size-7 touch:size-11" : "size-8 touch:size-11";
   const icon = size === "sm" ? "size-4" : "size-[18px]";
 
   return (
@@ -100,7 +101,7 @@ export function VoteControl({
         aria-pressed={local.mine === 1}
         aria-label={local.mine === 1 ? "Remove your upvote" : "Upvote"}
         className={cn(
-          "flex items-center justify-center transition-colors duration-150",
+          "chrome pressable flex items-center justify-center transition-colors duration-150",
           cell,
           local.mine === 1
             ? "bg-primary/12 text-primary-dim"
@@ -129,7 +130,7 @@ export function VoteControl({
         aria-pressed={local.mine === -1}
         aria-label={local.mine === -1 ? "Remove your downvote" : "Downvote"}
         className={cn(
-          "flex items-center justify-center transition-colors duration-150",
+          "chrome pressable flex items-center justify-center transition-colors duration-150",
           cell,
           local.mine === -1
             ? "bg-danger/12 text-danger"
@@ -169,10 +170,10 @@ export function PromoteProgress({
       <div className="flex items-center justify-between text-[calc(11px*var(--text-scale,1))]">
         {blocked ? (
           <span className="font-medium text-danger">
-            Blocked — {down} {down === 1 ? "veto" : "vetoes"}
+            Blocked: {down} {down === 1 ? "veto" : "vetoes"}
           </span>
         ) : up >= required ? (
-          <span className="font-medium text-primary-dim">Unanimous — promoting…</span>
+          <span className="font-medium text-primary-dim">Unanimous, promoting…</span>
         ) : (
           <span className="text-faint">
             <span className="font-mono tabular-nums text-muted">
@@ -361,11 +362,13 @@ export function CommentForm({ ideaId }: { ideaId: string }) {
   return (
     <form ref={formRef} action={action} className="flex items-start gap-2">
       <input type="hidden" name="idea_id" value={ideaId} />
+      {/* Return inserts a newline; the button posts (same on touch). */}
       <Textarea
         name="body"
         rows={2}
+        enterKeyHint="enter"
         placeholder="Add a comment…"
-        className="min-h-9 flex-1"
+        className="min-h-9 min-w-0 flex-1"
       />
       <SubmitButton size="sm">Comment</SubmitButton>
       {result && !result.ok && (
@@ -392,7 +395,10 @@ export function DeleteCommentButton({
       onClick={() => run(() => deleteComment(commentId, ideaId))}
       title="Delete comment"
       aria-label="Delete comment"
-      className="text-faint transition-colors duration-150 hover:text-danger disabled:opacity-50"
+      className={cn(
+        "chrome pressable inline-flex shrink-0 items-center justify-center text-faint transition-colors duration-150 hover:text-danger disabled:opacity-50",
+        "touch:size-11 touch:rounded-md"
+      )}
     >
       <Trash2 className="size-3.5" aria-hidden />
     </button>

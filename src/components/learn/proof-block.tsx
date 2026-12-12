@@ -233,9 +233,12 @@ export function ProofBlock({
                 onChange={(event) => setBody(event.target.value)}
                 rows={5}
                 maxLength={8000}
+                // Return is a newline here, on touch and desktop alike; the
+                // button sends (and ⌘/Ctrl+Enter on desktop).
+                enterKeyHint="enter"
                 aria-label={`Your proof for ${title}`}
                 placeholder={
-                  "Paste what you did — the prompt, the answer, the routing decision and why.\nAttach a file below if the work is one."
+                  "Paste what you did: the prompt, the answer, the routing decision and why.\nAttach a file below if the work is one."
                 }
                 onKeyDown={(event) => {
                   if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -276,7 +279,9 @@ export function ProofBlock({
                 <span className="text-xs text-faint">
                   {submission
                     ? "Handing in again puts it back in review."
-                    : "This clears the stage. ⌘↵ to send."}
+                    : "This clears the stage."}
+                  {/* Keyboard hint: pointless on a phone, where there's no ⌘. */}
+                  {!submission && <span className="touch:hidden"> ⌘↵ to send.</span>}
                 </span>
               </div>
             </div>
@@ -361,7 +366,7 @@ function Handed({
           <SignedFileLink
             bucket="learn"
             path={submission.file_path}
-            className="flex w-fit items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink"
+            className="pressable flex w-fit items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-line-strong hover:text-ink touch:min-h-11 touch:px-3"
           >
             <FileText className="size-3.5 shrink-0 text-faint" aria-hidden />
             <span className="max-w-[16rem] truncate">
@@ -374,10 +379,10 @@ function Handed({
       {submission.review_note && (
         <p
           className={cn(
-            "max-w-[70ch] border-l-2 pl-2.5 text-[calc(13px*var(--text-scale,1))] leading-relaxed",
+            "max-w-[70ch] rounded-md border px-2.5 py-1.5 text-[calc(13px*var(--text-scale,1))] leading-relaxed",
             submission.status === "accepted"
-              ? "border-primary/40 text-muted"
-              : "border-amber/50 text-ink"
+              ? "border-primary/30 text-muted"
+              : "border-amber/40 text-ink"
           )}
         >
           {submission.review_note}
@@ -402,7 +407,7 @@ function FilePick({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-xs text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink">
+      <label className="chrome pressable inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-xs text-muted hover:border-line-strong hover:text-ink touch:min-h-11 touch:px-3.5">
         <Paperclip className="size-3.5 shrink-0" aria-hidden />
         {name ? "Change file" : "Attach a file"}
         <input
@@ -412,14 +417,14 @@ function FilePick({
         />
       </label>
       {name && (
-        <span className="flex min-w-0 items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-xs text-muted">
+        <span className="flex min-w-0 items-center gap-1.5 rounded-full border border-line ps-2 pe-2 py-0.5 text-xs text-muted touch:pe-0">
           <span className="max-w-[14rem] truncate">{name}</span>
           {file && (
             <button
               type="button"
               onClick={() => onPick(null)}
               aria-label={`Remove ${file.name}`}
-              className="shrink-0 text-faint transition-colors duration-150 hover:text-danger"
+              className="chrome pressable flex shrink-0 items-center justify-center text-faint hover:text-danger touch:size-11"
             >
               <X className="size-3" aria-hidden />
             </button>

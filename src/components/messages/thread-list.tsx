@@ -9,7 +9,6 @@ import { useLivePresence, type LiveState } from "@/lib/use-live-presence";
 import { cn, formatRelative } from "@/lib/utils";
 import type { PresencePerson } from "@/lib/types";
 import { accentMix, accentVar } from "@/lib/section-accent";
-import { AccentRule, RiseText } from "@/components/ui/rise-text";
 
 /** Same vocabulary as the sidebar presence panel. */
 const DOT: Record<LiveState, string> = {
@@ -80,26 +79,30 @@ export function ThreadList({
   }, [people, threads]);
 
   const groupActive = pathname === `/messages/${GROUP_THREAD}`;
-  // One running index across all three groups, so the names rise as one
-  // cascade down the pane rather than restarting at each heading. Capped so a
-  // long directory doesn't keep arriving for seconds.
-  let n = 0;
-  const next = () => Math.min(n++, 12);
 
   return (
     <nav
       aria-label="Conversations"
       // relative: contains the rows' absolute sr-only spans (see thread.tsx).
-      className="relative flex h-full min-h-0 flex-col overflow-y-auto px-3 pb-6 md:px-4"
+      className="relative flex h-full min-h-0 flex-col overflow-y-auto px-3 pb-6 max-md:pt-2 md:px-4"
     >
       {/* The pane's own display title — Messages is full-bleed and has no
           PageHeader, so this is where the section announces itself. An h2:
-          the open thread's name (or "Pick a conversation") is the page's h1. */}
-      <header className="px-2 pb-4 pt-6 md:pt-8">
-        <h2 className="text-[calc(40px*var(--text-scale,1))] leading-none font-semibold uppercase tracking-[-0.045em] text-ink">
-          <RiseText delay={40}>Messages</RiseText>
+          the open thread's name (or "Pick a conversation") is the page's h1.
+          On a phone the nav bar already says MESSAGES, so this would be the
+          second header that the shell's compact PageHeader got rid of
+          everywhere else. Static: it used to rise and wipe in on every visit
+          to Messages, the same "page load" replay the app-wide header lost;
+          so did the names below, in a cascade. */}
+      <header className="px-2 pb-4 pt-6 max-md:hidden md:pt-8">
+        <h2 className="pb-[0.08em] text-[calc(40px*var(--text-scale,1))] leading-none font-semibold uppercase tracking-[-0.045em] text-ink">
+          Messages
         </h2>
-        <AccentRule color={accentVar("messages")} delay={160} />
+        <span
+          aria-hidden
+          className="mt-3 block h-[3px] w-12 rounded-full"
+          style={{ backgroundColor: accentVar("messages") }}
+        />
       </header>
 
       <Row
@@ -111,8 +114,7 @@ export function ThreadList({
         at={group?.at}
         unread={group?.unread ?? 0}
         now={now}
-        index={next()}
-      />
+              />
 
       {talking.length > 0 && <Heading>Conversations</Heading>}
       {talking.map((p) => {
@@ -128,8 +130,7 @@ export function ThreadList({
             at={t.at}
             unread={t.unread}
             now={now}
-            index={next()}
-          />
+                      />
         );
       })}
 
@@ -143,8 +144,7 @@ export function ThreadList({
           name={p.name}
           unread={0}
           now={now}
-          index={next()}
-          quiet
+                    quiet
         />
       ))}
     </nav>
@@ -179,6 +179,14 @@ function Dot({ person, live }: { person: PresencePerson; live: LiveState }) {
   );
 }
 
+/**
+ * One conversation. A two-line cell: name (and, on desktop, the unread count
+ * as a superscript) with the time at the trailing edge; the preview under it.
+ * On a phone the unread count is a badge under the time instead, where a
+ * thumb-scanning eye looks for it, the preview may take two lines (clamped,
+ * long words broken) and the row is at least 56px, 44px for the quiet
+ * directory rows. Pressed state and no text selection on touch: it's a control.
+ */
 function Row({
   href,
   active,
@@ -188,7 +196,6 @@ function Row({
   at,
   unread,
   now,
-  index,
   quiet,
 }: {
   href: string;
@@ -199,8 +206,6 @@ function Row({
   at?: string;
   unread: number;
   now: number;
-  /** Position in the pane — staggers the name's rise. */
-  index: number;
   /** Someone you've never messaged: smaller, sentence-case — the directory,
       not a conversation. */
   quiet?: boolean;
@@ -211,13 +216,14 @@ function Row({
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex items-start gap-3 overflow-hidden rounded-lg px-2 transition-colors duration-150",
-        quiet ? "py-1.5" : "py-2.5",
+        "chrome pressable group relative flex gap-3 overflow-hidden rounded-lg px-2 transition-colors duration-150",
+        quiet ? "items-start py-1.5 touch:min-h-11 touch:items-center" : "items-start py-2.5 touch:min-h-14",
         !active && "hover:bg-raised/60"
       )}
     >
       {/* The active fill draws in from the left each time a row BECOMES
-          active — same gesture as the sidebar's selected row. */}
+          active — same gesture as the sidebar's selected row. (Desktop in
+          practice: on a phone the list is hidden while a thread is open.) */}
       {active && (
         <span
           aria-hidden
@@ -235,23 +241,22 @@ function Row({
       </span>
       <span className="relative min-w-0 flex-1">
         <span className="flex items-start gap-1.5">
-          <RiseText
-            delay={index * 40 + 140}
-            className="min-w-0"
-            innerClassName={cn(
-              "truncate",
+          <span
+            className={cn(
+              "block min-w-0 truncate pb-[0.08em]",
               quiet
                 ? "text-[calc(15px*var(--text-scale,1))] font-medium text-muted group-hover:text-ink"
                 : "text-[calc(22px*var(--text-scale,1))] leading-none font-semibold uppercase tracking-[-0.03em] text-ink"
             )}
           >
             {name}
-          </RiseText>
+          </span>
           {/* Unread as a superscript in the Messages hue — the phone menu's
-              device — instead of a pill in a ragged right column. */}
+              device — instead of a pill in a ragged right column. Desktop;
+              a phone shows the badge under the time instead. */}
           {hot && (
             <span
-              className="shrink-0 font-mono text-[calc(13px*var(--text-scale,1))] font-medium tabular-nums"
+              className="shrink-0 font-mono text-[calc(13px*var(--text-scale,1))] font-medium tabular-nums max-md:hidden"
               style={{ color: accentVar("messages") }}
             >
               {unread}
@@ -262,7 +267,7 @@ function Row({
         {preview && (
           <span
             className={cn(
-              "mt-1 block truncate text-[calc(13px*var(--text-scale,1))]",
+              "mt-1 block truncate text-[calc(13px*var(--text-scale,1))] max-md:line-clamp-2 max-md:whitespace-normal max-md:wrap-break-word",
               hot ? "text-ink" : "text-muted"
             )}
           >
@@ -270,9 +275,22 @@ function Row({
           </span>
         )}
       </span>
-      {at && (
-        <span className="relative shrink-0 pt-0.5 font-mono text-xs text-faint">
-          {formatRelative(at, new Date(now))}
+      {(at || hot) && (
+        <span className="relative flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
+          {at && (
+            <span className="font-mono text-xs text-faint">
+              {formatRelative(at, new Date(now))}
+            </span>
+          )}
+          {hot && (
+            <span
+              className="grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-mono text-xs font-medium tabular-nums text-primary-ink md:hidden"
+              style={{ backgroundColor: accentVar("messages") }}
+            >
+              {unread}
+              <span className="sr-only"> unread</span>
+            </span>
+          )}
         </span>
       )}
     </Link>

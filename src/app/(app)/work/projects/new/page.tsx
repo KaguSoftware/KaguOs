@@ -9,7 +9,7 @@ export default async function NewProjectPage() {
   await requireSectionWrite("work");
 
   return (
-    <CreatePage title="New project" hint="Everything is editable later — start with what you know.">
+    <CreatePage title="New project" hint="Everything is editable later. Start with what you know.">
       <NewProjectForm />
     </CreatePage>
   );

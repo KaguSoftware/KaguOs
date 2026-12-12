@@ -222,9 +222,14 @@ export function BusinessTabs({
 }) {
   if (businesses.length < 2) return null;
   return (
+    // Below md it is one sideways-scrolling strip of 44px chips rather than a
+    // wrap: a second row of names reads as two different controls, and pushes
+    // the form down for nothing. The strip bleeds through the page's 16px
+    // gutter so a clipped chip visibly continues off the edge. From md up it
+    // wraps, as it always has.
     <nav
       aria-label={label}
-      className="mb-6 flex flex-wrap gap-1.5 border-b border-line pb-3"
+      className="scrollbar-none mb-6 flex gap-1.5 border-b border-line pb-3 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 md:flex-wrap"
     >
       {businesses.map((business) => {
         const active = business.id === activeId;
@@ -234,7 +239,7 @@ export function BusinessTabs({
             href={hrefFor(business.id)}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "rounded-md px-2.5 py-1.5 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150",
+              "chrome pressable rounded-md px-2.5 py-1.5 max-md:shrink-0 max-md:whitespace-nowrap text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 touch:inline-flex touch:min-h-11 touch:items-center touch:px-3.5 touch:text-[calc(14px*var(--text-scale,1))]",
               active
                 ? "bg-raised font-medium text-ink"
                 : "text-muted hover:bg-raised/60 hover:text-ink"

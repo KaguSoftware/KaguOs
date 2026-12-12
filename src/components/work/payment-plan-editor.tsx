@@ -31,6 +31,7 @@ import {
 } from "@/lib/actions/payment-plans";
 import { paymentDate } from "@/lib/payments";
 import { useAction } from "@/lib/use-action";
+import { haptic } from "@/lib/native-bridge";
 import type { PlanSummary } from "@/lib/data/portal";
 import {
   INSTALLMENT_STATUSES,
@@ -152,7 +153,7 @@ function PaymentRow({
           type="button"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-left"
+          className="chrome pressable flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-left touch:min-h-11 touch:content-center"
         >
           <span
             className={cn(
@@ -170,8 +171,10 @@ function PaymentRow({
           >
             {formatMoney(payment.amount, currency)}
           </span>
+          {/* Phone: the label gets its own line and wraps (two lines at
+              most) instead of truncating to nothing beside the amount. */}
           {payment.label && (
-            <span className="min-w-0 truncate text-[calc(12px*var(--text-scale,1))] text-faint">
+            <span className="min-w-0 truncate text-[calc(12px*var(--text-scale,1))] text-faint max-md:line-clamp-2 max-md:basis-full max-md:whitespace-normal max-md:break-words">
               {payment.label}
             </span>
           )}
@@ -186,11 +189,12 @@ function PaymentRow({
           size="sm"
           disabled={pending || payment.status === "waived"}
           aria-label={payment.status === "paid" ? "Mark as unpaid" : "Mark as paid"}
-          onClick={() =>
+          onClick={() => {
+            haptic("light");
             run(() =>
               markInstallmentPaid(projectId, payment.id, payment.status !== "paid")
-            )
-          }
+            );
+          }}
         >
           {payment.status === "paid" ? (
             <Undo2 className="size-3.5" aria-hidden />
@@ -267,7 +271,7 @@ function PaymentRow({
 
             <div className="sm:col-span-2">
               <label className={LABEL} htmlFor={`p-note-${payment.id}`}>
-                Note — shown to the client verbatim
+                Note: shown to the client verbatim
               </label>
               <Textarea
                 id={`p-note-${payment.id}`}
@@ -376,8 +380,10 @@ function AddPaymentRow({
 
   return (
     <div className="w-full">
+      {/* Below sm: date and amount share a line, the label takes the next,
+          then Add (wide) and Done. */}
       <div className="flex flex-wrap items-end gap-2">
-        <div className="w-full sm:w-40">
+        <div className="w-full max-sm:w-[calc(50%-0.25rem)] sm:w-40">
           <span className={LABEL}>Due</span>
           <DatePicker
             key={`add-due-${planId}-${round}`}
@@ -386,7 +392,7 @@ function AddPaymentRow({
             onChange={setDueOn}
           />
         </div>
-        <div className="w-full sm:w-40">
+        <div className="w-full max-sm:w-[calc(50%-0.25rem)] sm:w-40">
           <span className={LABEL}>Amount</span>
           <NumberInput
             key={`add-amount-${planId}-${round}`}
@@ -396,7 +402,7 @@ function AddPaymentRow({
             suffix={currency}
           />
         </div>
-        <div className="min-w-[10rem] flex-1">
+        <div className="min-w-[10rem] flex-1 max-sm:basis-full">
           <label className={LABEL} htmlFor={`add-label-${planId}`}>
             Label
           </label>
@@ -412,6 +418,7 @@ function AddPaymentRow({
         <Button
           variant="primary"
           size="sm"
+          className="max-sm:flex-1"
           disabled={pending}
           onClick={() =>
             run(() => addInstallment(projectId, planId, { label, amount, due_on: dueOn }), {
@@ -543,6 +550,10 @@ function PlanBlock({
               {formatMoney(summary.next.amount, plan.currency)}
             </span>
           )}
+          {/* The eye's meaning is a tooltip on desktop; touch says it. */}
+          {hiddenFromClient && (
+            <span className="hidden touch:inline">Hidden from the client</span>
+          )}
         </p>
       </div>
 
@@ -551,7 +562,7 @@ function PlanBlock({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className={LABEL} htmlFor={`pl-title-${plan.id}`}>
-                Name — the client reads this
+                Name: the client reads this
               </label>
               <Input
                 id={`pl-title-${plan.id}`}
@@ -634,7 +645,7 @@ function PlanBlock({
 
             <div className="sm:col-span-2">
               <label className={LABEL} htmlFor={`pl-note-${plan.id}`}>
-                Note — shown to the client verbatim
+                Note: shown to the client verbatim
               </label>
               <Textarea
                 id={`pl-note-${plan.id}`}
@@ -654,7 +665,7 @@ function PlanBlock({
 
           <p className="text-[calc(12px*var(--text-scale,1))] text-faint">
             Changing the start date or cadence here does not move the payments
-            already scheduled below — edit those directly, so you can see what
+            already scheduled below. Edit those directly, so you can see what
             you are moving.
           </p>
 
@@ -734,25 +745,31 @@ function PlanBlock({
           suggestedAmount={plan.amount_each === null ? "" : String(plan.amount_each)}
         />
 
-        <span className="font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
-          Schedule more
-        </span>
-        <NumberInput
-          name={`pl-extend-${plan.id}`}
-          defaultValue={extendBy}
-          decimals={0}
-          onValueChange={setExtendBy}
-          className="w-20"
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={pending}
-          onClick={() => run(() => extendPaymentPlan(projectId, plan.id, Number(extendBy)))}
-        >
-          <CalendarPlus className="size-3.5" aria-hidden />
-          Add {PAYMENT_CADENCE_LABELS[plan.cadence].toLowerCase()} payments
-        </Button>
+        {/* No box on desktop (`contents`), so the row is what it was. Below
+            sm it becomes its own full-width line: label above, count and
+            button side by side. */}
+        <div className="contents max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:pt-1">
+          <span className="font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint max-sm:basis-full">
+            Schedule more
+          </span>
+          <NumberInput
+            name={`pl-extend-${plan.id}`}
+            defaultValue={extendBy}
+            decimals={0}
+            onValueChange={setExtendBy}
+            className="w-20"
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-sm:flex-1"
+            disabled={pending}
+            onClick={() => run(() => extendPaymentPlan(projectId, plan.id, Number(extendBy)))}
+          >
+            <CalendarPlus className="size-3.5" aria-hidden />
+            Add {PAYMENT_CADENCE_LABELS[plan.cadence].toLowerCase()} payments
+          </Button>
+        </div>
       </div>
     </li>
   );
@@ -777,9 +794,16 @@ export function PaymentPlansPanel({
     <Panel>
       <PanelHeader
         title="Payment plan"
+        // Phone: the count stacks under the title (PanelHeader's summary).
+        summary={
+          <span className="font-mono text-xs md:hidden">
+            {summaries.length} {summaries.length === 1 ? "plan" : "plans"}
+            {hidden > 0 && ` · ${hidden} unpublished`}
+          </span>
+        }
         action={
           <span className="flex items-center gap-3">
-            <span className="font-mono text-xs text-faint">
+            <span className="font-mono text-xs text-faint max-md:hidden">
               {summaries.length} {summaries.length === 1 ? "plan" : "plans"}
               {hidden > 0 && ` · ${hidden} unpublished`}
             </span>
@@ -798,8 +822,8 @@ export function PaymentPlansPanel({
       {summaries.length === 0 ? (
         <p className="px-4 py-6 text-[calc(13px*var(--text-scale,1))] text-faint">
           No plan agreed. A plan is what the client is shown BEFORE the invoices
-          exist — &ldquo;a third up front, a third on delivery, a third on
-          launch&rdquo;, or a monthly retainer — and it lays the payments out
+          exist (&ldquo;a third up front, a third on delivery, a third on
+          launch&rdquo;, or a monthly retainer), and it lays the payments out
           dated so nobody has to work them out again each month.
         </p>
       ) : (

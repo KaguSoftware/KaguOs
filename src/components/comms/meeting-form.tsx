@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MultiDropdown } from "@/components/ui/dropdown";
 import { saveMeeting } from "@/lib/actions/comms";
+import { isTouchDevice } from "@/lib/use-touch";
 import { todayInIstanbul } from "@/lib/utils";
 import type { CommsMeeting } from "@/lib/types";
 
@@ -43,7 +44,8 @@ export function MeetingForm({
           name="title"
           maxLength={200}
           defaultValue={meeting?.title ?? ""}
-          autoFocus
+          autoFocus={!isTouchDevice()}
+          enterKeyHint="next"
         />
       </Field>
 
@@ -84,6 +86,7 @@ export function MeetingForm({
           name="summary"
           maxLength={300}
           defaultValue={meeting?.summary ?? ""}
+          enterKeyHint="next"
         />
       </Field>
 

@@ -63,7 +63,7 @@ export function Schedule({
         <EmptyState
           icon={CalendarDays}
           title="Nothing on the calendar"
-          hint="Give a post a publish date and it appears here, grouped by day. Marking it posted is the check-off — there's no separate to-do to keep in sync."
+          hint="Give a post a publish date and it appears here, grouped by day. Marking it posted is the check-off, with no separate to-do to keep in sync."
         />
       </Panel>
     );
@@ -89,9 +89,7 @@ export function Schedule({
                 </span>
               </span>
             }
-            action={
-              <span className="text-xs text-faint">Post them or move the date.</span>
-            }
+            summary="Post them or move the date."
           />
           <ul className="divide-y divide-line">
             {overdue.map((post) => (
@@ -149,11 +147,7 @@ export function Schedule({
         <Panel>
           <PanelHeader
             title="Ready but not dated"
-            action={
-              <span className="text-xs text-faint">
-                Marked scheduled with no date — the calendar can&apos;t see them.
-              </span>
-            }
+            summary="Marked scheduled with no date, so the calendar can't see them."
           />
           <ul className="divide-y divide-line">
             {undated.map((post) => (

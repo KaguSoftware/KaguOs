@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Megaphone, Pencil, Plus, X } from "lucide-react";
 import {
@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { useAction } from "@/lib/use-action";
+import { isTouchDevice } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 import type { Announcement } from "@/lib/types";
 
@@ -85,6 +86,12 @@ export function AnnouncementHero({
     setComposing(true);
   }
 
+  // Desktop-only focus: on a phone it would raise the keyboard uninvited.
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (composing && !isTouchDevice()) bodyRef.current?.focus();
+  }, [composing]);
+
   // Nothing to show and no reason to offer composing → render nothing.
   if (!announcement && !isAdmin) return null;
 
@@ -92,7 +99,7 @@ export function AnnouncementHero({
     return (
       <div className="mb-6 rounded-lg border border-line bg-surface p-3">
         <Textarea
-          autoFocus
+          ref={bodyRef}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder="Announce something to the whole team…"
@@ -108,7 +115,7 @@ export function AnnouncementHero({
                 type="button"
                 onClick={() => setTone(t.key)}
                 className={cn(
-                  "rounded-md border px-2 py-1 text-xs transition-colors duration-150",
+                  "pressable chrome rounded-md border px-2 py-1 text-xs transition-colors duration-150 touch:min-h-11 touch:px-3",
                   tone === t.key
                     ? "border-primary/40 bg-primary/10 text-primary-dim"
                     : "border-line text-muted hover:border-line-strong hover:text-ink"
@@ -151,7 +158,7 @@ export function AnnouncementHero({
       <button
         type="button"
         onClick={() => openComposer(null)}
-        className="mb-6 flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-4 py-2.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:border-line-strong hover:text-muted"
+        className="pressable chrome mb-6 flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-4 py-2.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:border-line-strong hover:text-muted"
       >
         <Plus className="size-3.5" aria-hidden />
         Post an announcement to the team
@@ -174,13 +181,13 @@ export function AnnouncementHero({
         {announcement.body}
       </p>
       {isAdmin && (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 touch:-my-2 touch:-me-2">
           <button
             type="button"
             onClick={() => openComposer(announcement)}
             title="Edit"
             aria-label="Edit announcement"
-            className="rounded p-1 text-faint transition-colors hover:text-ink"
+            className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-ink touch:size-11"
           >
             <Pencil className="size-3.5" aria-hidden />
           </button>
@@ -189,7 +196,7 @@ export function AnnouncementHero({
             onClick={() => openComposer(null)}
             title="New announcement"
             aria-label="New announcement"
-            className="rounded p-1 text-faint transition-colors hover:text-ink"
+            className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-ink touch:size-11"
           >
             <Plus className="size-3.5" aria-hidden />
           </button>
@@ -204,7 +211,7 @@ export function AnnouncementHero({
             }
             title="Retire"
             aria-label="Retire announcement"
-            className="rounded p-1 text-faint transition-colors hover:text-danger"
+            className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-danger touch:size-11"
           >
             <X className="size-3.5" aria-hidden />
           </button>

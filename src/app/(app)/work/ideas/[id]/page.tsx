@@ -85,15 +85,17 @@ export default async function IdeaPage({
 
   return (
     <>
+      {/* Desktop only: on a phone `back` puts the chevron in the nav bar. */}
       <Link
         href="/work?tab=ideas"
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All ideas
       </Link>
       <PageHeader
         text
+        back="/work?tab=ideas"
         title={idea.title}
         description={formatDate(idea.created_at)}
         action={
@@ -105,7 +107,7 @@ export default async function IdeaPage({
       />
 
       <div className="grid max-w-3xl gap-6">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Badge tone={STATUS_TONE[idea.status as IdeaStatus]}>{idea.status}</Badge>
           {idea.created_by && members[idea.created_by] && (
             <span className="text-[calc(13px*var(--text-scale,1))] text-faint">
@@ -118,7 +120,7 @@ export default async function IdeaPage({
           {idea.status === "promoted" && idea.promoted_project_id && (
             <Link
               href={`/work/projects/${idea.promoted_project_id}`}
-              className="text-[calc(13px*var(--text-scale,1))] text-primary-dim underline-offset-2 hover:underline"
+              className="pressable text-[calc(13px*var(--text-scale,1))] text-primary-dim underline-offset-2 hover:underline touch:inline-flex touch:min-h-11 touch:items-center"
             >
               View the project it became
             </Link>
@@ -151,7 +153,7 @@ export default async function IdeaPage({
           <PanelHeader title={`Discussion (${commentList.length})`} />
           <div className="space-y-4 p-4">
             {commentList.length === 0 && (
-              <p className="text-[calc(13px*var(--text-scale,1))] text-faint">No comments yet — start the discussion.</p>
+              <p className="text-[calc(13px*var(--text-scale,1))] text-faint">No comments yet. Start the discussion.</p>
             )}
             {commentList.map((comment) => (
               <div key={comment.id} className="flex items-start gap-3">
@@ -171,7 +173,7 @@ export default async function IdeaPage({
                     </span>{" "}
                     · {formatDate(comment.created_at)}
                   </p>
-                  <p className="mt-1 max-w-[70ch] whitespace-pre-wrap text-sm text-ink">
+                  <p className="mt-1 max-w-[70ch] whitespace-pre-wrap break-words text-sm text-ink">
                     {comment.body}
                   </p>
                 </div>

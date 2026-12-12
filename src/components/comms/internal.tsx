@@ -14,7 +14,7 @@ import {
   setNotePinned,
 } from "@/lib/actions/comms";
 import { useAction } from "@/lib/use-action";
-import { cn, formatDate, formatRelative } from "@/lib/utils";
+import { cn, formatDate, iconButtonSize, formatRelative } from "@/lib/utils";
 import type { CommsMeeting, CommsNote, MembersMap } from "@/lib/types";
 
 /**
@@ -74,14 +74,20 @@ export function MeetingList({
                   type="button"
                   onClick={() => setOpen(expanded ? null : m.id)}
                   aria-expanded={expanded}
-                  className="min-w-0 flex-1 text-left"
+                  className="chrome pressable min-w-0 flex-1 text-start"
                 >
-                  <p className="truncate text-sm font-medium text-ink">
+                  <p className="line-clamp-2 break-words text-sm font-medium text-ink md:truncate">
                     {m.title}
                   </p>
                   {m.summary && (
-                    <p className="mt-0.5 line-clamp-1 text-[calc(13px*var(--text-scale,1))] text-muted">
+                    <p className="mt-0.5 line-clamp-2 text-[calc(13px*var(--text-scale,1))] text-muted md:line-clamp-1">
                       {m.summary}
+                    </p>
+                  )}
+                  {people.length > 0 && (
+                    <p className="mt-0.5 truncate text-xs text-faint sm:hidden">
+                      {people.slice(0, 3).join(", ")}
+                      {people.length > 3 && ` +${people.length - 3}`}
                     </p>
                   )}
                 </button>
@@ -99,7 +105,7 @@ export function MeetingList({
               </div>
 
               {expanded && (
-                <div className="mt-2 flex items-start justify-between gap-4">
+                <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <p className="max-w-[70ch] whitespace-pre-wrap text-[calc(13px*var(--text-scale,1))] leading-relaxed text-muted">
                     {m.notes || "No notes."}
                   </p>
@@ -214,7 +220,8 @@ export function NoteList({
           placeholder="Something worth remembering later…"
           maxLength={2000}
           aria-label="New note"
-          className="h-8 w-full min-w-0 sm:w-auto sm:flex-1"
+          enterKeyHint="done"
+          className="h-8 w-full min-w-0 touch:h-11 sm:w-auto sm:flex-1"
         />
         <Button
           type="submit"
@@ -244,7 +251,8 @@ export function NoteList({
                   aria-pressed={note.pinned}
                   aria-label={note.pinned ? "Unpin note" : "Pin note"}
                   className={cn(
-                    "mt-0.5 shrink-0 transition-colors duration-150",
+                    "pressable chrome mt-0.5 grid shrink-0 place-items-center transition-colors duration-150",
+                    "-my-1.5 size-8 touch:size-11",
                     note.pinned
                       ? "text-primary-dim"
                       : "text-faint/50 hover:text-muted"
@@ -256,7 +264,7 @@ export function NoteList({
                   />
                 </button>
                 <div className="min-w-0 flex-1">
-                  <p className="whitespace-pre-wrap text-[calc(13px*var(--text-scale,1))] leading-relaxed text-muted">
+                  <p className="whitespace-pre-wrap break-words text-[calc(13px*var(--text-scale,1))] leading-relaxed text-muted">
                     {note.body}
                   </p>
                   <p className="mt-0.5 text-xs text-faint">
@@ -272,7 +280,10 @@ export function NoteList({
                   type="button"
                   onClick={() => remove(note)}
                   aria-label="Remove note"
-                  className="text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100"
+                  className={cn(
+                    "pressable chrome -my-1.5 grid shrink-0 place-items-center text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100",
+                    iconButtonSize
+                  )}
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>

@@ -46,7 +46,7 @@ export default async function NewPaymentPlanPage({
     <CreatePage
       wide
       title="New payment plan"
-      hint={`How ${project.name} pays — a fee in instalments, or a retainer. Saving lays the payments out, dated, so nobody works them out again each month.`}
+      hint={`How ${project.name} pays: a fee in instalments, or a retainer. Saving lays the payments out, dated, so nobody works them out again each month.`}
     >
       <NewPaymentPlanForm projectId={id} today={todayInIstanbul()} />
     </CreatePage>

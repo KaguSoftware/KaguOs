@@ -142,7 +142,7 @@ export function Reminders({
           placeholder={scope === "team" ? "Tell the whole team…" : "Note to self…"}
           maxLength={300}
           aria-label="New reminder"
-          className="h-8 w-full min-w-0 sm:w-auto sm:flex-1"
+          className="h-8 w-full min-w-0 touch:h-11 sm:w-auto sm:flex-1"
         />
         {/* On a phone the field gets its own row and the controls share the one
             below it — at 375px a flex-1 input squeezed beside both collapsed to
@@ -172,7 +172,7 @@ export function Reminders({
               className={cn(
                 // flex-1 on phones so the pair fills its row; the fixed w-19
                 // returns at `sm` — see the comment below on why it's fixed.
-                "inline-flex flex-1 items-center justify-center gap-1 py-1 text-xs transition-colors duration-150 sm:w-19 sm:flex-none",
+                "pressable chrome inline-flex flex-1 items-center justify-center gap-1 py-1 text-xs transition-colors duration-150 touch:min-h-11 sm:w-19 sm:flex-none",
                 scope === s
                   ? "bg-raised text-ink"
                   : "text-faint hover:bg-raised/60 hover:text-muted"
@@ -205,7 +205,7 @@ export function Reminders({
             aria-label={due ? `Due ${due}` : "Set a due date"}
             title={due ? `Due ${due}` : "Set a due date"}
             className={cn(
-              "inline-flex h-8 w-19 items-center justify-center gap-1 rounded-md border text-xs transition-colors duration-150",
+              "pressable chrome inline-flex h-8 w-19 items-center justify-center gap-1 rounded-md border text-xs transition-colors duration-150 touch:h-11",
               due
                 ? "border-primary/40 bg-primary/10 text-ink"
                 : "border-line text-faint hover:border-line-strong hover:text-muted"
@@ -215,7 +215,7 @@ export function Reminders({
             {due ? formatDate(due) : "No date"}
           </button>
           {dateOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1">
+            <div className="absolute end-0 top-full z-20 mt-1">
               <DatePicker
                 key={due || "empty"}
                 name="reminder_due"
@@ -249,7 +249,7 @@ export function Reminders({
 
       {visible.length === 0 ? (
         <p className="px-4 py-6 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
-          Nothing to remember yet — jot a note, or Share one with the team.
+          Nothing to remember yet. Jot a note, or share one with the team.
         </p>
       ) : (
         <ul className="divide-y divide-line">
@@ -270,7 +270,7 @@ export function Reminders({
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
                   <span
                     className={cn(
-                      "min-w-0 flex-1 truncate text-[calc(13px*var(--text-scale,1))]",
+                      "min-w-0 flex-1 truncate text-[calc(13px*var(--text-scale,1))] touch:line-clamp-2 touch:whitespace-normal touch:break-words",
                       item.done ? "text-faint line-through" : "text-muted"
                     )}
                   >
@@ -280,6 +280,8 @@ export function Reminders({
                       the debug board uses for an overdue task, not a new one. */}
                   {item.due_on && (
                     <span
+                      // Hover gets the ISO date; the visible label already
+                      // carries the date, so touch loses nothing.
                       title={overdue ? `Was due ${item.due_on}` : `Due ${item.due_on}`}
                       className={cn(
                         "shrink-0 whitespace-nowrap font-mono text-[calc(10px*var(--text-scale,1))]",
@@ -318,7 +320,7 @@ export function Reminders({
                 <button
                   type="button"
                   onClick={() => remove(item)}
-                  className="text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100"
+                  className="pressable chrome grid place-items-center text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:-me-3 touch:size-11 touch:opacity-100"
                   aria-label="Remove reminder"
                 >
                   <X className="size-3.5" aria-hidden />

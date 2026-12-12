@@ -219,7 +219,7 @@ export default async function PortalProgressPage() {
                         ) : (
                           <Link
                             href={`/portal/inputs/${project.id}`}
-                            className="inline-flex items-center gap-1 text-muted underline-offset-2 hover:text-ink hover:underline"
+                            className="chrome pressable inline-flex items-center gap-1 text-muted underline-offset-2 hover:text-ink hover:underline touch:min-h-11"
                           >
                             {t.carryOn}
                             <ArrowRight className="size-3.5 rtl:-scale-x-100" aria-hidden />

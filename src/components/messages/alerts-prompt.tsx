@@ -37,17 +37,21 @@ export function ChatAlertsPrompt() {
     if (isNativeApp()) setNative(true);
   }, []);
 
+  // Never in the app, so nothing here may talk about browsers or their site
+  // settings; the copy is neutral ("an alert", not "a desktop alert") because
+  // a home-screen web app on a phone shows it too. Both buttons are `sm`,
+  // which is 36px to look at and a 44px hit area on touch (lib/utils.ts).
   if (native || asked || permission !== "default") return null;
 
   return (
     // shrink-0: this sits in the Messages column, which is a fixed-height flex
     // column — without it the strip is the thing that gets squashed.
-    <div className="mx-4 mt-3 flex shrink-0 flex-wrap items-center md:mx-6 gap-x-3 gap-y-2 rounded-lg border border-line bg-surface px-3.5 py-2.5">
+    <div className="mx-4 mt-3 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg md:mx-6 border border-line bg-surface px-3.5 py-2.5">
       <Bell className="size-4 shrink-0 text-primary-dim" aria-hidden />
       <p className="min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] text-muted">
-        Get a sound and a desktop alert when someone messages you.
+        Get a sound and an alert when someone messages you.
       </p>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5 touch:gap-2">
         <button
           type="button"
           onClick={dismissAsk}

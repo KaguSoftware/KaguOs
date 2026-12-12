@@ -17,6 +17,7 @@ import { Button, ConfirmButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Dropdown } from "@/components/ui/dropdown";
+import { ConfirmSheet, MoreButton } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { SprintGoal, SprintProofCriterion, SprintStage } from "@/lib/types";
 
@@ -31,7 +32,9 @@ const num = (value: string) => {
  * this only decides which stage they sit in and which one is the proof.
  *
  * Reordering is up/down buttons rather than drag: there are rarely more than
- * six stages, and a button is keyboard-operable for free.
+ * six stages, and a button is keyboard-operable for free. On touch the three
+ * row buttons (up, down, remove) fold into one ⋯ action sheet, and removing
+ * confirms through a phone ConfirmSheet.
  */
 export function StagesEditor({
   sprintId,
@@ -47,6 +50,11 @@ export function StagesEditor({
 }) {
   const { pending, run } = useAction();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<SprintStage | null>(null);
+
+  function remove(stage: SprintStage) {
+    run(() => removeStage(stage.id, sprintId), { success: "Stage removed." });
+  }
 
   function move(index: number, delta: number) {
     const next = [...stages];
@@ -73,7 +81,7 @@ export function StagesEditor({
           const stageGoals = goals.filter((g) => g.stage_id === stage.id);
           return (
             <li key={stage.id} className="rounded-md border border-line bg-raised/30">
-              <div className="flex items-center gap-2 px-3 py-2">
+              <div className="flex items-center gap-2 px-3 py-2 touch:py-0">
                 <span className="font-mono text-xs text-faint">
                   {String(index + 1).padStart(2, "0")}
                 </span>
@@ -81,12 +89,12 @@ export function StagesEditor({
                   type="button"
                   onClick={() => setOpenId(isOpen ? null : stage.id)}
                   aria-expanded={isOpen}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left text-[calc(13px*var(--text-scale,1))] text-ink"
+                  className="chrome pressable flex min-w-0 flex-1 items-center gap-2 text-start text-[calc(13px*var(--text-scale,1))] text-ink touch:min-h-11"
                 >
                   {stage.kind === "capstone" && (
                     <Flag className="size-3.5 shrink-0 text-primary-dim" aria-hidden />
                   )}
-                  <span className="truncate">{stage.title}</span>
+                  <span className="truncate touch:line-clamp-2 touch:whitespace-normal">{stage.title}</span>
                   <span className="shrink-0 font-mono text-xs text-faint">
                     {stageGoals.length}
                   </span>
@@ -96,7 +104,7 @@ export function StagesEditor({
                   aria-label={`Move ${stage.title} up`}
                   disabled={index === 0 || pending}
                   onClick={() => move(index, -1)}
-                  className="rounded p-1 text-faint transition-colors duration-150 hover:text-ink disabled:opacity-40"
+                  className="rounded p-1 text-faint transition-colors duration-150 hover:text-ink disabled:opacity-40 touch:hidden"
                 >
                   <ChevronUp className="size-3.5" aria-hidden />
                 </button>
@@ -105,7 +113,7 @@ export function StagesEditor({
                   aria-label={`Move ${stage.title} down`}
                   disabled={index === stages.length - 1 || pending}
                   onClick={() => move(index, 1)}
-                  className="rounded p-1 text-faint transition-colors duration-150 hover:text-ink disabled:opacity-40"
+                  className="rounded p-1 text-faint transition-colors duration-150 hover:text-ink disabled:opacity-40 touch:hidden"
                 >
                   <ChevronDown className="size-3.5" aria-hidden />
                 </button>
@@ -114,14 +122,37 @@ export function StagesEditor({
                   variant="ghost"
                   aria-label={`Remove ${stage.title}`}
                   confirmLabel="Removes its goals too"
-                  onConfirm={() =>
-                    run(() => removeStage(stage.id, sprintId), {
-                      success: "Stage removed.",
-                    })
-                  }
+                  onConfirm={() => remove(stage)}
+                  className="touch:hidden"
                 >
                   <Trash2 className="size-3.5" aria-hidden />
                 </ConfirmButton>
+                <MoreButton
+                  className="hidden touch:inline-flex"
+                  label={`Actions for ${stage.title}`}
+                  title={stage.title}
+                  disabled={pending}
+                  actions={[
+                    {
+                      label: "Move up",
+                      icon: <ChevronUp />,
+                      disabled: index === 0,
+                      onSelect: () => move(index, -1),
+                    },
+                    {
+                      label: "Move down",
+                      icon: <ChevronDown />,
+                      disabled: index === stages.length - 1,
+                      onSelect: () => move(index, 1),
+                    },
+                    {
+                      label: "Remove stage",
+                      icon: <Trash2 />,
+                      destructive: true,
+                      onSelect: () => setRemoving(stage),
+                    },
+                  ]}
+                />
               </div>
 
               {isOpen && (
@@ -145,6 +176,19 @@ export function StagesEditor({
           );
         })}
       </ol>
+
+      <ConfirmSheet
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
+        title={removing ? `Remove ${removing.title}?` : "Remove stage?"}
+        message="Its goals are removed too."
+        confirmLabel="Remove stage"
+        destructive
+        onConfirm={() => {
+          if (removing) remove(removing);
+          setRemoving(null);
+        }}
+      />
 
       <NewStage
         onCreate={(draft) =>
@@ -230,18 +274,18 @@ function GoalStageRow({
           aria-expanded={open}
           title={goal.detail ? "Edit the line under this goal" : "Add a line under this goal"}
           className={cn(
-            "min-w-0 flex-1 truncate rounded text-left text-[calc(13px*var(--text-scale,1))] hover:text-primary-dim",
+            "chrome pressable min-w-0 flex-1 truncate rounded text-start text-[calc(13px*var(--text-scale,1))] hover:text-primary-dim touch:min-h-11 touch:basis-full touch:line-clamp-2 touch:whitespace-normal",
             goal.stage_id ? "text-ink" : "text-muted"
           )}
         >
           {goal.title}
-          {goal.detail && <span className="ml-1.5 text-xs text-faint">· detailed</span>}
+          {goal.detail && <span className="ms-1.5 text-xs text-faint">· detailed</span>}
         </button>
         <Dropdown
           id={`goal-stage-${goal.id}`}
           value={goal.stage_id ?? ""}
           disabled={pending}
-          className="w-40 shrink-0"
+          className="w-40 shrink-0 max-md:min-w-0 max-md:flex-1"
           options={[
             { value: "", label: "Unstaged" },
             ...stages.map((s) => ({ value: s.id, label: s.title })),
@@ -262,10 +306,16 @@ function GoalStageRow({
         >
           Proof
         </Button>
+        {/* The button's tooltip says why it is off; a phone has no tooltips. */}
+        {!goal.stage_id && (
+          <p className="hidden w-full text-xs text-faint touch:block">
+            File it into a stage first to mark it as proof.
+          </p>
+        )}
       </div>
 
       {open && (
-        <div className="grid gap-1.5 pl-1">
+        <div className="grid gap-1.5 ps-1">
           <Textarea
             value={detail}
             onChange={(event) => setDetail(event.target.value)}
@@ -371,7 +421,7 @@ function StageFields({
       <Field
         label="Proof"
         htmlFor={`stage-proof-${stage.id}`}
-        hint="The gate in one line — what the milestone list shows."
+        hint="The gate in one line, as the milestone list shows it."
       >
         <Textarea
           id={`stage-proof-${stage.id}`}
@@ -499,6 +549,7 @@ function NewStage({
       className="flex items-center gap-2 border-t border-line pt-3"
     >
       <Input
+        enterKeyHint="done"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         maxLength={120}

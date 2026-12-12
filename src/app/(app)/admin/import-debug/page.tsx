@@ -12,6 +12,7 @@ export default async function ImportDebugPage() {
     <div className="max-w-2xl">
       <PageHeader
         title="Import the old debug sheet"
+        back="/admin"
         description="Export your Google Sheet as CSV (File → Download → CSV), then preview and import. Assignees match by exact name or email."
       />
       <ImportDebug />

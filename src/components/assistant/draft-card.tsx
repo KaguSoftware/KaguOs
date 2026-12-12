@@ -106,7 +106,7 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
             onChange={(e) => setPayloadText(e.target.value)}
             rows={Math.min(16, payloadText.split("\n").length + 1)}
             spellCheck={false}
-            className="mt-1 w-full rounded-md border border-line bg-raised p-2 font-mono text-[13px] text-ink focus:border-primary-dim focus:outline-none"
+            className="mt-1 w-full rounded-md border border-line bg-raised p-2 font-mono text-[13px] text-ink touch:text-base focus:border-primary-dim focus:outline-none"
           />
         </div>
       ) : (
@@ -164,7 +164,8 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
                 placeholder="Why? (optional)"
                 maxLength={500}
                 aria-label="Why cancel"
-                className="h-8 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-[13px] text-ink focus:border-primary-dim focus:outline-none"
+                enterKeyHint="done"
+                className="h-8 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-[13px] text-ink focus:border-primary-dim focus:outline-none touch:h-11 touch:basis-full touch:text-base"
               />
               <Button variant="danger" size="sm" disabled={pending} onClick={() => run(() => cancelDraft(draft.id, reason))}>
                 Cancel draft
@@ -184,7 +185,7 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
               <Button variant="ghost" size="sm" disabled={pending} onClick={() => setCancelling(true)}>
                 Cancel
               </Button>
-              <span className="ml-auto text-xs text-faint">Expires {time(draft.expiresAt)}</span>
+              <span className="ms-auto text-xs text-faint">Expires {time(draft.expiresAt)}</span>
             </>
           )}
         </div>

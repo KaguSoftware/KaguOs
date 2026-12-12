@@ -51,7 +51,7 @@ export default async function AccountPage() {
 
   return (
     <>
-      <PageHeader title="Account" description={ctx.profile.email} />
+      <PageHeader title="Account" description={ctx.profile.email} back="/more" />
       <div className="grid max-w-2xl gap-6">
         <Panel>
           <PanelHeader title="Profile" />
@@ -64,7 +64,9 @@ export default async function AccountPage() {
             teamColors={teamColors}
           />
         </Panel>
-        <Panel>
+        {/* First on a phone: pinch-zoom is off app-wide, so this is how anyone
+            makes text bigger and it has to be the easiest thing to find. */}
+        <Panel className="max-md:-order-1">
           <PanelHeader title="Text size" />
           <TextSizeForm current={textSize} />
         </Panel>
@@ -95,7 +97,8 @@ export default async function AccountPage() {
           <PanelHeader title={t.accountDeleteTitle} />
           <DeleteAccountForm labels={deleteAccountLabels(t)} />
         </Panel>
-        <LegalLinks locale="en" />
+        {/* Legal links live on the phone More page; here on desktop only. */}
+        <LegalLinks locale="en" className="max-md:hidden" />
       </div>
     </>
   );

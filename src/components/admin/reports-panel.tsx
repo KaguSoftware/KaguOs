@@ -113,7 +113,7 @@ function ReportRow({ report }: { report: AdminReport }) {
           )}
         </p>
       </div>
-      <div className="flex shrink-0 gap-1.5">
+      <div className="flex shrink-0 gap-1.5 max-md:*:flex-1">
         <button
           type="button"
           disabled={pending}

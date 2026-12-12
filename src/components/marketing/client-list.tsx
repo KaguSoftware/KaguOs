@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { ListCell } from "@/components/ui/list-cell";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { Client, ClientStatus, MarketingPost } from "@/lib/types";
 
@@ -57,9 +58,17 @@ export function ClientList({
           const tally = counts.get(client.id) ?? { inFlight: 0, posted: 0 };
           return (
             <li key={client.id}>
+              {/* Phone: a fixed two-line cell with a chevron through. */}
+              <ListCell
+                className="md:hidden"
+                href={`/marketing/clients/${client.id}`}
+                title={client.name}
+                subtitle={`${ENGAGEMENT_LABEL[client.engagement_kind]} · ${tally.inFlight} in flight · ${tally.posted} posted`}
+                trailing={<Badge tone={STATUS_TONE[client.status]}>{client.status}</Badge>}
+              />
               <Link
                 href={`/marketing/clients/${client.id}`}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors duration-150 hover:bg-raised/50"
+                className="hidden flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors duration-150 hover:bg-raised/50 md:flex"
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-ink">{client.name}</p>

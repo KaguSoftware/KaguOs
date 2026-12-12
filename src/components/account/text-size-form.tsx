@@ -22,6 +22,9 @@ import { cn } from "@/lib/utils";
 export type TextSizeFormLabels = {
   group: string;
   note: string;
+  /** Replaces `note` on touch devices, where pinch-zoom is off. Optional so
+      a caller without a translation keeps showing `note`. */
+  touchNote?: string;
   sizes: Record<TextSizeKey, string>;
 };
 
@@ -32,6 +35,8 @@ export type TextSizeFormLabels = {
 const TEXT_SIZE_LABELS_EN: TextSizeFormLabels = {
   group: "Text size",
   note: "Applies everywhere in KaguOs, on this browser only — each device you sign in on has its own. For bigger than this, your browser's zoom scales the layout too.",
+  touchNote:
+    "Pinch-zoom is off in KaguOs, so this is how you make text bigger. Applies everywhere, on this device only.",
   sizes: Object.fromEntries(
     TEXT_SIZES.map((s) => [s.key, s.label])
   ) as Record<TextSizeKey, string>,
@@ -89,7 +94,7 @@ export function TextSizeForm({
               aria-checked={selected}
               onClick={() => choose(size.key)}
               className={cn(
-                "flex flex-col items-center gap-1 rounded-md border px-2 py-3",
+                "chrome pressable flex min-h-11 flex-col items-center gap-1 rounded-md border px-2 py-3",
                 "transition-[color,background-color,border-color] duration-150 ease-mac",
                 selected
                   ? "border-primary bg-raised text-ink"
@@ -111,7 +116,7 @@ export function TextSizeForm({
                   though the samples above them deliberately don't. */}
               <span
                 style={{ "--text-scale": 1 } as React.CSSProperties}
-                className="text-[calc(11px*var(--text-scale,1))]"
+                className="text-[calc(11px*var(--text-scale,1))] touch:text-xs"
               >
                 {labels.sizes[size.key]}
               </span>
@@ -120,9 +125,19 @@ export function TextSizeForm({
         })}
       </div>
 
-      <p className="text-[calc(13px*var(--text-scale,1))] text-faint">
+      <p
+        className={cn(
+          "text-[calc(13px*var(--text-scale,1))] text-faint",
+          labels.touchNote && "touch:hidden"
+        )}
+      >
         {labels.note}
       </p>
+      {labels.touchNote && (
+        <p className="hidden text-[calc(13px*var(--text-scale,1))] text-faint touch:block">
+          {labels.touchNote}
+        </p>
+      )}
     </div>
   );
 }

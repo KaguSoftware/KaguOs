@@ -20,7 +20,11 @@ import {
   type SendImageInput,
 } from "@/lib/actions/messages";
 import { haptic } from "@/lib/native-bridge";
-import { MessageMenu } from "@/components/messages/message-menu";
+import {
+  MessageActionSheet,
+  MessageMenu,
+} from "@/components/messages/message-menu";
+import { useBubblePress } from "@/components/messages/use-bubble-press";
 import { REMOVED_BODY } from "@/components/messages/moderation";
 import { READ_SLACK_PX, useReadMarker } from "@/lib/use-read-marker";
 import { useToast } from "@/components/ui/toast";
@@ -41,7 +45,6 @@ import {
 } from "@/components/messages/message-refs";
 import { useTyping } from "@/lib/use-typing";
 import { RichText } from "@/components/messages/rich-text";
-import { RiseText } from "@/components/ui/rise-text";
 import { accentVar } from "@/lib/section-accent";
 
 /** Your own bubbles, the unread divider — Messages' hue (DESIGN.md exception). */
@@ -180,6 +183,14 @@ export function MessageThread({
   const restoreFromBottom = useRef<number | null>(null);
   const { error: toastError, success: toastSuccess } = useToast();
   const [unblocking, setUnblocking] = useState(false);
+  /**
+   * Touch only. `menu` is the line whose action sheet is up (long-press, or the
+   * visually hidden ⋯); it keeps the id while `open` turns false so the sheet
+   * can animate out with its content. `timeFor` is a line whose time a tap has
+   * revealed: on a phone there is no hover title to read it from.
+   */
+  const [menu, setMenu] = useState<{ id: string; open: boolean } | null>(null);
+  const [timeFor, setTimeFor] = useState<string | null>(null);
   // Every message that was already here — the first page, plus any page
   // "Show older" prepends. A row outside this set that isn't mine arrived
   // live, and gets the entrance; history never does.
@@ -432,6 +443,15 @@ export function MessageThread({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Long-press a bubble for its menu, tap it for its time (touch only; see
+  // use-bubble-press.ts). Stable callbacks: the hook reads them through a ref.
+  const openMenu = useCallback((id: string) => setMenu({ id, open: true }), []);
+  const toggleTime = useCallback(
+    (id: string) => setTimeFor((cur) => (cur === id ? null : id)),
+    []
+  );
+  useBubblePress(listRef, { onLongPress: openMenu, onTap: toggleTime });
 
   // Put the reader back where they were after older history is prepended.
   // Runs BEFORE the scroll effect below (layout effects go first), so that one
@@ -804,6 +824,11 @@ export function MessageThread({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [otherId, audience, members, meId]);
 
+  // The auto-load sentinel (see the observer below loadOlder), and whether it
+  // has been paused by a failed load.
+  const olderRef = useRef<HTMLDivElement>(null);
+  const autoOlderPaused = useRef(false);
+
   // Walk backwards through history one page at a time. The cursor is the oldest
   // REAL row we hold — a temp row carries a client clock and would be a false
   // floor.
@@ -818,6 +843,7 @@ export function MessageThread({
       const result = await loadOlderMessages(otherId, oldest.created_at);
       if (!result.ok || !result.messages) {
         restoreFromBottom.current = null;
+        autoOlderPaused.current = true;
         toastError(result.message);
         return;
       }
@@ -838,6 +864,7 @@ export function MessageThread({
       });
     } catch (e) {
       restoreFromBottom.current = null;
+      autoOlderPaused.current = true;
       toastError(
         e instanceof Error ? e.message : "Could not load older messages."
       );
@@ -845,6 +872,41 @@ export function MessageThread({
       setLoadingOlder(false);
     }
   }
+
+  /**
+   * Older history loads by itself as the reader scrolls up towards it, the way
+   * every chat app behaves; the "Show older messages" button stays as the
+   * fallback (and the keyboard path). The sentinel is that button's row at the
+   * top of the list, watched with a generous margin so the next page is usually
+   * in before the reader reaches the top. `loadOlder` already holds the
+   * reader's place (restoreFromBottom), so nothing jumps.
+   *
+   * The observer is rebuilt whenever a load finishes: an observer only reports
+   * CHANGES, so a page too short to push the sentinel out of view would
+   * otherwise never ask for the next one. After a failure it stops asking
+   * (one toast, not a loop) until the button is pressed.
+   */
+  const loadOlderRef = useRef(loadOlder);
+  useEffect(() => {
+    loadOlderRef.current = loadOlder;
+  });
+  useEffect(() => {
+    const root = listRef.current;
+    const sentinel = olderRef.current;
+    if (!root || !sentinel || !hasOlder || loadingOlder) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        // Not before the first scroll has put the reader at the bottom (or
+        // the unread divider): on the opening frame the top is briefly in view.
+        if (firstScroll.current || autoOlderPaused.current) return;
+        if (entries.some((e) => e.isIntersecting)) void loadOlderRef.current();
+      },
+      { root, rootMargin: "600px 0px 0px 0px" }
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [hasOlder, loadingOlder]);
 
   /**
    * One click on a bubble's reply control: pin the message above the composer
@@ -973,6 +1035,10 @@ export function MessageThread({
     }
   }
 
+  // The line the touch action sheet is pointed at. Gone (a removed or blocked
+  // line, or the thread changed underneath) = no sheet.
+  const menuRow = menu ? rows.find((r) => r.m.id === menu.id) ?? null : null;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
@@ -998,13 +1064,16 @@ export function MessageThread({
         // for every sr-only span inside it (those are position:absolute).
         // Without it they are placed against the PAGE, and each one below the
         // fold stretched the document — the page itself scrolled with history.
-        className="relative min-h-0 flex-1 space-y-1 overflow-y-auto py-4 pr-1 focus-visible:outline-none"
+        className="relative min-h-0 flex-1 space-y-1 overflow-y-auto py-4 pe-1 focus-visible:outline-none"
       >
         {hasOlder && (
-          <div className="flex justify-center pb-2">
+          <div ref={olderRef} className="flex justify-center pb-2">
             <button
               type="button"
-              onClick={() => void loadOlder()}
+              onClick={() => {
+                autoOlderPaused.current = false;
+                void loadOlder();
+              }}
               disabled={loadingOlder}
               className={buttonClasses("ghost", "sm")}
             >
@@ -1022,11 +1091,11 @@ export function MessageThread({
         {messages.length === 0 && (
           <div className="py-16 text-center">
             <p className="text-[calc(28px*var(--text-scale,1))] leading-none font-semibold uppercase tracking-[-0.04em] text-ink">
-              <RiseText delay={120}>Say hi.</RiseText>
+              Say hi.
             </p>
             <p className="mt-2 text-sm text-faint">
               {otherId === null
-                ? "Nothing yet — say something to the team."
+                ? "Nothing yet. Say something to the team."
                 : "Nothing here yet."}
             </p>
           </div>
@@ -1092,7 +1161,7 @@ export function MessageThread({
               >
                 {r.newRun && otherId === null && !r.mine && (
                   <span
-                    className="pb-1 pl-10 text-xs font-medium"
+                    className="pb-1 ps-10 text-xs font-medium"
                     style={{ color: r.senderColor }}
                   >
                     {r.senderName}
@@ -1122,20 +1191,30 @@ export function MessageThread({
                     ))}
                   <div
                     title={r.timeLabel}
+                    // Long-press target (touch): opens this line's action sheet.
+                    // See use-bubble-press.ts.
+                    data-press={showMenu ? r.m.id : undefined}
                     style={r.mine ? { backgroundColor: MSG_ACCENT } : undefined}
                     className={cn(
                       // 34rem caps the measure at roughly the 70ch prose limit
                       // on a wide screen; the percentage governs a phone.
                       "flex max-w-[min(88%,34rem)] flex-col gap-1.5 rounded-2xl px-3.5 py-2",
+                      // Touch: a held bubble opens its menu, so the text can't
+                      // also start a selection or the iOS callout under the
+                      // same finger. Copy text in the sheet replaces both.
+                      // Desktop keeps the text selectable.
+                      "touch:chrome",
                       // Yours are filled with the Messages hue, theirs raised —
                       // fill carries mine-vs-theirs now, and the tail corner
                       // only on the last line of a run says where a burst ends.
                       r.mine
-                        ? cn("text-primary-ink", r.lastInRun && "rounded-br-md")
-                        : cn("bg-raised text-ink", r.lastInRun && "rounded-bl-md"),
+                        ? cn("text-primary-ink", r.lastInRun && "rounded-ee-md")
+                        : cn("bg-raised text-ink", r.lastInRun && "rounded-es-md"),
                       // The jump target's flash: a ring that appears instantly
                       // and fades out via the transition when flashId clears.
-                      "transition-shadow duration-500",
+                      // The same transition eases the slight squeeze a bubble
+                      // gets while a finger holds it (data-pressing).
+                      "transition-[box-shadow,scale] duration-500 ease-mac data-[pressing]:scale-[0.97]",
                       flashId === r.m.id && "ring-2 ring-primary-dim/60 ring-offset-2 ring-offset-bg"
                     )}
                   >
@@ -1155,10 +1234,10 @@ export function MessageThread({
                         onClick={() => void jumpToMessage(r.m.reply_to!.id)}
                         aria-label={`Go to the quoted message from ${firstName(members, r.m.reply_to.sender_id)}`}
                         className={cn(
-                          "block w-full rounded-lg px-2 py-1.5 transition-colors duration-150",
+                          "pressable block w-full rounded-lg px-2 py-1.5 transition-colors duration-150",
                           r.mine
-                            ? "bg-black/10 hover:bg-black/15"
-                            : "bg-line-strong/20 hover:bg-line-strong/35"
+                            ? "bg-black/10 hover:bg-black/15 active:bg-black/20"
+                            : "bg-line-strong/20 hover:bg-line-strong/35 active:bg-line-strong/45"
                         )}
                       >
                         <ReplyRefBody
@@ -1181,10 +1260,10 @@ export function MessageThread({
                       <Link
                         href={taskSearchHref(r.m.task)}
                         className={cn(
-                          "block rounded-lg border px-2.5 py-1.5 transition-colors duration-150",
+                          "pressable block rounded-lg border px-2.5 py-1.5 transition-colors duration-150",
                           r.mine
-                            ? "border-black/15 bg-black/5 hover:border-black/30"
-                            : "border-line bg-line-strong/15 hover:border-line-strong"
+                            ? "border-black/15 bg-black/5 hover:border-black/30 active:bg-black/10"
+                            : "border-line bg-line-strong/15 hover:border-line-strong active:bg-line-strong/30"
                         )}
                       >
                         <TaskRefBody task={r.m.task} />
@@ -1230,10 +1309,10 @@ export function MessageThread({
                               type="button"
                               onClick={() => void openLightbox(img)}
                               className={cn(
-                                "block overflow-hidden rounded-lg border transition-colors duration-150",
+                                "pressable block overflow-hidden rounded-lg border transition-colors duration-150",
                                 r.mine
-                                  ? "border-black/15 hover:border-black/30"
-                                  : "border-line hover:border-line-strong"
+                                  ? "border-black/15 hover:border-black/30 active:border-black/40"
+                                  : "border-line hover:border-line-strong active:border-line-strong"
                               )}
                               // Every thumbnail in a bubble used to share one
                               // label, so a rotor listed N identical entries.
@@ -1257,7 +1336,8 @@ export function MessageThread({
                       </div>
                     )}
                     {/* The time shows once per run, under it — the rest keep it
-                        for screen readers (and as the bubble's hover title). */}
+                        for screen readers, as the bubble's hover title on
+                        desktop, and on touch a tap on the bubble shows it. */}
                     {!r.lastInRun && <span className="sr-only">{r.timeLabel}</span>}
                   </div>
                   {showMenu && (
@@ -1269,19 +1349,34 @@ export function MessageThread({
                       canReport={!r.mine}
                       // Opens into the open side, away from the bubble.
                       align={r.mine ? "right" : "left"}
+                      onOpenSheet={() => openMenu(r.m.id)}
                     />
                   )}
                 </div>
-                {r.lastInRun && (
+                {r.lastInRun ? (
                   <span
                     className={cn(
                       "pt-1 font-mono text-xs text-faint",
-                      avatarSlot ? "pl-10" : "px-1"
+                      avatarSlot ? "ps-10" : "px-1"
                     )}
                   >
                     {r.timeLabel}
                     {r.seenLabel ? ` · ${r.seenLabel}` : ""}
                   </span>
+                ) : (
+                  timeFor === r.m.id && (
+                    // Revealed by a tap (touch). aria-hidden: the bubble's own
+                    // sr-only time already says it.
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "pt-1 font-mono text-xs text-faint",
+                        avatarSlot ? "ps-10" : "px-1"
+                      )}
+                    >
+                      {r.timeLabel}
+                    </span>
+                  )
                 )}
               </div>
             </div>
@@ -1360,6 +1455,18 @@ export function MessageThread({
           // Group chat only: a DM's recipient is notified anyway, so @ there
           // would just be a second bell for the same message.
           mentionable={mentionable}
+        />
+      )}
+
+      {menuRow && (
+        <MessageActionSheet
+          open={menu?.open ?? false}
+          onClose={() => setMenu((m) => (m ? { ...m, open: false } : m))}
+          title={`${menuRow.mine ? "You" : menuRow.senderName} · ${menuRow.timeLabel}`}
+          messageId={menuRow.m.id}
+          body={menuRow.m.body}
+          onReply={!readOnly && !blockedName ? () => startReply(menuRow) : undefined}
+          canReport={!menuRow.mine}
         />
       )}
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListCell } from "@/components/ui/list-cell";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { PostCard } from "@/components/marketing/post-card";
 import { LinksPanel } from "@/components/marketing/links-panel";
@@ -137,11 +138,7 @@ export function Overview({
       <Panel>
         <PanelHeader
           title="Clients"
-          action={
-            <span className="text-xs text-faint">
-              Each one opens its workspace — posts, schedule, budget, links.
-            </span>
-          }
+          summary="Each one opens its workspace: posts, schedule, budget, links."
         />
         {visibleClients.length === 0 ? (
           <EmptyState
@@ -156,9 +153,19 @@ export function Overview({
               const spend = spendByClient.get(client.id) ?? 0;
               return (
                 <li key={client.id}>
+                  {/* Phone: a fixed two-line cell with a chevron through. */}
+                  <ListCell
+                    className="md:hidden"
+                    href={`/marketing/clients/${client.id}`}
+                    title={client.name}
+                    subtitle={`${ENGAGEMENT_LABEL[client.engagement_kind]} · ${tally.inFlight} in flight · ${formatTRY(spend)} this month`}
+                    trailing={
+                      <Badge tone={CLIENT_STATUS_TONE[client.status]}>{client.status}</Badge>
+                    }
+                  />
                   <Link
                     href={`/marketing/clients/${client.id}`}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors duration-150 hover:bg-raised/50"
+                    className="hidden flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors duration-150 hover:bg-raised/50 md:flex"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-ink">{client.name}</p>
@@ -191,11 +198,7 @@ export function Overview({
       <Panel>
         <PanelHeader
           title="This week"
-          action={
-            <span className="text-xs text-faint">
-              Publishes in the next 7 days, across every client.
-            </span>
-          }
+          summary="Publishes in the next 7 days, across every client."
         />
         {thisWeek.length === 0 ? (
           <p className="px-4 py-5 text-[calc(13px*var(--text-scale,1))] text-faint">

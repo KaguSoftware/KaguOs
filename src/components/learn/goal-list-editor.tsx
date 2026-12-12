@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, Pencil, Trash2 } from "lucide-react";
+import { MoreButton } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 export type GoalItem = { id: string; title: string };
@@ -11,6 +12,9 @@ export type GoalItem = { id: string; title: string };
  * (persisted via server actions). Reordering is hand-rolled — a pointer drag
  * on the grip plus per-row arrow buttons — so it stays dependency-free and
  * fully keyboard operable. The parent owns the list; this only reports intent.
+ *
+ * On touch the up/down/remove icon buttons collapse into one ⋯ per row that
+ * opens an action sheet; the grip stays as the drag handle.
  */
 export function GoalListEditor({
   goals,
@@ -86,10 +90,15 @@ export function GoalListEditor({
     if (next && next !== goal.title) onRename(id, next);
   }
 
+  function startRename(goal: GoalItem) {
+    setEditingId(goal.id);
+    setDraftTitle(goal.title);
+  }
+
   if (goals.length === 0) {
     return (
       <p className="text-[calc(13px*var(--text-scale,1))] text-faint">
-        No goals yet — the checklist everyone ticks lives here.
+        No goals yet. The checklist everyone ticks lives here.
       </p>
     );
   }
@@ -117,7 +126,7 @@ export function GoalListEditor({
                   : undefined,
             }}
             className={cn(
-              "group flex items-center gap-1.5 rounded-md px-1 py-1.5 text-sm",
+              "group flex items-center gap-1.5 rounded-md px-1 py-1.5 text-sm touch:gap-0 touch:py-0",
               !isDragged &&
                 "transition-transform duration-150 ease-mac motion-reduce:transition-none",
               isDragged && "relative z-10 bg-raised shadow-lg shadow-black/30"
@@ -137,7 +146,7 @@ export function GoalListEditor({
                 }
               }}
               className={cn(
-                "shrink-0 cursor-grab touch-none rounded p-0.5 text-faint hover:text-muted",
+                "chrome flex shrink-0 cursor-grab touch-none items-center justify-center rounded p-0.5 text-faint hover:text-muted touch:size-11",
                 isDragged && "cursor-grabbing text-muted"
               )}
             >
@@ -158,20 +167,19 @@ export function GoalListEditor({
                     setEditingId(null);
                   }
                 }}
+                // Mounted by tapping Rename, so focusing is the expected result.
                 autoFocus
                 maxLength={200}
+                enterKeyHint="done"
                 aria-label={`Rename goal ${goal.title}`}
-                className="min-w-0 flex-1 rounded bg-transparent text-sm text-ink outline-none"
+                className="min-w-0 flex-1 rounded bg-transparent text-sm text-ink outline-none touch:h-11 touch:text-base"
               />
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setEditingId(goal.id);
-                  setDraftTitle(goal.title);
-                }}
+                onClick={() => startRename(goal)}
                 title="Rename goal"
-                className="min-w-0 flex-1 truncate rounded text-left text-ink hover:text-primary-dim"
+                className="pressable min-w-0 flex-1 truncate rounded text-start text-ink hover:text-primary-dim touch:min-h-11 touch:line-clamp-2 touch:whitespace-normal"
               >
                 {goal.title}
               </button>
@@ -179,7 +187,7 @@ export function GoalListEditor({
 
             <span
               className={cn(
-                "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100 motion-reduce:transition-none",
+                "flex shrink-0 items-center gap-0.5 opacity-0 touch:hidden transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100 motion-reduce:transition-none",
                 isDragged && "opacity-0"
               )}
             >
@@ -207,10 +215,31 @@ export function GoalListEditor({
               onClick={() => onRemove(goal.id)}
               title="Remove goal"
               aria-label={`Remove goal ${goal.title}`}
-              className="shrink-0 rounded p-0.5 text-faint hover:text-danger"
+              className="shrink-0 rounded p-0.5 text-faint hover:text-danger touch:hidden"
             >
               <Trash2 className="size-3.5" aria-hidden />
             </button>
+            <MoreButton
+              className="hidden touch:inline-flex"
+              label={`Actions for ${goal.title}`}
+              title={goal.title}
+              actions={[
+                { label: "Rename", icon: <Pencil />, onSelect: () => startRename(goal) },
+                {
+                  label: "Move up",
+                  icon: <ChevronUp />,
+                  disabled: index === 0,
+                  onSelect: () => move(index, index - 1),
+                },
+                {
+                  label: "Move down",
+                  icon: <ChevronDown />,
+                  disabled: index === goals.length - 1,
+                  onSelect: () => move(index, index + 1),
+                },
+                { label: "Remove goal", icon: <Trash2 />, destructive: true, onSelect: () => onRemove(goal.id) },
+              ]}
+            />
           </li>
         );
       })}

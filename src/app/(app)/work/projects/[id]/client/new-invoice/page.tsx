@@ -43,7 +43,7 @@ export default async function NewInvoicePage({
   return (
     <CreatePage
       title="New invoice"
-      hint={`What ${project.name} has been billed. It stays a draft — invisible to them — until you set it to Sent.`}
+      hint={`What ${project.name} has been billed. It stays a draft, invisible to them, until you set it to Sent.`}
     >
       <NewInvoiceForm projectId={id} />
     </CreatePage>

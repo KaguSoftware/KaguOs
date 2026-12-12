@@ -1,15 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { addTaskNote, deleteTaskNote, editTaskNote } from "@/lib/actions/debug";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { useAction } from "@/lib/use-action";
+import { haptic } from "@/lib/native-bridge";
+import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { cn, formatRelative } from "@/lib/utils";
 import type { DebugTaskNote, MembersMap } from "@/lib/types";
 
 const MAX_NOTE_LEN = 2000;
+
+/**
+ * Edit / delete on a note: 20px under a mouse. On touch a 44px box, pulled
+ * back into the meta line with negative margins so the line doesn't grow.
+ */
+const NOTE_ICON_BUTTON =
+	"chrome pressable rounded p-1 text-faint transition-colors duration-150 hover:bg-raised touch:-my-3 touch:grid touch:size-11 touch:place-items-center touch:p-0 touch:[&>svg]:size-4";
 
 /**
  * The notes thread on a task — who said what, and when.
@@ -50,10 +59,21 @@ export function TaskNotes({
 	const [draft, setDraft] = useState("");
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [editDraft, setEditDraft] = useState("");
+	const editRef = useRef<HTMLTextAreaElement>(null);
+	// Return's job on touch is a new line (the button sends); this only picks
+	// the label the iPhone keyboard shows on that key.
+	const touch = useIsTouch();
+
+	// Focus the edit box as it opens, on pointer devices only: on a phone an
+	// effect-driven focus would pop the keyboard uninvited.
+	useEffect(() => {
+		if (editingId && !isTouchDevice()) editRef.current?.focus();
+	}, [editingId]);
 
 	function submit() {
 		const body = draft.trim();
 		if (!body) return;
+		haptic("light");
 		run(() => addTaskNote(taskId, body), {
 			success: "Note added.",
 			// Cleared optimistically: the note arrives over the realtime channel, and
@@ -107,7 +127,7 @@ export function TaskNotes({
 									{canEdit &&
 										(isMine || isAdmin) &&
 										editingId !== note.id && (
-											<span className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
+											<span className="ms-auto flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
 												{isMine && (
 													<button
 														type="button"
@@ -121,7 +141,7 @@ export function TaskNotes({
 																note.body,
 															);
 														}}
-														className="rounded p-1 text-faint transition-colors duration-150 hover:bg-raised hover:text-ink"
+														className={NOTE_ICON_BUTTON + " hover:text-ink"}
 													>
 														<Pencil
 															className="size-3"
@@ -145,7 +165,7 @@ export function TaskNotes({
 															},
 														)
 													}
-													className="rounded p-1 text-faint transition-colors duration-150 hover:bg-raised hover:text-danger"
+													className={NOTE_ICON_BUTTON + " hover:text-danger"}
 												>
 													<Trash2
 														className="size-3"
@@ -165,7 +185,7 @@ export function TaskNotes({
 											rows={2}
 											maxLength={MAX_NOTE_LEN}
 											aria-label="Edit note"
-											autoFocus
+											ref={editRef}
 										/>
 										<div className="flex items-center gap-1.5">
 											<Button
@@ -217,8 +237,12 @@ export function TaskNotes({
 						value={draft}
 						onChange={(e) => setDraft(e.target.value)}
 						// Enter sends, Shift+Enter breaks the line — the same contract as
-						// the chat composer, so the muscle memory carries across.
+						// the chat composer, so the muscle memory carries across. On
+						// touch Return is a plain new line and "Add note" sends: an
+						// iPhone keyboard has no Shift+Return to fall back on.
+						enterKeyHint={touch ? "enter" : "send"}
 						onKeyDown={(e) => {
+							if (isTouchDevice()) return;
 							if (e.key === "Enter" && !e.shiftKey) {
 								e.preventDefault();
 								submit();
@@ -244,7 +268,7 @@ export function TaskNotes({
 								)}
 								Add note
 							</Button>
-							<span className="text-[calc(11px*var(--text-scale,1))] text-faint">
+							<span className="text-[calc(11px*var(--text-scale,1))] text-faint touch:hidden">
 								Enter to send · Shift+Enter for a new line
 							</span>
 						</div>

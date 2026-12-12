@@ -5,7 +5,9 @@ import { X } from "lucide-react";
 import { ProgressMeter } from "@/components/portal/progress-meter";
 import { MilestoneBadge, MilestoneDot } from "@/components/portal/bits";
 import { Badge } from "@/components/ui/badge";
+import { Sheet } from "@/components/ui/sheet";
 import type { MilestoneStatus } from "@/lib/types";
+import { useIsTouch } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 
 /**
@@ -39,6 +41,15 @@ import { cn } from "@/lib/utils";
  * showing 0% while the bar behind it moved to 40%. The state holds only which
  * step is open; the step itself is looked up from the fresh props on every
  * render, and a step that has been deleted closes its own drawer.
+ *
+ * ── On touch it is a bottom sheet ──────────────────────────────────────────
+ *
+ * A right-hand drawer is a desktop shape; on a phone it is a full-screen page
+ * with no grabber and a 36px X in the corner. Touch devices get the shared
+ * `Sheet` instead (grabber, swipe down, safe-area padding, scroll lock), with
+ * the same body. `opened` stays set while either one plays its exit, and
+ * `shown` is what opens and closes them, so the sheet has content to animate
+ * out with.
  */
 
 export type StepView = {
@@ -100,7 +111,9 @@ export function SystemColumns({
   systems: SystemView[];
   labels: SystemColumnsLabels;
 }) {
+  const touch = useIsTouch();
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [shown, setShown] = useState(false);
   // The element that opened the drawer, so focus can go back to it. Read from
   // the click itself rather than document.activeElement: Safari and Firefox on
   // macOS do not focus a button on click, so activeElement would be <body>.
@@ -109,9 +122,10 @@ export function SystemColumns({
   const open = useCallback((next: Opened, opener: HTMLElement) => {
     openerRef.current = opener;
     setOpened(next);
+    setShown(true);
   }, []);
   const close = useCallback(() => {
-    setOpened(null);
+    setShown(false);
     openerRef.current?.focus?.();
     openerRef.current = null;
   }, []);
@@ -148,14 +162,33 @@ export function SystemColumns({
         ))}
       </ul>
 
-      {resolved && system && (
-        <StepDrawer
-          key={step ? step.id : system.id}
-          system={system}
-          step={step ?? null}
-          labels={labels}
+      {touch ? (
+        <Sheet
+          open={shown && resolved}
           onClose={close}
-        />
+          title={
+            system ? (
+              <span dir="auto">{(step ?? system).title}</span>
+            ) : undefined
+          }
+          closeLabel={step ? labels.closeStep : labels.closeSystem}
+        >
+          {resolved && system && (
+            <StepBody system={system} step={step ?? null} labels={labels} inSheet />
+          )}
+        </Sheet>
+      ) : (
+        shown &&
+        resolved &&
+        system && (
+          <StepDrawer
+            key={step ? step.id : system.id}
+            system={system}
+            step={step ?? null}
+            labels={labels}
+            onClose={close}
+          />
+        )
       )}
     </>
   );
@@ -189,7 +222,7 @@ function SystemColumn({
             <button
               type="button"
               onClick={(e) => onOpenSystem(e.currentTarget)}
-              className="rounded-sm underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="chrome pressable relative rounded-sm underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary touch:after:absolute touch:after:-inset-y-3 touch:after:inset-x-0 touch:after:content-['']"
             >
               {system.title}
             </button>
@@ -231,7 +264,7 @@ function SystemColumn({
                 type="button"
                 onClick={(e) => onOpenStep(step, e.currentTarget)}
                 className={cn(
-                  "flex min-h-10 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary active:scale-[0.98]",
+                  "chrome pressable flex min-h-10 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary active:scale-[0.98] touch:min-h-11",
                   step.status === "done" ? "text-muted" : "text-ink"
                 )}
               >
@@ -281,8 +314,10 @@ const CLOSE_MS = 180;
  *
  * Focus moves to the close button on open and is handed back to the step that
  * opened it on close; Escape closes; Tab is kept inside; the page under it
- * does not scroll — the same discipline as the mobile nav sheet in
- * `portal-sidebar.tsx`, for the same reasons.
+ * does not scroll.
+ *
+ * Pointer devices only: touch devices get the same body in a bottom `Sheet`
+ * (see SystemColumns).
  */
 function StepDrawer({
   system,
@@ -406,79 +441,108 @@ function StepDrawer({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4" tabIndex={0}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <MilestoneBadge status={subject.status} label={subject.statusLabel} />
-            {step?.late && step.status !== "done" && (
-              <Badge tone="amber">{labels.late}</Badge>
-            )}
-            {subject.shareLabel && (
-              <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint rtl:font-sans">
-                {subject.shareLabel}
-              </span>
-            )}
-            {step?.dateLine && (
-              <span
-                className={cn(
-                  "font-mono text-[calc(11px*var(--text-scale,1))] rtl:font-sans",
-                  step.status === "done"
-                    ? "text-primary-dim"
-                    : step.late
-                      ? "text-amber"
-                      : "text-faint"
-                )}
-              >
-                {step.dateLine}
-              </span>
-            )}
-          </div>
-
-          {/* The one place the step's own number appears. The bar under it is
-              decoration for the same value, so it is hidden from assistive
-              tech rather than read out a second time. */}
-          <p className="mt-5 text-[calc(12px*var(--text-scale,1))] text-muted">
-            {step ? labels.stepProgress : labels.systemProgress}
-          </p>
-          <div className="mt-1 flex items-baseline gap-3">
-            <span
-              className={cn(
-                "font-mono text-[calc(22px*var(--text-scale,1))] font-medium tabular-nums",
-                subject.pct >= 100 ? "text-primary" : "text-ink"
-              )}
-            >
-              {subject.pctLabel}
-            </span>
-            {subject.pct === 0 && subject.status === "planned" && (
-              <span className="text-[calc(12px*var(--text-scale,1))] text-faint">
-                {labels.notStartedYet}
-              </span>
-            )}
-          </div>
-          <div aria-hidden>
-            <ProgressMeter
-              className="mt-2"
-              pct={subject.pct}
-              done={0}
-              total={0}
-              caption=""
-              label={subject.progressAria}
-            />
-          </div>
-
-          {subject.detail && (
-            <>
-              <p className="mt-6 text-[calc(12px*var(--text-scale,1))] text-muted">
-                {labels.whatThisIs}
-              </p>
-              <p
-                dir="auto"
-                className="mt-1.5 whitespace-pre-wrap text-[calc(13px*var(--text-scale,1))] leading-relaxed text-ink"
-              >
-                {subject.detail}
-              </p>
-            </>
-          )}
+          <StepBody system={system} step={step} labels={labels} />
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * What the drawer and the sheet both say about a step (or a whole system):
+ * its state, its own number, and the paragraph that explains it. In the sheet
+ * the title is the sheet's heading, so the "part of" line leads the body.
+ */
+function StepBody({
+  system,
+  step,
+  labels,
+  inSheet = false,
+}: {
+  system: SystemView;
+  step: StepView | null;
+  labels: SystemColumnsLabels;
+  inSheet?: boolean;
+}) {
+  const subject = step ?? system;
+  return (
+    <>
+      {inSheet && step && (
+        <p className="mb-3 text-[calc(13px*var(--text-scale,1))] text-muted">
+          {system.partOfLabel}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <MilestoneBadge status={subject.status} label={subject.statusLabel} />
+        {step?.late && step.status !== "done" && (
+          <Badge tone="amber">{labels.late}</Badge>
+        )}
+        {subject.shareLabel && (
+          <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint rtl:font-sans">
+            {subject.shareLabel}
+          </span>
+        )}
+        {step?.dateLine && (
+          <span
+            className={cn(
+              "font-mono text-[calc(11px*var(--text-scale,1))] rtl:font-sans",
+              step.status === "done"
+                ? "text-primary-dim"
+                : step.late
+                  ? "text-amber"
+                  : "text-faint"
+            )}
+          >
+            {step.dateLine}
+          </span>
+        )}
+      </div>
+
+      {/* The one place the step's own number appears. The bar under it is
+          decoration for the same value, so it is hidden from assistive
+          tech rather than read out a second time. */}
+      <p className="mt-5 text-[calc(12px*var(--text-scale,1))] text-muted">
+        {step ? labels.stepProgress : labels.systemProgress}
+      </p>
+      <div className="mt-1 flex items-baseline gap-3">
+        <span
+          className={cn(
+            "font-mono text-[calc(22px*var(--text-scale,1))] font-medium tabular-nums",
+            subject.pct >= 100 ? "text-primary" : "text-ink"
+          )}
+        >
+          {subject.pctLabel}
+        </span>
+        {subject.pct === 0 && subject.status === "planned" && (
+          <span className="text-[calc(12px*var(--text-scale,1))] text-faint">
+            {labels.notStartedYet}
+          </span>
+        )}
+      </div>
+      <div aria-hidden>
+        <ProgressMeter
+          className="mt-2"
+          pct={subject.pct}
+          done={0}
+          total={0}
+          caption=""
+          label={subject.progressAria}
+        />
+      </div>
+
+      {subject.detail && (
+        <>
+          <p className="mt-6 text-[calc(12px*var(--text-scale,1))] text-muted">
+            {labels.whatThisIs}
+          </p>
+          <p
+            dir="auto"
+            className="mt-1.5 whitespace-pre-wrap text-[calc(13px*var(--text-scale,1))] leading-relaxed text-ink"
+          >
+            {subject.detail}
+          </p>
+        </>
+      )}
+    </>
   );
 }

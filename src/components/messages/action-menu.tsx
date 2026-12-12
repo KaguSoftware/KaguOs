@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { usePopoverSide } from "@/lib/use-popover-side";
+import { isTouchDevice } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 
 /** Row style for a menu item — the debug board's action menu, reused. */
 export const menuItemClass =
-  "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-surface hover:text-ink focus-visible:bg-surface focus-visible:text-ink [@media(hover:none)]:py-2.5";
+  "flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-surface hover:text-ink focus-visible:bg-surface focus-visible:text-ink [@media(hover:none)]:py-2.5";
 
 /**
  * A "⋯" action menu: icon trigger + popover, closed by outside tap or Escape.
@@ -19,12 +20,18 @@ export const menuItemClass =
  *
  * `children` is a render prop so an item can close the menu, or swap the menu
  * body for a small inline form (a report reason, a block confirm).
+ *
+ * ON TOUCH a floating popover is the wrong shape (small rows, an inline form
+ * squeezed beside a bubble), so a caller passes `onTouchOpen` and the trigger
+ * calls it instead of opening the popover; the caller shows the same actions
+ * as an ActionSheet (components/ui/sheet.tsx). Desktop is unchanged.
  */
 export function ActionMenu({
   label,
   align = "right",
   triggerClassName,
   popoverClassName,
+  onTouchOpen,
   children,
 }: {
   label: string;
@@ -32,6 +39,9 @@ export function ActionMenu({
   align?: "left" | "right";
   triggerClassName?: string;
   popoverClassName?: string;
+  /** On a touch device (hover: none), the trigger calls this instead of
+      opening the popover: open your ActionSheet here. */
+  onTouchOpen?: () => void;
   children: (close: () => void) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -66,13 +76,18 @@ export function ActionMenu({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (onTouchOpen && isTouchDevice()) onTouchOpen();
+          else setOpen(!open);
+        }}
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={label}
         title={label}
         className={cn(
-          "rounded-full p-1.5 text-faint transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-ink aria-expanded:bg-raised aria-expanded:text-ink",
+          // On touch an invisible ::after takes the hit area past 44px
+          // without changing how the button looks.
+          "chrome pressable relative rounded-full p-1.5 text-faint transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-ink aria-expanded:bg-raised aria-expanded:text-ink touch:after:absolute touch:after:-inset-2 touch:after:content-['']",
           triggerClassName
         )}
       >

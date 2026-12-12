@@ -128,7 +128,7 @@ export function NewMilestoneForm({
       <Field
         label="Title"
         htmlFor="ms-title"
-        hint="What the client sees in their timeline — “Menu and prices loaded”."
+        hint="What the client sees in their timeline: “Menu and prices loaded”."
       >
         <Input id="ms-title" name="title" maxLength={160} />
       </Field>
@@ -148,7 +148,7 @@ export function NewMilestoneForm({
           hint={
             allocated > 0
               ? `Share of the whole project. ${allocated}% is already allocated across the other phases.`
-              : "Share of the whole project — finishing this phase moves the client's bar by this much."
+              : "Share of the whole project. Finishing this phase moves the client's bar by this much."
           }
         >
           <NumberInput
@@ -275,7 +275,7 @@ export function NewInvoiceForm({ projectId }: { projectId: string }) {
       <Field
         label="Note"
         htmlFor="inv-note"
-        hint="Shown to the client verbatim — a payment reference, or what a part-payment covered."
+        hint="Shown to the client verbatim: a payment reference, or what a part-payment covered."
       >
         <Textarea id="inv-note" name="note" maxLength={2000} />
       </Field>
@@ -335,10 +335,16 @@ function CustomSchedule({
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 max-sm:gap-3">
+      {/* Below sm each payment is a two-line cell (date + amount, then label
+          + remove) with its number beside both lines, instead of a row whose
+          fixed widths wrap into a ragged stack. */}
       {rows.map((row, index) => (
-        <div key={row.key} className="flex flex-wrap items-center gap-2">
-          <span className="w-5 shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+        <div
+          key={row.key}
+          className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)_auto]"
+        >
+          <span className="w-5 shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint max-sm:row-span-2 max-sm:self-start max-sm:pt-3.5">
             {index + 1}
           </span>
           <div className="w-full sm:w-40">
@@ -348,7 +354,7 @@ function CustomSchedule({
               onChange={(iso) => update(row.key, { due_on: iso })}
             />
           </div>
-          <div className="w-full sm:w-36">
+          <div className="w-full max-sm:col-span-2 sm:w-36">
             <NumberInput
               name={`custom-amount-${row.key}`}
               defaultValue={row.amount}
@@ -356,9 +362,10 @@ function CustomSchedule({
               suffix={currency}
             />
           </div>
-          <div className="min-w-[9rem] flex-1">
+          <div className="min-w-[9rem] flex-1 max-sm:col-span-2 max-sm:min-w-0">
             <Input
               value={row.label}
+              aria-label={`Label for payment ${index + 1}`}
               onChange={(event) => update(row.key, { label: event.target.value })}
               maxLength={160}
               placeholder="On signature, on launch…"
@@ -461,7 +468,7 @@ export function NewPaymentPlanForm({
       <Field
         label="Name"
         htmlFor="pp-title"
-        hint="What the client sees — “Build fee, in three” or “Monthly retainer”."
+        hint="What the client sees: “Build fee, in three” or “Monthly retainer”."
       >
         <Input id="pp-title" name="title" maxLength={160} />
       </Field>
@@ -605,8 +612,8 @@ export function NewPaymentPlanForm({
         {schedule.length === 0 ? (
           <p className="mt-2 text-[calc(13px*var(--text-scale,1))] text-faint">
             {custom
-              ? "Nothing filled in yet — a payment needs a date and an amount above zero to count."
-              : "No amount yet — the plan saves on its own and you add its payments by hand, which is what a bespoke schedule wants anyway."}
+              ? "Nothing filled in yet. A payment needs a date and an amount above zero to count."
+              : "No amount yet. The plan saves on its own and you add its payments by hand, which is what a bespoke schedule wants anyway."}
           </p>
         ) : (
           <>
@@ -624,13 +631,13 @@ export function NewPaymentPlanForm({
                   key={row.seq}
                   className="flex justify-between gap-4 font-mono text-[calc(12px*var(--text-scale,1))] tabular-nums"
                 >
-                  <span className="text-muted">
+                  <span className="min-w-0 break-words text-muted">
                     {formatDate(row.due_on)}
                     {row.label && (
-                      <span className="ml-2 text-faint">{row.label}</span>
+                      <span className="ms-2 text-faint">{row.label}</span>
                     )}
                   </span>
-                  <span className="text-ink">{formatMoney(row.amount, currency)}</span>
+                  <span className="shrink-0 text-ink">{formatMoney(row.amount, currency)}</span>
                 </li>
               ))}
             </ul>
@@ -663,7 +670,7 @@ export function NewPaymentPlanForm({
       <Field
         label="Note"
         htmlFor="pp-note"
-        hint="Shown to the client verbatim — how to pay, what the retainer covers."
+        hint="Shown to the client verbatim: how to pay, what the retainer covers."
       >
         <Textarea id="pp-note" name="note" maxLength={2000} />
       </Field>
@@ -721,7 +728,7 @@ export function NewProjectLinkForm({
       <Field
         label="Name"
         htmlFor="pl-label"
-        hint="What the client sees — “Your booking app (test build)”, not “web-preview-3”."
+        hint="What the client sees: “Your booking app (test build)”, not “web-preview-3”."
       >
         <Input id="pl-label" name="label" maxLength={120} />
       </Field>

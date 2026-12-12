@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/shell/page-header";
-import { AssistantTabs } from "@/components/assistant/tabs";
+import { AssistantHeader, AssistantTabs } from "@/components/assistant/tabs";
 import { requireAssistantPage } from "@/lib/assistant/access";
 import { getBrainState } from "@/lib/assistant/server";
 
@@ -13,7 +12,7 @@ export default async function AssistantLayout({ children }: { children: React.Re
   const isOwner = state.online && state.status.role === "owner";
   return (
     <div className="mx-auto w-full max-w-3xl">
-      <PageHeader title="Assistant" />
+      <AssistantHeader />
       <AssistantTabs pending={state.online ? state.status.pendingDrafts : null} isOwner={isOwner} />
       {children}
     </div>

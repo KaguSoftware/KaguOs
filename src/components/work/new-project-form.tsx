@@ -9,16 +9,18 @@ import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
 import { UrlInput } from "@/components/ui/typed-inputs";
 import { PROJECT_TYPE_OPTIONS, SECTOR_OPTIONS } from "@/lib/options";
+import { useDesktopFocus } from "@/components/work/desktop-focus";
 
 export const PROJECT_STATUS_OPTIONS = [
   { value: "planning", label: "Planning", hint: "Not started yet" },
   { value: "active", label: "Active", hint: "Being built right now" },
   { value: "paused", label: "Paused", hint: "On hold" },
-  { value: "done", label: "Done", hint: "Shipped / wrapped up" },
+  { value: "done", label: "Done", hint: "Shipped or wrapped up" },
 ];
 
 export function NewProjectForm() {
   const router = useRouter();
+  const nameRef = useDesktopFocus<HTMLInputElement>();
 
   return (
     <CreateForm
@@ -37,7 +39,7 @@ export function NewProjectForm() {
       onDone={() => router.push("/work")}
     >
       <Field label="Name" htmlFor="project-name">
-        <Input id="project-name" name="name" maxLength={120} autoFocus placeholder="Project name" />
+        <Input ref={nameRef} id="project-name" name="name" maxLength={120} placeholder="Project name" />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Client" htmlFor="project-client" hint="Leave empty for internal work.">

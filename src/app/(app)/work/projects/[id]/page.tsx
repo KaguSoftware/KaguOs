@@ -126,9 +126,10 @@ export default async function ProjectPage({
 
   return (
     <>
+      {/* Desktop only: on a phone `back` puts the chevron in the nav bar. */}
       <Link
         href="/work"
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All projects
@@ -136,6 +137,7 @@ export default async function ProjectPage({
       <PageHeader
         title={project.name}
         text
+        back="/work"
         description={project.client ? `Client: ${project.client}` : "Internal project"}
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -157,11 +159,11 @@ export default async function ProjectPage({
 
       {sourceIdea && (
         <p className="mb-4 flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
-          <Lightbulb className="size-3.5 text-amber" aria-hidden />
+          <Lightbulb className="size-3.5 shrink-0 text-amber" aria-hidden />
           Born from the idea{" "}
           <Link
             href={`/work/ideas/${sourceIdea.id}`}
-            className="text-muted underline-offset-2 hover:text-ink hover:underline"
+            className="pressable min-w-0 break-words text-muted underline-offset-2 hover:text-ink hover:underline touch:underline"
           >
             {sourceIdea.title}
           </Link>
@@ -195,7 +197,7 @@ export default async function ProjectPage({
               {clientCount === 0 ? (
                 <p className="text-[calc(13px*var(--text-scale,1))] text-faint">
                   No client account can see this project yet. Create one in Admin
-                  and share the project with it — they fill the pack in
+                  and share the project with it. They fill the pack in
                   themselves, and it lands here as they type.
                 </p>
               ) : (

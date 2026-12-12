@@ -9,7 +9,7 @@ export type RacePerson = { id: string; name: string; color: string };
 
 /**
  * Team progress as a race: identical lanes, one finish line, order = standing.
- * Each lane says what that person is on right now; clicking it expands their
+ * Each lane says what that person is on right now; tapping it expands their
  * full goal checklist. Lane swaps animate FLIP-style (measured, transform-only)
  * so overtaking someone is visible without being a game. Quiet on purpose —
  * no badges, no confetti; the only reward for leading is being first.
@@ -108,7 +108,7 @@ export function RaceStandings({
               // so every status truncated to "on · Chat vs …" while the lane
               // beside it had 250px doing nothing. Stacking gives the sentence
               // the full width and the lane its own line.
-              className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-2 py-2.5 text-left transition-colors duration-150 hover:bg-raised/60 sm:flex-nowrap"
+              className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-2 py-2.5 text-start hover:bg-raised/60 sm:flex-nowrap touch:min-h-11 chrome pressable"
             >
               <span className="w-4 shrink-0 text-right font-mono text-xs text-faint">
                 {rank.get(person.id)}
@@ -151,7 +151,7 @@ export function RaceStandings({
                 {/* The finish line — same spot for everyone. */}
                 <span
                   aria-hidden
-                  className="absolute inset-y-[-3px] right-0 w-px bg-line-strong"
+                  className="absolute inset-y-[-3px] end-0 w-px bg-line-strong"
                 />
                 <span
                   style={{ width: `${pct}%`, backgroundColor: person.color }}
@@ -161,7 +161,7 @@ export function RaceStandings({
             </button>
 
             {isOpen && goalCount > 0 && (
-              <ul className="space-y-1 pb-2.5 pl-9 pr-8">
+              <ul className="space-y-1 pb-2.5 ps-9 pe-8">
                 {goals.map((goal) => {
                   const goalDone = done.has(`${goal.id}:${person.id}`);
                   const isCurrent = current?.id === goal.id;
@@ -181,7 +181,7 @@ export function RaceStandings({
                       </span>
                       <span
                         className={cn(
-                          "min-w-0 truncate",
+                          "min-w-0 truncate touch:line-clamp-2 touch:whitespace-normal",
                           goalDone ? "text-muted" : "text-ink"
                         )}
                       >

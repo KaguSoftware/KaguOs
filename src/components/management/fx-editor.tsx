@@ -67,7 +67,7 @@ export function FxEditor({
       <RateRow currency="USD" current={rates.USD} />
       <RateRow currency="EUR" current={rates.EUR} />
       <p className="text-xs text-faint">
-        Entered by hand and stored until changed — all TL totals use these.
+        Entered by hand and stored until changed. All TL totals use these.
         {updatedAt && ` Last change: ${formatDate(updatedAt)}.`}
       </p>
     </div>

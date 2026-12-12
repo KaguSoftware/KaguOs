@@ -71,7 +71,7 @@ export default async function NewProjectLinkPage({
   return (
     <CreatePage
       title="New link"
-      hint={`Something ${project.name}'s client can open for themselves — the build as it stands, not a description of it.`}
+      hint={`Something ${project.name}'s client can open for themselves: the build as it stands, not a description of it.`}
     >
       <NewProjectLinkForm projectId={id} phases={phases} />
     </CreatePage>

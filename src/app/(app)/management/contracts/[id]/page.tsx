@@ -15,6 +15,8 @@ import type { Contract } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Contract" };
 
+const BACK = "/management/finance?tab=contracts";
+
 export default async function ContractPage({
   params,
 }: {
@@ -34,14 +36,16 @@ export default async function ContractPage({
 
   return (
     <>
+      {/* Desktop's way back. On a phone the nav bar's back chevron (PageHeader
+          `back`) replaces it. */}
       <Link
-        href="/management/finance?tab=contracts"
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        href={BACK}
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All contracts
       </Link>
-      <PageHeader text title={contract.title} description={contract.client} />
+      <PageHeader text title={contract.title} description={contract.client} back={BACK} />
 
       <div className="grid max-w-3xl gap-6">
         <Panel>

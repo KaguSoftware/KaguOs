@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Loader2, Trash2, Upload } from "lucide-react";
 import {
@@ -10,7 +10,6 @@ import {
   removeContractFile,
   updateContract,
 } from "@/lib/actions/management";
-import type { ActionResult } from "@/lib/actions/account";
 import { createClient } from "@/lib/supabase/client";
 import { CreateForm } from "@/components/ui/create";
 import { Button, ConfirmButton, SubmitButton } from "@/components/ui/button";
@@ -21,6 +20,7 @@ import { SignedFileLink } from "@/components/ui/signed-file-link";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FileInput } from "@/components/ui/typed-inputs";
 import { cn } from "@/lib/utils";
+import { isTouchDevice } from "@/lib/use-touch";
 import type { Contract } from "@/lib/types";
 
 export const CONTRACT_STATUS_OPTIONS = [
@@ -31,6 +31,13 @@ export const CONTRACT_STATUS_OPTIONS = [
 ];
 
 function ContractFields({ contract }: { contract?: Contract }) {
+  // A new contract starts in its title, on desktop only: on a phone a focused
+  // field pops the keyboard over the form before anyone asked to type.
+  const titleRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!contract && !isTouchDevice()) titleRef.current?.focus();
+  }, [contract]);
+
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -40,7 +47,7 @@ function ContractFields({ contract }: { contract?: Contract }) {
             name="title"
             maxLength={200}
             defaultValue={contract?.title ?? ""}
-            autoFocus={!contract}
+            ref={titleRef}
           />
         </Field>
         <Field label="Client" htmlFor="contract-client">
@@ -171,9 +178,9 @@ export function ContractFilePanel({ contract }: { contract: Contract }) {
           <SignedFileLink
             bucket="contracts"
             path={contract.file_path}
-            className="inline-flex items-center gap-1.5 text-sm text-ink underline-offset-2 hover:text-primary-dim hover:underline"
+            className="pressable inline-flex min-w-0 items-center gap-1.5 text-sm text-ink underline-offset-2 [overflow-wrap:anywhere] hover:text-primary-dim hover:underline touch:min-h-11"
           >
-            <FileText className="size-4 text-faint" aria-hidden />
+            <FileText className="size-4 shrink-0 text-faint" aria-hidden />
             {fileName || "contract file"}
           </SignedFileLink>
           <ConfirmButton

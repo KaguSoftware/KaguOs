@@ -67,46 +67,38 @@ export function StageJump({ milestones }: { milestones: Milestone[] }) {
 
   return (
     <>
-      {/* Portaled to <body>, and that is load-bearing rather than tidiness: the
-          page wrapper carries `animate-page-in` with fill-mode both, so its
-          final `translateY(0)` sticks around forever — and ANY transform makes
-          that element the containing block for `fixed` children. Rendered in
-          place, the pill anchors to the bottom of the whole document instead of
-          the bottom of the screen.
-
-          Gating on `railHidden` also keeps createPortal off the server: it only
-          ever flips inside an effect. md:hidden throughout — above that the
+      {/* Gating on `railHidden` keeps the pill off the first screen, where the
+          rail is the thing you're already looking at. It sits above the phone
+          tab bar: --tabbar-h already includes the safe-area inset and drops to
+          0px while the keyboard is open. md:hidden throughout: above that the
           rail is sticky and already does this job. */}
-      {railHidden &&
-        createPortal(
-          <div
-            // pointer-events-none on the wrapper so the strip of screen either
-            // side of the pill stays tappable — a full-width invisible bar over
-            // the last rows of the page would eat every tap that missed.
-            className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden"
+      {railHidden && (
+        <div
+          // pointer-events-none on the wrapper so the strip of screen either
+          // side of the pill stays tappable: a full-width invisible bar over
+          // the last rows of the page would eat every tap that missed.
+          className="pointer-events-none fixed inset-x-0 bottom-[var(--tabbar-h)] z-30 flex justify-center px-4 pb-4 md:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            className="chrome pressable pointer-events-auto flex min-h-11 max-w-full items-center gap-2.5 rounded-full border border-line-strong bg-raised/90 py-2 ps-2 pe-3.5 shadow-lg backdrop-blur-md active:scale-[0.98] motion-safe:animate-[sheet-up_180ms_var(--ease-mac)_both]"
           >
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-line-strong bg-raised/90 py-2 pl-2 pr-3.5 shadow-lg backdrop-blur-md transition-transform duration-150 ease-mac active:scale-[0.98] motion-safe:animate-[sheet-up_180ms_var(--ease-mac)_both] motion-reduce:transition-none"
-            >
-              <StageNode milestone={here} index={hereIndex} current />
-              <span className="min-w-0 truncate text-[calc(13px*var(--text-scale,1))] font-medium text-ink">
-                {here.title}
-              </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-faint">
-                {cleared}/{milestones.length}
-              </span>
-              <span className="sr-only">
-                Stage {hereIndex + 1} of {milestones.length}. Open the stage
-                list.
-              </span>
-            </button>
-          </div>,
-          document.body
-        )}
+            <StageNode milestone={here} index={hereIndex} current />
+            <span className="min-w-0 truncate text-[calc(13px*var(--text-scale,1))] font-medium text-ink">
+              {here.title}
+            </span>
+            <span className="shrink-0 font-mono text-xs tabular-nums text-faint">
+              {cleared}/{milestones.length}
+            </span>
+            <span className="sr-only">
+              Stage {hereIndex + 1} of {milestones.length}. Open the stage list.
+            </span>
+          </button>
+        </div>
+      )}
 
       {open && (
         <StageSheet
@@ -299,7 +291,7 @@ function StageSheet({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="-mr-1 rounded-md p-1 text-muted transition-colors duration-150 hover:bg-raised hover:text-ink"
+              className="chrome pressable -me-1 flex size-11 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink md:size-8"
             >
               <X className="size-4" aria-hidden />
             </button>

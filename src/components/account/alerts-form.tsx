@@ -1,9 +1,18 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { Volume2 } from "lucide-react";
 import { playChime, primeChime, useAlertPrefs } from "@/lib/chat-alerts";
 import { Checkbox } from "@/components/ui/checkbox";
-import { buttonClasses } from "@/lib/utils";
+import { isNativeApp } from "@/lib/native-bridge";
+import { buttonClasses, cn } from "@/lib/utils";
+
+// isNativeApp() reads window, so it is a client-only fact: false on the server
+// and during hydration, then the real answer, with no mismatch.
+const subscribeNever = () => () => {};
+function useNativeApp() {
+  return useSyncExternalStore(subscribeNever, isNativeApp, () => false);
+}
 
 /**
  * Where message alerts live once the one-time prompt on Messages is gone.
@@ -16,39 +25,51 @@ import { buttonClasses } from "@/lib/utils";
  * chat drafts, and the copy has to carry that, or "I turned this off" becomes a
  * bug report from the other machine.
  *
+ * Inside the iOS/Android app the browser notification block does not apply
+ * (permission, and the way back from a denial, belong to the OS and live in the
+ * app settings panel below), so it is hidden there; only the chime stays.
+ *
  * A denied permission is a dead end from here: browsers give a page no way back,
  * by design. All this can do is name the place that can.
  */
 export function ChatAlertsForm() {
   const { sound, permission, setSound, ask } = useAlertPrefs();
+  const native = useNativeApp();
 
   return (
     <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <p className="text-sm text-ink">Desktop notifications</p>
-          <p className="mt-0.5 text-[calc(13px*var(--text-scale,1))] text-faint">
-            {permission === "granted"
-              ? "On. New messages show as a banner when KaguOs isn't in front of you."
-              : permission === "denied"
-                ? "Blocked for this site. Your browser's site settings are the only place that can undo that."
-                : permission === "unsupported"
-                  ? "This browser doesn't support desktop notifications."
-                  : "Off. A banner when a message arrives while you're in another window."}
-          </p>
+      {!native && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <p className="text-sm text-ink">Desktop notifications</p>
+            <p className="mt-0.5 text-[calc(13px*var(--text-scale,1))] text-faint">
+              {permission === "granted"
+                ? "On. New messages show as a banner when KaguOs isn't in front of you."
+                : permission === "denied"
+                  ? "Blocked for this site. Your browser's site settings are the only place that can undo that."
+                  : permission === "unsupported"
+                    ? "This browser doesn't support desktop notifications."
+                    : "Off. A banner when a message arrives while you're in another window."}
+            </p>
+          </div>
+          {permission === "default" && (
+            <button
+              type="button"
+              onClick={() => void ask()}
+              className={buttonClasses("outline", "sm")}
+            >
+              Turn on
+            </button>
+          )}
         </div>
-        {permission === "default" && (
-          <button
-            type="button"
-            onClick={() => void ask()}
-            className={buttonClasses("outline", "sm")}
-          >
-            Turn on
-          </button>
-        )}
-      </div>
+      )}
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line pt-4">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-x-4 gap-y-2",
+          !native && "border-t border-line pt-4",
+        )}
+      >
         <div className="min-w-0">
           <Checkbox
             checked={sound}
@@ -57,7 +78,8 @@ export function ChatAlertsForm() {
             className="text-ink"
           />
           <p className="mt-0.5 text-[calc(13px*var(--text-scale,1))] text-faint">
-            Plays unless you already have that conversation open in front of you.
+            Plays unless you already have that conversation open in front of
+            you.
           </p>
         </div>
         {/* Hearing it is the only way to judge it — and this click is a user
@@ -76,9 +98,15 @@ export function ChatAlertsForm() {
         </button>
       </div>
 
-      <p className="border-t border-line pt-3 text-xs text-faint">
-        Both settings apply to this browser only — each device you sign in on has
-        its own.
+      <p
+        className={cn(
+          "text-xs text-faint",
+          !native && "border-t border-line pt-3",
+        )}
+      >
+        {native
+          ? "This setting applies to this device only."
+          : "Both settings apply to this browser only, each device you sign in on has its own."}
       </p>
     </div>
   );

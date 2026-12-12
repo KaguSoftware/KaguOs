@@ -91,7 +91,7 @@ function CampaignRow({
                 href={campaign.url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-faint hover:text-ink"
+                className="pressable grid place-items-center text-faint hover:text-ink touch:-my-3 touch:size-11"
               >
                 <ExternalLink className="size-3.5" aria-hidden />
                 <span className="sr-only">Open campaign link</span>
@@ -209,7 +209,7 @@ function Retro({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="text-[calc(13px*var(--text-scale,1))] text-faint underline-offset-2 transition-colors duration-150 hover:text-muted hover:underline"
+        className="chrome pressable text-[calc(13px*var(--text-scale,1))] text-faint underline-offset-2 transition-colors duration-150 hover:text-muted hover:underline touch:min-h-11"
       >
         {hasRetro ? "Show retro" : "Add a retro"}
       </button>

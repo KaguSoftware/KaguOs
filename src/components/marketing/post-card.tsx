@@ -54,7 +54,7 @@ export function PostCard({
         <div className="min-w-0 flex-1">
           <Link
             href={`/marketing/posts/${post.id}`}
-            className="text-sm font-medium text-ink underline-offset-2 hover:text-primary-dim hover:underline"
+            className="pressable text-sm font-medium break-words text-ink underline-offset-2 hover:text-primary-dim hover:underline"
           >
             {post.title}
           </Link>
@@ -81,7 +81,7 @@ export function PostCard({
             href={post.url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-muted hover:text-ink"
+            className="pressable relative inline-flex items-center gap-1 text-muted hover:text-ink touch:after:absolute touch:after:-inset-y-3 touch:after:inset-x-0 touch:after:content-['']"
           >
             View post
             <ExternalLink className="size-3" aria-hidden />
@@ -102,7 +102,7 @@ export function PostCard({
               });
             }}
             className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[calc(13px*var(--text-scale,1))] text-muted",
+              "chrome pressable inline-flex h-7 items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[calc(13px*var(--text-scale,1))] text-muted touch:h-11 touch:px-4",
               "transition-[color,background-color,border-color,transform] duration-150 ease-mac",
               "hover:bg-raised hover:text-ink active:scale-[0.98]",
               "disabled:pointer-events-none disabled:opacity-50"

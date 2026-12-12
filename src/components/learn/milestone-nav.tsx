@@ -123,7 +123,7 @@ export function MilestoneNav({ milestones }: { milestones: Milestone[] }) {
                   // clipping and dragging the page's scroll width out to the
                   // last stop's offset. Anchoring it inside the stop keeps the
                   // overflow where it belongs.
-                  className="relative block cursor-pointer rounded-md py-1 transition-colors duration-150 ease-mac hover:bg-raised/40 motion-reduce:transition-none"
+                  className="chrome pressable relative block cursor-pointer rounded-md py-1 hover:bg-raised/40"
                 >
                   <span aria-hidden className="flex items-center">
                     <span

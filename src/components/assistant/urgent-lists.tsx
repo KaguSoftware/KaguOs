@@ -28,15 +28,14 @@ export function UrgentMarksList({ marks: initial }: { marks: UrgentMark[] }) {
     return <p className="text-[13px] text-faint">Nothing marked yet. Use &ldquo;Mark urgent&rdquo; on a debug task, project or idea.</p>;
   }
   return (
-    <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+    <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
       {marks.map((m) => (
-        <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
-          <div className="min-w-0 flex-1">
-            <Link href={m.url} className="block truncate text-[15px] text-ink hover:text-primary-dim">
-              {m.label}
-            </Link>
-            <p className="text-xs text-faint">{ENTITY_LABELS[m.entity] ?? m.entity} · since {when(m.created_at)}</p>
-          </div>
+        <li key={m.id} className="flex items-center gap-1 ps-3 pe-1">
+          {/* The whole two-line cell is the link, not just the title. */}
+          <Link href={m.url} className="pressable min-w-0 flex-1 py-2.5 hover:text-primary-dim">
+            <span className="block text-[15px] text-ink max-md:line-clamp-2 md:truncate">{m.label}</span>
+            <span className="block text-xs text-faint">{ENTITY_LABELS[m.entity] ?? m.entity} · since {when(m.created_at)}</span>
+          </Link>
           <Button
             size="sm"
             variant="ghost"
@@ -63,20 +62,24 @@ export function UrgentMarksList({ marks: initial }: { marks: UrgentMark[] }) {
 export function UrgentAlertsList({ alerts, names }: { alerts: UrgentAlert[]; names: Record<string, string> }) {
   if (alerts.length === 0) return <p className="text-[13px] text-faint">No urgent alerts yet.</p>;
   return (
-    <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+    <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
       {alerts.map((a) => (
-        <li key={a.id} className="px-3 py-2.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <Link href={a.url} className="min-w-0 truncate text-[15px] text-ink hover:text-primary-dim">
-              {a.source === "self" ? "From your Mac" : (a.title ?? "Urgent")}
-            </Link>
-            <span className="shrink-0 text-xs text-faint">{when(a.created_at)}</span>
-          </div>
-          {a.body && <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{a.body}</p>}
-          <p className="mt-0.5 text-xs text-faint">
-            {a.source === "coworker" && a.sender_id ? `${names[a.sender_id] ?? "A coworker"} · ` : ""}
-            {a.devices === 0 ? "No device registered" : `Sent to ${a.devices} ${a.devices === 1 ? "device" : "devices"}`}
-          </p>
+        <li key={a.id}>
+          {/* The whole cell is the link. On a phone the time moves to the last line so the title gets the full width. */}
+          <Link href={a.url} className="pressable block px-3 py-2.5 hover:bg-raised">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 text-[15px] text-ink max-md:line-clamp-2 md:truncate">
+                {a.source === "self" ? "From your Mac" : (a.title ?? "Urgent")}
+              </span>
+              <span className="shrink-0 text-xs text-faint max-md:hidden">{when(a.created_at)}</span>
+            </div>
+            {a.body && <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{a.body}</p>}
+            <p className="mt-0.5 text-xs text-faint">
+              <span className="md:hidden">{when(a.created_at)} · </span>
+              {a.source === "coworker" && a.sender_id ? `${names[a.sender_id] ?? "A coworker"} · ` : ""}
+              {a.devices === 0 ? "No device registered" : `Sent to ${a.devices} ${a.devices === 1 ? "device" : "devices"}`}
+            </p>
+          </Link>
         </li>
       ))}
     </ul>

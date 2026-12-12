@@ -17,11 +17,12 @@ import {
 } from "@/lib/actions/marketing";
 import { CAMPAIGN_STATUS_OPTIONS, CHANNEL_OPTIONS } from "@/lib/options";
 import { POST_STATUS_LABELS } from "@/lib/posts";
+import { isTouchDevice } from "@/lib/use-touch";
 
 const CURRENCY_OPTIONS = [
-  { value: "TRY", label: "TRY — Turkish lira" },
-  { value: "USD", label: "USD — US dollar" },
-  { value: "EUR", label: "EUR — Euro" },
+  { value: "TRY", label: "TRY, Turkish lira" },
+  { value: "USD", label: "USD, US dollar" },
+  { value: "EUR", label: "EUR, Euro" },
 ];
 
 const ENGAGEMENT_OPTIONS = [
@@ -46,7 +47,7 @@ export function NewClientForm() {
       onDone={() => router.push("/marketing")}
     >
       <Field label="Name" htmlFor="client-name">
-        <Input id="client-name" name="name" maxLength={120} autoFocus />
+        <Input id="client-name" name="name" maxLength={120} autoFocus={!isTouchDevice()} />
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -93,7 +94,7 @@ export function NewClientForm() {
       <Field
         label="Ad account"
         htmlFor="client-ad-account"
-        hint="Whose card gets charged for their ads. Their own, normally — we just manage it."
+        hint="Whose card gets charged for their ads. Their own, normally; we just manage it."
       >
         <Dropdown
           id="client-ad-account"
@@ -155,7 +156,7 @@ export function NewPostForm({
       </Field>
 
       <Field label="Title" htmlFor="post-title">
-        <Input id="post-title" name="title" maxLength={200} autoFocus />
+        <Input id="post-title" name="title" maxLength={200} autoFocus={!isTouchDevice()} />
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -351,7 +352,7 @@ export function NewCampaignForm({
       </Field>
 
       <Field label="Name" htmlFor="campaign-name">
-        <Input id="campaign-name" name="name" maxLength={160} autoFocus />
+        <Input id="campaign-name" name="name" maxLength={160} autoFocus={!isTouchDevice()} />
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">

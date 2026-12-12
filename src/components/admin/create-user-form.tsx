@@ -92,7 +92,7 @@ export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
                             aria-pressed={kind === option}
                             onClick={() => setKind(option)}
                             className={cn(
-                                "px-3 py-1.5 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150",
+                                "chrome pressable px-3 py-1.5 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 touch:min-h-11 touch:px-5",
                                 kind === option
                                     ? "bg-raised text-ink"
                                     : "text-faint hover:text-muted"

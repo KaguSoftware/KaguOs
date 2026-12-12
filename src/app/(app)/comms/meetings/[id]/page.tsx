@@ -40,7 +40,7 @@ export default async function EditMeetingPage({
   }));
 
   return (
-    <CreatePage title="Edit meeting" hint="Correct the record — everyone in Comms sees it.">
+    <CreatePage title="Edit meeting" hint="Correct the record. Everyone in Comms sees it.">
       <MeetingForm members={members} meeting={meeting as CommsMeeting} />
     </CreatePage>
   );

@@ -26,10 +26,11 @@ import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { type BadgeTone } from "@/components/ui/badge";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { EmailInput, UrlInput } from "@/components/ui/typed-inputs";
 import { useAction } from "@/lib/use-action";
+import { isTouchDevice } from "@/lib/use-touch";
 import { formatDate } from "@/lib/utils";
 import type {
   Contact,
@@ -129,7 +130,7 @@ export function NewContactForm({
       onCancel={() => router.back()}
     >
       <Field label="Name" htmlFor="c-name">
-        <Input id="c-name" name="name" maxLength={160} autoFocus />
+        <Input id="c-name" name="name" maxLength={160} autoFocus={!isTouchDevice()} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Company" htmlFor="c-company">
@@ -149,10 +150,10 @@ export function NewContactForm({
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Email" htmlFor="c-email">
-          <EmailInput id="c-email" name="email" />
+          <EmailInput id="c-email" name="email" autoCapitalize="none" />
         </Field>
         <Field label="Phone" htmlFor="c-phone">
-          <Input id="c-phone" name="phone" maxLength={40} />
+          <Input id="c-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={40} />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -204,17 +205,27 @@ export function EditContactPanel({ contact }: { contact: Contact }) {
           {contact.email && (
             <p className="text-muted">
               <span className="text-faint">Email · </span>
-              {contact.email}
+              <a
+                href={`mailto:${contact.email}`}
+                className="break-all text-ink underline-offset-2 hover:underline"
+              >
+                {contact.email}
+              </a>
             </p>
           )}
           {contact.phone && (
             <p className="text-muted">
               <span className="text-faint">Phone · </span>
-              {contact.phone}
+              <a
+                href={`tel:${contact.phone.replace(/[^+\d]/g, "")}`}
+                className="text-ink underline-offset-2 hover:underline"
+              >
+                {contact.phone}
+              </a>
             </p>
           )}
           {contact.notes && (
-            <p className="max-w-[70ch] whitespace-pre-wrap pt-1 text-muted">
+            <p className="max-w-[70ch] whitespace-pre-wrap break-words pt-1 text-muted">
               {contact.notes}
             </p>
           )}
@@ -239,10 +250,10 @@ export function EditContactPanel({ contact }: { contact: Contact }) {
           <Input value={d.company} onChange={(e) => setD({ ...d, company: e.target.value })} maxLength={160} />
         </Field>
         <Field label="Email">
-          <Input value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} />
+          <EmailInput value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} autoCapitalize="none" />
         </Field>
         <Field label="Phone">
-          <Input value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} maxLength={40} />
+          <Input type="tel" inputMode="tel" autoComplete="tel" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} maxLength={40} />
         </Field>
       </div>
       <Field label="Notes">
@@ -288,7 +299,7 @@ export function ContactLinks({
     <div className="p-4">
       {links.length === 0 && !adding ? (
         <p className="py-2 text-[calc(13px*var(--text-scale,1))] text-faint">
-          No linked resources yet — deals, docs, drives, threads.
+          No linked resources yet: deals, docs, drives, threads.
         </p>
       ) : (
         <ul className="divide-y divide-line">
@@ -300,15 +311,15 @@ export function ContactLinks({
                     href={l.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-ink underline-offset-2 hover:text-primary-dim hover:underline"
+                    className="inline-flex max-w-full items-center gap-1.5 break-all text-sm font-medium text-ink underline-offset-2 hover:text-primary-dim hover:underline"
                   >
                     {l.label}
                     <ExternalLink className="size-3 text-faint" aria-hidden />
                   </a>
                 ) : (
-                  <p className="text-sm font-medium text-ink">{l.label}</p>
+                  <p className="break-words text-sm font-medium text-ink">{l.label}</p>
                 )}
-                {l.note && <p className="mt-0.5 text-xs text-faint">{l.note}</p>}
+                {l.note && <p className="mt-0.5 break-words text-xs text-faint">{l.note}</p>}
               </div>
               <ConfirmButton
                 size="sm"
@@ -343,9 +354,9 @@ export function ContactLinks({
             });
           }}
         >
-          <Input name="label" placeholder="Label (e.g. Proposal, Drive folder)" maxLength={160} autoFocus />
-          <UrlInput name="url" placeholder="URL (optional)" />
-          <Input name="note" placeholder="Note (optional)" />
+          <Input name="label" placeholder="Label (e.g. Proposal, Drive folder)" maxLength={160} autoFocus={!isTouchDevice()} enterKeyHint="next" />
+          <UrlInput name="url" placeholder="URL (optional)" autoCapitalize="none" enterKeyHint="next" />
+          <Input name="note" placeholder="Note (optional)" enterKeyHint="done" />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>
               Cancel
@@ -385,7 +396,7 @@ export function ContactInteractions({
     <div className="p-4">
       {interactions.length === 0 && !adding ? (
         <p className="py-2 text-[calc(13px*var(--text-scale,1))] text-faint">
-          No interactions logged yet — record the first call, email, or meeting.
+          No interactions logged yet. Record the first call, email, or meeting.
         </p>
       ) : (
         <ol className="space-y-3">
@@ -416,21 +427,22 @@ export function ContactInteractions({
                       )}
                     </p>
                     {canDelete && (
-                      <button
-                        type="button"
+                      <ConfirmButton
+                        variant="ghost"
+                        size="sm"
+                        confirmLabel="Delete this interaction?"
                         disabled={pending}
-                        onClick={() =>
+                        aria-label="Delete interaction"
+                        className="-my-1 h-8 min-w-8 px-2 text-faint hover:text-danger touch:size-11 touch:px-0"
+                        onConfirm={() =>
                           run(() => deleteInteraction(it.id, contactId), {
                             success: "Interaction removed.",
                             onSuccess: () => router.refresh(),
                           })
                         }
-                        title="Delete"
-                        aria-label="Delete interaction"
-                        className="text-faint transition-colors duration-150 hover:text-danger disabled:opacity-50"
                       >
                         <Trash2 className="size-3.5" aria-hidden />
-                      </button>
+                      </ConfirmButton>
                     )}
                   </div>
                   <p className="mt-0.5 max-w-[70ch] whitespace-pre-wrap text-sm text-ink">
@@ -471,7 +483,8 @@ export function ContactInteractions({
             name="summary"
             rows={3}
             placeholder="What happened? (agreed scope, sent quote, left voicemail…)"
-            autoFocus
+            autoFocus={!isTouchDevice()}
+            enterKeyHint="enter"
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { notFound } from "next/navigation";
 import { requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
@@ -70,14 +70,17 @@ export default async function ContactPage({
 
   return (
     <>
+      {/* Phone: the nav bar's back chevron. Desktop keeps a text link, since
+          the sidebar doesn't say "back to the list". */}
       <Link
         href="/comms"
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:in-data-[shell=app]:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All contacts
       </Link>
       <PageHeader
+        back="/comms"
         title={c.name}
         text
         description={c.company ?? (c.kind === "client" ? "Client" : "Lead")}

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { canAccess, getSessionContext, requireSection } from "@/lib/data/session";
 import { getPresence } from "@/lib/data/presence";
 import {
@@ -14,7 +13,7 @@ import { getMembersMap } from "@/lib/data/members";
 import { DmHeader } from "@/components/messages/dm-header";
 import { MessageThread } from "@/components/messages/thread";
 import { GROUP_HINT, GROUP_LABEL, GROUP_THREAD } from "@/lib/messages-shared";
-import { RiseText } from "@/components/ui/rise-text";
+import { PageHeader } from "@/components/shell/page-header";
 
 /**
  * Name the tab after who you're talking to. Every thread's tab said "Messages",
@@ -131,44 +130,41 @@ export default async function MessageThreadPage({
     // just fills its column. min-h-96 is gone too — on a short viewport with the
     // keyboard open it forced the PAGE to scroll instead of the message list.
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* The thread's name at display size, rising each time you switch —
-          this page re-keys per [userId], so the mount IS the switch. */}
-      <header className="flex items-end gap-3 border-b border-line pb-4 pt-6 md:pt-8">
-        <Link
-          href="/messages"
-          aria-label="Back to conversations"
-          // Only a phone needs this: on md+ the list is right there beside us.
-          className="mb-1 rounded-md p-1.5 text-faint transition-colors duration-150 hover:bg-raised hover:text-ink md:hidden"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-        </Link>
-        {isGroup ? (
-          <>
+      {/* One header, not two: on a phone the thread's name, the back chevron
+          and its actions go up into the nav bar (PageHeader), and the display
+          header below is desktop only. The DM's DmHeader does both halves
+          itself, because its presence line is live client state. */}
+      {isGroup ? (
+        <>
+          {/* md:hidden keeps PageHeader's desktop block out; desktop has the
+              display header right below. */}
+          <div className="md:hidden">
+            <PageHeader title={GROUP_LABEL} back="/messages" />
+          </div>
+          <header className="flex items-end gap-3 border-b border-line pb-4 pt-6 max-md:hidden md:pt-8">
             <div className="min-w-0">
-              <h1 className="text-[calc(28px*var(--text-scale,1))] leading-none font-semibold uppercase tracking-[-0.04em] text-ink md:text-[calc(36px*var(--text-scale,1))]">
-                <RiseText innerClassName="truncate">{GROUP_LABEL}</RiseText>
+              <h1 className="truncate pb-[0.08em] text-[calc(28px*var(--text-scale,1))] leading-none font-semibold uppercase tracking-[-0.04em] text-ink md:text-[calc(36px*var(--text-scale,1))]">
+                {GROUP_LABEL}
               </h1>
               <p className="mt-1.5 flex items-center gap-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
                 <Users className="size-3.5" aria-hidden />
                 {GROUP_HINT}
               </p>
             </div>
-          </>
-        ) : (
-          // Client island: carries the LIVE presence dot + label, which the
-          // list pane provides on desktop but mobile hides while in a thread.
-          <DmHeader
-            meId={ctx.userId}
-            partnerId={userId}
-            name={partner!.name}
-            color={partner!.color}
-            statusEmoji={person?.status_emoji ?? null}
-            statusText={person?.status_text ?? null}
-            former={former}
-            blocked={blocked}
-          />
-        )}
-      </header>
+          </header>
+        </>
+      ) : (
+        <DmHeader
+          meId={ctx.userId}
+          partnerId={userId}
+          name={partner!.name}
+          color={partner!.color}
+          statusEmoji={person?.status_emoji ?? null}
+          statusText={person?.status_text ?? null}
+          former={former}
+          blocked={blocked}
+        />
+      )}
       <MessageThread
         initialMessages={thread.messages}
         initialHasOlder={thread.hasOlder}

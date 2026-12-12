@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 /**
@@ -131,14 +134,16 @@ export function ChipRow({
   value,
   onChange,
   ariaLabel,
+  className,
 }: {
   options: { value: string; label: string; count?: number }[];
   value: string;
   onChange: (value: string) => void;
   ariaLabel: string;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={ariaLabel}>
+    <div className={cn("flex flex-wrap items-center gap-1", className)} role="group" aria-label={ariaLabel}>
       {options.map((opt) => {
         const selected = opt.value === value;
         return (
@@ -148,7 +153,10 @@ export function ChipRow({
             aria-pressed={selected}
             onClick={() => onChange(selected && opt.value ? "" : opt.value)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors duration-150",
+              "chrome pressable inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors duration-150",
+              // Touch: a 36px chip with a 44px hit area (the ::after reaches
+              // 4px above and below), same recipe as the small Button.
+              "touch:relative touch:h-9 touch:px-3.5 touch:text-[calc(13px*var(--text-scale,1))] touch:after:absolute touch:after:-inset-y-1 touch:after:inset-x-0 touch:after:content-['']",
               selected
                 ? "border-primary/40 bg-primary/10 text-primary-dim"
                 : "border-line text-muted hover:border-line-strong hover:text-ink"
@@ -176,6 +184,12 @@ export function ChipRow({
  * The full filter toolbar: search + status chips + sector/type/owner/sort
  * dropdowns + a clear affordance. Composable — callers pass the option lists
  * that make sense for their tab (Projects vs Ideas differ on status + sort).
+ *
+ * Below md the four dropdowns would stack full width before any content, so
+ * they move into a Sheet behind one "Filter" button next to the search (its
+ * badge counts the sheet's filters that are on). Search and the status chips
+ * stay inline; the chips scroll sideways on one line. Same state, same URL:
+ * the sheet's controls call the same `set`.
  */
 export function FilterBar({
   filters,
@@ -199,6 +213,7 @@ export function FilterBar({
   totalCount: number;
 }) {
   const { state, set, active, clear } = filters;
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const sectorWithAll = useMemo(
     () => [{ value: "", label: "All sectors" }, ...sectorOptions],
@@ -208,6 +223,18 @@ export function FilterBar({
     () => [{ value: "", label: "All types" }, ...typeOptions],
     [typeOptions]
   );
+  const ownerOptions = [
+    { value: "", label: "Anyone" },
+    { value: "me", label: "Mine" },
+  ];
+
+  // What the phone's Filter button hides: the filters inside its sheet.
+  // (Search and status are visible inline, so they don't count.)
+  const sheetCount =
+    Number(Boolean(state.sector)) +
+    Number(Boolean(state.type)) +
+    Number(showOwner && Boolean(state.owner));
+  const idBase = useId();
 
   return (
     <div className="mb-4 space-y-3">
@@ -218,6 +245,7 @@ export function FilterBar({
             aria-hidden
           />
           <Input
+            enterKeyHint="search"
             value={state.q}
             onChange={(e) => set({ q: e.target.value })}
             placeholder={searchPlaceholder}
@@ -225,35 +253,47 @@ export function FilterBar({
             className="pl-8"
           />
         </div>
+        <Button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
+          className="md:hidden"
+        >
+          <SlidersHorizontal className="size-4" aria-hidden />
+          Filter
+          {sheetCount > 0 && (
+            <span className="grid min-w-5 place-items-center rounded-full bg-primary/15 px-1.5 font-mono text-xs tabular-nums text-primary-dim">
+              {sheetCount}
+            </span>
+          )}
+        </Button>
         <Dropdown
           options={sortOptions}
           value={state.sort}
           onChange={(v) => set({ sort: v })}
-          className="w-full sm:w-44"
+          className="w-full max-md:hidden sm:w-44"
         />
         <Dropdown
           options={sectorWithAll}
           value={state.sector}
           onChange={(v) => set({ sector: v })}
           placeholder="All sectors"
-          className="w-full sm:w-40"
+          className="w-full max-md:hidden sm:w-40"
         />
         <Dropdown
           options={typeWithAll}
           value={state.type}
           onChange={(v) => set({ type: v })}
           placeholder="All types"
-          className="w-full sm:w-40"
+          className="w-full max-md:hidden sm:w-40"
         />
         {showOwner && (
           <Dropdown
-            options={[
-              { value: "", label: "Anyone" },
-              { value: "me", label: "Mine" },
-            ]}
+            options={ownerOptions}
             value={state.owner}
             onChange={(v) => set({ owner: v })}
-            className="w-full sm:w-32"
+            className="w-full max-md:hidden sm:w-32"
           />
         )}
       </div>
@@ -264,6 +304,7 @@ export function FilterBar({
           value={state.status}
           onChange={(v) => set({ status: v })}
           ariaLabel="Filter by status"
+          className="max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:py-1 scrollbar-none"
         />
         <div className="flex items-center gap-3">
           {active && (
@@ -275,7 +316,7 @@ export function FilterBar({
             <button
               type="button"
               onClick={clear}
-              className="inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink"
+              className="chrome pressable inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink touch:min-h-11 touch:px-2 touch:text-xs"
             >
               <X className="size-3" aria-hidden />
               Clear
@@ -283,6 +324,75 @@ export function FilterBar({
           )}
         </div>
       </div>
+
+      <Sheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title="Filter"
+        footer={
+          <div className="flex gap-2">
+            {sheetCount > 0 && (
+              <Button
+                type="button"
+                onClick={() => set({ sector: "", type: "", owner: "" })}
+              >
+                Reset
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="primary"
+              className="flex-1"
+              onClick={() => setSheetOpen(false)}
+            >
+              Done
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4 pb-2">
+          <Field label="Sort by" htmlFor={`${idBase}-sort`}>
+            <Dropdown
+              id={`${idBase}-sort`}
+              options={sortOptions}
+              value={state.sort}
+              onChange={(v) => set({ sort: v })}
+              className="w-full"
+            />
+          </Field>
+          <Field label="Sector" htmlFor={`${idBase}-sector`}>
+            <Dropdown
+              id={`${idBase}-sector`}
+              options={sectorWithAll}
+              value={state.sector}
+              onChange={(v) => set({ sector: v })}
+              placeholder="All sectors"
+              className="w-full"
+            />
+          </Field>
+          <Field label="Type" htmlFor={`${idBase}-type`}>
+            <Dropdown
+              id={`${idBase}-type`}
+              options={typeWithAll}
+              value={state.type}
+              onChange={(v) => set({ type: v })}
+              placeholder="All types"
+              className="w-full"
+            />
+          </Field>
+          {showOwner && (
+            <Field label="Owner" htmlFor={`${idBase}-owner`}>
+              <Dropdown
+                id={`${idBase}-owner`}
+                options={ownerOptions}
+                value={state.owner}
+                onChange={(v) => set({ owner: v })}
+                className="w-full"
+              />
+            </Field>
+          )}
+        </div>
+      </Sheet>
     </div>
   );
 }

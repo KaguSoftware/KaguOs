@@ -78,13 +78,13 @@ export function StageRail({
             {href ? (
               <a
                 href={`${href}#stage-${stop.id}`}
-                // 44px hit area around a 10px dot, without the dot moving.
-                className="flex size-6 items-center justify-center rounded-full transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dim"
+                // 44px hit area on touch around a 10px dot, without the dot moving.
+                className="pressable relative flex size-6 items-center justify-center rounded-full transition-colors duration-150 hover:bg-raised touch:after:absolute touch:after:-inset-2.5 touch:after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dim"
                 title={stop.title}
               >
                 <span className="sr-only">
                   {stop.title}
-                  {stop.done ? " — cleared" : stop.current ? " — you're here" : ""}
+                  {stop.done ? ", cleared" : stop.current ? ", you're here" : ""}
                 </span>
                 {mark}
               </a>

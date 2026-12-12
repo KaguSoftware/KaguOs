@@ -94,7 +94,7 @@ export function ClientSettings({
           <Field
             label="Engagement"
             htmlFor="client-engagement"
-            hint="Change it freely — nothing downstream depends on the answer yet."
+            hint="Change it freely; nothing downstream depends on the answer yet."
           >
             <Dropdown
               id="client-engagement"
@@ -120,7 +120,7 @@ export function ClientSettings({
             <Field
               label="Videos a month"
               htmlFor="client-deliverables"
-              hint="What the retainer owes them. Saved when you click away."
+              hint="What the retainer owes them. Saved when you leave the field."
             >
               <NumberInput
                 id="client-deliverables"
@@ -179,7 +179,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline gap-3">
       <span className="w-32 shrink-0 text-[calc(13px*var(--text-scale,1))] text-muted">{label}</span>
-      <span className="text-[calc(13px*var(--text-scale,1))] text-ink">{value}</span>
+      <span className="min-w-0 break-words text-[calc(13px*var(--text-scale,1))] text-ink">{value}</span>
     </div>
   );
 }

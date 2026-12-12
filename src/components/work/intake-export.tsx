@@ -148,7 +148,7 @@ export function IntakeExport({
           Machine-readable copies of what the client typed. CSV headers are the{" "}
           <span className="font-mono text-faint">column keys</span>, not the
           labels, so each file maps straight onto a table. Start from the JSON
-          bundle if you are writing an import script — it carries the column
+          bundle if you are writing an import script: it carries the column
           definitions as well as the data.
         </p>
 
@@ -165,7 +165,7 @@ export function IntakeExport({
 
         {nothingYet ? (
           <p className="text-[calc(13px*var(--text-scale,1))] text-faint">
-            Nothing to export yet — the client hasn&apos;t answered anything.
+            Nothing to export yet. The client hasn&apos;t answered anything.
           </p>
         ) : (
           <div className="rounded-md border border-line">
@@ -186,10 +186,12 @@ export function IntakeExport({
                     aria-hidden
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[calc(13px*var(--text-scale,1))] text-ink">
+                    {/* Phone: wrap rather than truncate, so the keys (the
+                        thing an importer needs) can be read in full. */}
+                    <span className="block truncate text-[calc(13px*var(--text-scale,1))] text-ink max-md:whitespace-normal max-md:break-words">
                       {table.title}
                     </span>
-                    <span className="block truncate font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+                    <span className="block truncate font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint max-md:whitespace-normal max-md:break-all">
                       {table.columns.map((column) => column.key).join(" · ")}
                     </span>
                   </span>
@@ -214,7 +216,7 @@ export function IntakeExport({
 
         {filledTables.length > 0 && (
           <p className="font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
-            Files are UTF-8 with a BOM — Excel reads the Arabic correctly
+            Files are UTF-8 with a BOM, so Excel reads the Arabic correctly
           </p>
         )}
       </div>

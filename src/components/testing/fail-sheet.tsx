@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { recordResult } from "@/lib/actions/testing";
@@ -15,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { Sheet } from "@/components/ui/sheet";
+import { isTouchDevice } from "@/lib/use-touch";
 import { useToast } from "@/components/ui/toast";
 import type { DebugPriority, TestCase, TestEnvironment } from "@/lib/types";
 
@@ -50,10 +51,12 @@ function measure(file: File): Promise<{ width: number; height: number } | null> 
  * `debug/testing/<caseId>/…`, so the same objects show on the Debug board.
  */
 export function FailSheet({
+  open,
   testCase,
   defaultEnv,
   onClose,
 }: {
+  open: boolean;
   testCase: TestCase;
   defaultEnv: TestEnvironment;
   onClose: () => void;
@@ -65,15 +68,8 @@ export function FailSheet({
   const [staged, setStaged] = useState<Staged[]>([]);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const linked = Boolean(testCase.debug_task_id);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
 
   // Every preview blob ever made, freed when the sheet goes away. Tracked in
   // the handlers, not synced from state during render.
@@ -138,21 +134,40 @@ export function FailSheet({
       return;
     }
     toast.success(res.message);
+    staged.forEach((s) => URL.revokeObjectURL(s.preview));
+    setStaged([]);
+    setNote("");
     onClose();
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
-      }}
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      dismissible={!busy}
+      title="Doesn't work"
+      // Desktop starts in the note; a phone shouldn't raise the keyboard
+      // before the person taps it.
+      initialFocus={isTouchDevice() ? undefined : noteRef}
+      footer={
+        <div className="flex gap-2 md:justify-end">
+          <Button
+            variant="ghost"
+            className="max-md:flex-1"
+            onClick={onClose}
+            disabled={busy}
+          >
+            Cancel
+          </Button>
+          <Button variant="danger" className="max-md:flex-[2]" onClick={send} disabled={busy}>
+            {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+            Send to Debug
+          </Button>
+        </div>
+      }
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="fail-sheet-title"
-        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-xl border border-line bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:max-w-lg sm:rounded-xl"
+        className="space-y-4"
         onPaste={(e) => {
           const files = e.clipboardData?.files;
           if (!files || files.length === 0) return;
@@ -160,141 +175,113 @@ export function FailSheet({
           stage(files);
         }}
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="fail-sheet-title" className="text-base font-semibold text-ink">
-              Doesn&apos;t work
-            </h2>
-            <p className="truncate text-[calc(13px*var(--text-scale,1))] text-muted">
-              {testCase.area && (
-                <span className="text-faint">{formatGroup(testCase.area)} › </span>
-              )}
-              {testCase.title}
+        <p className="line-clamp-2 text-[calc(13px*var(--text-scale,1))] text-muted">
+          {testCase.area && (
+            <span className="text-faint">{formatGroup(testCase.area)} › </span>
+          )}
+          {testCase.title}
+        </p>
+
+        <Field label="What happened?" htmlFor="fail-note">
+          <Textarea
+            id="fail-note"
+            ref={noteRef}
+            enterKeyHint="enter"
+            rows={4}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !busy) send();
+            }}
+            placeholder="Tapped Continue with Google, spinner forever, no error shown."
+          />
+        </Field>
+
+        <div className="flex flex-wrap gap-x-6 gap-y-4">
+          <div className="max-w-full">
+            <p className="mb-1.5 text-[calc(13px*var(--text-scale,1))] font-medium text-muted">
+              Where
             </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            aria-label="Close"
-            className="rounded-md p-1 text-faint transition-colors duration-150 hover:bg-raised hover:text-ink"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          <Field label="What happened?" htmlFor="fail-note">
-            <Textarea
-              id="fail-note"
-              autoFocus
-              rows={4}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !busy) send();
-              }}
-              placeholder="Tapped Continue with Google, spinner forever, no error shown."
+            <Segmented
+              label="Environment"
+              size="sm"
+              options={ENVIRONMENTS.map((e) => ({ key: e, label: ENV_LABEL[e] }))}
+              value={env}
+              onChange={setEnv}
             />
-          </Field>
-
-          <div className="flex flex-wrap gap-x-6 gap-y-4">
-            <div>
+          </div>
+          {!linked && (
+            <div className="max-w-full">
               <p className="mb-1.5 text-[calc(13px*var(--text-scale,1))] font-medium text-muted">
-                Where
+                Priority
               </p>
               <Segmented
-                label="Environment"
+                label="Priority"
                 size="sm"
-                options={ENVIRONMENTS.map((e) => ({ key: e, label: ENV_LABEL[e] }))}
-                value={env}
-                onChange={setEnv}
+                options={PRIORITIES}
+                value={priority}
+                onChange={setPriority}
               />
             </div>
-            {!linked && (
-              <div>
-                <p className="mb-1.5 text-[calc(13px*var(--text-scale,1))] font-medium text-muted">
-                  Priority
-                </p>
-                <Segmented
-                  label="Priority"
-                  size="sm"
-                  options={PRIORITIES}
-                  value={priority}
-                  onChange={setPriority}
-                />
-              </div>
-            )}
-          </div>
-
-          <div>
-            <p className="mb-1.5 text-[calc(13px*var(--text-scale,1))] font-medium text-muted">
-              Screenshots
-            </p>
-            {staged.length > 0 && (
-              <ul className="mb-2 flex flex-wrap gap-2">
-                {staged.map((s, i) => (
-                  <li key={s.preview} className="group relative">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
-                    <img
-                      src={s.preview}
-                      alt=""
-                      className="h-16 w-auto max-w-32 rounded-md border border-line object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        URL.revokeObjectURL(s.preview);
-                        setStaged(staged.filter((_, j) => j !== i));
-                      }}
-                      aria-label="Remove screenshot"
-                      className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-faint hover:text-danger"
-                    >
-                      <X className="size-3" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept={ALLOWED_IMAGE_TYPES.join(",")}
-              multiple
-              className="hidden"
-              onChange={(e) => stage(e.target.files)}
-            />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted"
-            >
-              <ImagePlus className="size-3.5" aria-hidden />
-              Attach image
-            </button>
-            <span className="ml-2 text-[calc(11px*var(--text-scale,1))] text-faint">
-              or paste a screenshot
-            </span>
-          </div>
-
-          <p className="text-[calc(12px*var(--text-scale,1))] text-faint">
-            {linked
-              ? "This check already has a Debug task. The failure is added to it, or reopens it if it was marked done."
-              : "Files a fix on this project's Debug board, with the steps and what should happen filled in."}
-          </p>
-
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onClose} disabled={busy}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={send} disabled={busy}>
-              {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-              Send to Debug
-            </Button>
-          </div>
+          )}
         </div>
+
+        <div>
+          <p className="mb-1.5 text-[calc(13px*var(--text-scale,1))] font-medium text-muted">
+            Screenshots
+          </p>
+          {staged.length > 0 && (
+            <ul className="mb-2 flex flex-wrap gap-2">
+              {staged.map((s, i) => (
+                <li key={s.preview} className="group relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
+                  <img
+                    src={s.preview}
+                    alt=""
+                    className="h-16 w-auto max-w-32 rounded-md border border-line object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      URL.revokeObjectURL(s.preview);
+                      setStaged(staged.filter((_, j) => j !== i));
+                    }}
+                    aria-label="Remove screenshot"
+                    className="pressable absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-faint hover:text-danger touch:after:absolute touch:after:-inset-3 touch:after:content-['']"
+                  >
+                    <X className="size-3" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept={ALLOWED_IMAGE_TYPES.join(",")}
+            multiple
+            className="hidden"
+            onChange={(e) => stage(e.target.files)}
+          />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="chrome pressable inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted touch:min-h-11 touch:text-muted"
+          >
+            <ImagePlus className="size-3.5" aria-hidden />
+            Attach image
+          </button>
+          <span className="ms-2 text-[calc(11px*var(--text-scale,1))] text-faint touch:hidden">
+            or paste a screenshot
+          </span>
+        </div>
+
+        <p className="text-[calc(12px*var(--text-scale,1))] text-faint">
+          {linked
+            ? "This check already has a Debug task. The failure is added to it, or reopens it if it was marked done."
+            : "Files a fix on this project's Debug board, with the steps and what should happen filled in."}
+        </p>
       </div>
-    </div>,
-    document.body
+    </Sheet>
   );
 }

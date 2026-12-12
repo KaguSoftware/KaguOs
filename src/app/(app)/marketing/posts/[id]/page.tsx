@@ -59,14 +59,16 @@ export default async function PostPage({
       <div>
         <Link
           href={`/marketing/clients/${row.client_id}`}
-          className="inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink"
+          className="inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] max-md:hidden text-muted transition-colors duration-150 hover:text-ink"
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           {(client as Pick<Client, "name"> | null)?.name ?? "Client"}
         </Link>
-        <div className="mt-3">
+        {/* Below md the back chevron in the nav bar replaces the text link. */}
+        <div className="md:mt-3">
           <PageHeader
             text
+            back={`/marketing/clients/${row.client_id}`}
             title={row.title}
             description={POST_STATUS_HINTS[row.status]}
             action={

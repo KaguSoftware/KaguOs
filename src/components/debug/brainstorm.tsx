@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, ChevronDown, ListPlus, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ListPlus, Plus, X } from "lucide-react";
 import { notifyDebugBatch, quickAddTasks, updateTask } from "@/lib/actions/debug";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -15,7 +15,8 @@ import { MAX_TASKS_PER_BATCH, overflowNote } from "@/lib/debug-limits";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { CURRENT_ACCENT } from "@/lib/section-accent";
-import { AccentRule, RiseText } from "@/components/ui/rise-text";
+import { PageHeader } from "@/components/shell/page-header";
+import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import type { DebugPriority, DebugTask, DebugTaskImage } from "@/lib/types";
 
 const PRIORITY_OPTIONS = [
@@ -24,6 +25,42 @@ const PRIORITY_OPTIONS = [
   { value: "high", label: "High", hint: "Should be picked up soon" },
   { value: "urgent", label: "Urgent", hint: "Drop other things" },
 ];
+
+/**
+ * This screen draws its own display header (it has two phases and a close X),
+ * so on a phone it ALSO renders a PageHeader just for the nav bar: the title
+ * and a back chevron to the board. The wrapper hides that one from `md` up,
+ * and the display header's title, rule and X hide below `md`, so exactly one
+ * h1 is ever shown. The display title is static: like PageHeader, it no
+ * longer replays a rise/wipe on every visit or phase change.
+ */
+function PhoneNav({ title }: { title: string }) {
+  return (
+    <div className="md:hidden">
+      <PageHeader title={title} back="/debug" />
+    </div>
+  );
+}
+
+/** The display header's title + accent rule (desktop). */
+function DisplayTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="max-md:hidden">
+      <h1 className="overflow-hidden pb-[0.08em] text-[calc(28px*var(--text-scale,1))] leading-[1.02] font-semibold uppercase tracking-[-0.04em] text-ink md:text-[calc(40px*var(--text-scale,1))]">
+        {children}
+      </h1>
+      <span
+        aria-hidden
+        className="mt-3 block h-[3px] w-12 rounded-full"
+        style={{ backgroundColor: CURRENT_ACCENT }}
+      />
+    </div>
+  );
+}
+
+/** Bare icon buttons: unchanged under a mouse, 44px on touch. */
+const TOUCH_ICON =
+  "chrome pressable touch:-my-2 touch:grid touch:size-11 touch:place-items-center touch:p-0 touch:[&>svg]:size-4";
 
 type Draft = {
   title: string;
@@ -76,6 +113,15 @@ export function Brainstorm({
   const [titles, setTitles] = useState<string[]>([]);
   const [project, setProject] = useState("");
   const [posting, setPosting] = useState(false);
+  const captureRef = useRef<HTMLInputElement>(null);
+  // Keyboard hints ("hit Enter") are for pointer devices only.
+  const touch = useIsTouch();
+
+  // Focus the capture box on arrival, on pointer devices only: on a phone that
+  // would pop the keyboard before you've seen the screen.
+  useEffect(() => {
+    if (!isTouchDevice()) captureRef.current?.focus();
+  }, []);
 
   // ---- details state ----
   const [tasks, setTasks] = useState<DebugTask[]>([]);
@@ -141,7 +187,7 @@ export function Brainstorm({
           toastError(res.message || "Couldn't post the tasks.");
         }
       })
-      .catch(() => toastError("Couldn't post the tasks — check the connection."))
+      .catch(() => toastError("Couldn't post the tasks. Check the connection."))
       .finally(() => setPosting(false));
   }
 
@@ -238,14 +284,17 @@ export function Brainstorm({
   if (phase === "capture") {
     return (
       <div className="mx-auto max-w-2xl">
-        <header className="mb-8 flex items-start justify-between gap-3">
+        <PhoneNav title="Brainstorm" />
+        <header className="mb-8 flex items-start justify-between gap-3 max-md:mb-5">
           <div>
-            <h1 className="text-[calc(28px*var(--text-scale,1))] leading-[1.02] font-semibold uppercase tracking-[-0.04em] text-ink md:text-[calc(40px*var(--text-scale,1))]">
-              <RiseText>Brainstorm</RiseText>
-            </h1>
-            <AccentRule color={CURRENT_ACCENT} />
-            <p className="mt-3 text-sm text-muted">
-              Spam titles — Enter adds a line, nothing posts until you hit Done.
+            <DisplayTitle>Brainstorm</DisplayTitle>
+            <p className="mt-3 text-sm text-muted max-md:mt-0">
+              <span className="touch:hidden">
+                Spam titles. Enter adds a line; nothing posts until you hit Done.
+              </span>
+              <span className="hidden touch:inline">
+                Spam titles. Each one adds a line; nothing posts until you tap Done.
+              </span>
             </p>
           </div>
           <Button
@@ -254,6 +303,7 @@ export function Brainstorm({
             size="sm"
             onClick={() => router.back()}
             aria-label="Close"
+            className="max-md:hidden"
           >
             <X className="size-4" aria-hidden />
           </Button>
@@ -262,10 +312,15 @@ export function Brainstorm({
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-52 flex-1">
             <ListPlus
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-primary-dim"
+              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-primary-dim"
               aria-hidden
             />
             <input
+              ref={captureRef}
+              // A single line: Return can't be a new line here, so on every
+              // device it adds the title and keeps the keyboard up for the
+              // next one. Touch also gets a visible Add button below.
+              enterKeyHint="next"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -282,15 +337,32 @@ export function Brainstorm({
                   addLines(pasted.split(/\r?\n/));
                 }
               }}
-              autoFocus
-              placeholder="Type a task, hit Enter, keep going…"
+              placeholder={
+                touch
+                  ? "Type a task, add it, keep going…"
+                  : "Type a task, hit Enter, keep going…"
+              }
               aria-label="New task title"
               data-no-ring
-              className="h-11 w-full rounded-lg border border-line bg-raised pl-10 pr-3 text-[calc(15px*var(--text-scale,1))] text-ink placeholder:text-faint transition-colors duration-150 hover:border-line-strong focus-visible:border-primary/40"
+              className="h-11 w-full rounded-lg border border-line bg-raised ps-10 pe-3 text-[calc(15px*var(--text-scale,1))] text-ink placeholder:text-faint transition-colors duration-150 hover:border-line-strong focus-visible:border-primary/40 touch:text-base"
             />
           </div>
+          {/* Touch: the visible way to add a line (pointer devices use Enter). */}
+          <Button
+            type="button"
+            variant="outline"
+            className="hidden touch:inline-flex"
+            disabled={!text.trim()}
+            onClick={() => {
+              addLines([text]);
+              setText("");
+            }}
+          >
+            <Plus className="size-4" aria-hidden />
+            Add
+          </Button>
           <Dropdown
-            className="w-44"
+            className="w-full sm:w-44"
             value={project}
             options={projectOptions}
             onChange={setProject}
@@ -301,7 +373,7 @@ export function Brainstorm({
           <ul className="mt-4 divide-y divide-line rounded-lg border border-line bg-surface">
             {titles.map((t, i) => (
               <li key={i} className="flex items-center gap-3 px-3 py-2">
-                <span className="w-6 shrink-0 text-right font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
+                <span className="w-6 shrink-0 text-end font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
                   {i + 1}
                 </span>
                 <input
@@ -313,7 +385,8 @@ export function Brainstorm({
                   }
                   aria-label={`Task ${i + 1} title`}
                   data-no-ring
-                  className="h-7 min-w-0 flex-1 bg-transparent text-sm text-ink focus:outline-none"
+                  enterKeyHint="done"
+                  className="h-7 min-w-0 flex-1 bg-transparent text-sm text-ink focus:outline-none touch:h-11 touch:text-base"
                 />
                 <button
                   type="button"
@@ -321,7 +394,10 @@ export function Brainstorm({
                     setTitles((prev) => prev.filter((_, j) => j !== i))
                   }
                   aria-label={`Remove task ${i + 1}`}
-                  className="rounded p-1 text-faint transition-colors duration-150 hover:bg-raised hover:text-danger"
+                  className={cn(
+                    "rounded p-1 text-faint transition-colors duration-150 hover:bg-raised hover:text-danger",
+                    TOUCH_ICON
+                  )}
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>
@@ -340,7 +416,7 @@ export function Brainstorm({
             disabled={titles.length === 0 || posting}
             onClick={finishCapture}
           >
-            Done — add details
+            Done, add details
             <ArrowRight className="size-4" aria-hidden />
           </Button>
           {titles.length > 0 && (
@@ -363,7 +439,7 @@ export function Brainstorm({
             can still split the batch while the titles are in front of you. */}
         {overBatchCap && (
           <p role="status" className="mt-3 text-[calc(13px*var(--text-scale,1))] text-amber">
-            Only the first {MAX_TASKS_PER_BATCH} will post —{" "}
+            Only the first {MAX_TASKS_PER_BATCH} will post:{" "}
             {overflowNote(titles.length - MAX_TASKS_PER_BATCH)}
           </p>
         )}
@@ -384,14 +460,12 @@ export function Brainstorm({
   // navigating away.
   return (
     <div className="mx-auto max-w-2xl">
-      <header className="mb-6 flex items-end justify-between gap-3">
+      <PhoneNav title="Add details" />
+      <header className="mb-6 flex items-end justify-between gap-3 max-md:mb-5">
         <div>
-          <h1 className="text-[calc(28px*var(--text-scale,1))] leading-[1.02] font-semibold uppercase tracking-[-0.04em] text-ink md:text-[calc(40px*var(--text-scale,1))]">
-            <RiseText>Add details</RiseText>
-          </h1>
-          <AccentRule color={CURRENT_ACCENT} />
-          <p className="mt-3 text-sm text-muted">
-            All {tasks.length} are posted already — open the ones worth filling in.
+          <DisplayTitle>Add details</DisplayTitle>
+          <p className="mt-3 text-sm text-muted max-md:mt-0">
+            All {tasks.length} are posted already. Open the ones worth filling in.
           </p>
         </div>
         <span className="shrink-0 font-mono text-sm tabular-nums text-muted">
@@ -428,7 +502,7 @@ export function Brainstorm({
         <Button
           variant="primary"
           disabled={pending}
-          className="ml-auto"
+          className="ms-auto"
           onClick={() => {
             // Collapsing IS saving, and finishing collapses everything — so
             // flush whatever is open before leaving.
@@ -501,9 +575,9 @@ function DetailRow({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-raised/60"
+        className="chrome pressable flex w-full items-center gap-3 px-3 py-2.5 text-start transition-colors duration-150 hover:bg-raised/60"
       >
-        <span className="w-6 shrink-0 text-right font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
+        <span className="w-6 shrink-0 text-end font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
           {index + 1}
         </span>
         <span className="w-4 shrink-0" aria-hidden>
@@ -585,7 +659,7 @@ function DetailRow({
           <Field
             label="Details"
             htmlFor={`${uid}-description`}
-            hint="Steps, links, context — whatever helps whoever claims it."
+            hint="Steps, links, context: whatever helps whoever claims it."
           >
             <Textarea
               id={`${uid}-description`}

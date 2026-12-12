@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { useAction } from "@/lib/use-action";
 import { useToast } from "@/components/ui/toast";
+import { useDesktopFocus } from "@/components/work/desktop-focus";
+import { cn } from "@/lib/utils";
 import type { ProjectSecret } from "@/lib/types";
 
 export function ProjectSecrets({
@@ -45,7 +47,7 @@ export function ProjectSecrets({
       <div className="p-4">
         <p className="mb-3 flex items-start gap-1.5 text-xs text-faint">
           <KeyRound className="mt-0.5 size-3 shrink-0" aria-hidden />
-          Visible to the Work team. Stored for convenience — treat a shared login
+          Visible to the Work team. Stored for convenience: treat a shared login
           as shared, and rotate anything sensitive elsewhere.
         </p>
 
@@ -81,6 +83,7 @@ function AddSecretForm({
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
+  const labelRef = useDesktopFocus<HTMLInputElement>();
 
   return (
     <form
@@ -97,12 +100,12 @@ function AddSecretForm({
         });
       }}
     >
-      <Input name="label" placeholder="Label (e.g. Supabase, Vercel)" maxLength={120} autoFocus />
+      <Input ref={labelRef} name="label" placeholder="Label (e.g. Supabase, Vercel)" maxLength={120} />
       <div className="grid gap-2 sm:grid-cols-2">
-        <Input name="username" placeholder="Email / username" />
-        <Input name="secret" placeholder="Password / key" />
+        <Input name="username" placeholder="Email / username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <Input name="secret" placeholder="Password / key" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
       </div>
-      <Input name="url" placeholder="URL (optional)" />
+      <Input name="url" placeholder="URL (optional)" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
       <Input name="note" placeholder="Note (optional)" />
       <div className="flex justify-end gap-2 pt-1">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
@@ -140,22 +143,30 @@ function SecretRow({
     );
   }
 
+  // Long values (emails, keys, URLs) wrap on a phone instead of truncating
+  // with no way to read the rest; desktop keeps the one-line ellipsis.
+  const wrapOnPhone = "max-md:whitespace-normal max-md:break-all";
+  const iconButton = cn(
+    "chrome pressable inline-flex shrink-0 items-center justify-center text-faint transition-colors hover:text-ink",
+    "touch:-my-2.5 touch:size-11 touch:rounded-md"
+  );
+
   return (
     <li className="flex items-start gap-3 py-2.5">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-ink">{secret.label}</p>
+        <p className="break-words text-sm font-medium text-ink">{secret.label}</p>
         {secret.username && (
-          <p className="mt-0.5 truncate text-[calc(13px*var(--text-scale,1))] text-muted">{secret.username}</p>
+          <p className={cn("mt-0.5 truncate text-[calc(13px*var(--text-scale,1))] text-muted", wrapOnPhone)}>{secret.username}</p>
         )}
         {secret.secret && (
           <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[calc(13px*var(--text-scale,1))] text-muted">
-            <span className="truncate">
+            <span className={cn("truncate", wrapOnPhone)}>
               {revealed ? secret.secret : "•".repeat(Math.min(12, secret.secret.length))}
             </span>
             <button
               type="button"
               onClick={() => setRevealed((v) => !v)}
-              className="shrink-0 text-faint transition-colors hover:text-ink"
+              className={iconButton}
               aria-label={revealed ? "Hide" : "Reveal"}
             >
               {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
@@ -163,7 +174,7 @@ function SecretRow({
             <button
               type="button"
               onClick={() => copy(secret.secret!)}
-              className="shrink-0 text-faint transition-colors hover:text-ink"
+              className={iconButton}
               aria-label="Copy"
             >
               {copied ? <Check className="size-3.5 text-primary-dim" /> : <Copy className="size-3.5" />}
@@ -175,12 +186,12 @@ function SecretRow({
             href={secret.url}
             target="_blank"
             rel="noreferrer"
-            className="mt-0.5 block truncate text-xs text-primary-dim underline-offset-2 hover:underline"
+            className={cn("mt-0.5 block truncate text-xs text-primary-dim underline-offset-2 hover:underline", wrapOnPhone)}
           >
             {secret.url}
           </a>
         )}
-        {secret.note && <p className="mt-0.5 text-xs text-faint">{secret.note}</p>}
+        {secret.note && <p className="mt-0.5 break-words text-xs text-faint">{secret.note}</p>}
       </div>
       <ConfirmButton
         size="sm"

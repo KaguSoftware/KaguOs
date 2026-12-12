@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/shell/page-header";
-import { LinkButton } from "@/components/ui/link-button";
+import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { MeetingList, NoteList } from "@/components/comms/internal";
 import { TabStrip } from "@/components/ui/tab-strip";
 import type { CommsMeeting, CommsNote, MembersMap } from "@/lib/types";
@@ -55,12 +54,13 @@ export function CommsWorkspace({
       <PageHeader
         title="Kagu Comms"
         description="Who we talk to outside, and what we said to each other inside."
-        action={
+        actions={
           action ? (
-            <LinkButton href={action.href}>
-              <Plus className="size-3.5" aria-hidden />
-              {action.label}
-            </LinkButton>
+            <NavAction
+              href={action.href}
+              label={action.label}
+              icon={<Plus />}
+            />
           ) : undefined
         }
       />
@@ -72,7 +72,8 @@ export function CommsWorkspace({
         ariaLabel="Comms subsections"
       />
 
-      <div key={active} className="motion-safe:animate-page-in">
+      {/* Tab switches are instant: no keyed re-fade. */}
+      <div>
         {active === "external" && external}
         {active === "meetings" && (
           <MeetingList meetings={meetings} members={members} />

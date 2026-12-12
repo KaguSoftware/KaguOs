@@ -112,7 +112,7 @@ export function PortalLinks({
               target="_blank"
               rel="noopener noreferrer"
               className={cn(
-                "group flex min-w-0 flex-1 items-start gap-3 rounded-lg border border-line bg-surface transition-colors duration-150 hover:border-line-strong hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                "pressable group flex min-w-0 flex-1 items-start gap-3 rounded-lg border border-line bg-surface transition-colors duration-150 hover:border-line-strong hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 compact ? "px-3 py-2" : "px-4 py-3"
               )}
             >

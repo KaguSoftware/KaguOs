@@ -7,6 +7,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Dropdown } from "@/components/ui/dropdown";
 import { PROJECT_TYPE_OPTIONS, SECTOR_OPTIONS } from "@/lib/options";
+import { useDesktopFocus } from "@/components/work/desktop-focus";
 
 /**
  * One form, two registers.
@@ -24,6 +25,7 @@ export function NewIdeaForm({
   project?: { id: string; name: string };
 }) {
   const router = useRouter();
+  const titleRef = useDesktopFocus<HTMLInputElement>();
   const done = project ? `/work/projects/${project.id}/ideas` : "/work?tab=ideas";
 
   return (
@@ -41,10 +43,10 @@ export function NewIdeaForm({
       {project && <input type="hidden" name="project_id" value={project.id} />}
       <Field label="Idea" htmlFor="idea-title">
         <Input
+          ref={titleRef}
           id="idea-title"
           name="title"
           maxLength={200}
-          autoFocus
           placeholder={project ? "What if we…" : "What if we built…"}
         />
       </Field>

@@ -3,11 +3,11 @@ import Link from "next/link";
 import { GraduationCap, Plus, Users } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
 import { rowsOrThrow } from "@/lib/data/query";
-import { PageHeader } from "@/components/shell/page-header";
+import { LinkButton } from "@/components/ui/link-button";
+import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { LinkButton } from "@/components/ui/link-button";
 import { JoinSprintButton } from "@/components/learn/join-sprint-button";
 import { StageRail } from "@/components/learn/stage-rail";
 import { buildStageViews, toRailStops } from "@/lib/learn";
@@ -154,10 +154,23 @@ export default async function LearnPage() {
       />
       <PageHeader
         title="Kagu Learn"
-        description="Learning sprints — planned for the people who need them."
+        description="Learning sprints, planned for the people who need them."
+        actions={
+          ctx.isAdmin ? (
+            // Phone only: the nav bar's New sprint. Desktop keeps the original
+            // LinkButton (default size) via `action`.
+            <span className="md:hidden">
+              <NavAction
+                href="/learn/new"
+                label="New sprint"
+                icon={<Plus className="size-3.5" aria-hidden />}
+              />
+            </span>
+          ) : undefined
+        }
         action={
           ctx.isAdmin ? (
-            <LinkButton href="/learn/new">
+            <LinkButton href="/learn/new" className="max-md:hidden">
               <Plus className="size-3.5" aria-hidden />
               New sprint
             </LinkButton>
@@ -228,7 +241,7 @@ export default async function LearnPage() {
                     <li key={sprint.id}>
                       <Link
                         href={`/learn/${sprint.id}`}
-                        className="block rounded-lg border border-line bg-surface p-4 transition-colors duration-150 hover:border-line-strong hover:bg-raised/30"
+                        className="pressable block rounded-lg border border-line bg-surface p-4 hover:border-line-strong hover:bg-raised/30"
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                           <p className="min-w-0 text-sm font-medium text-ink">
@@ -263,7 +276,7 @@ export default async function LearnPage() {
                               All goals done
                             </p>
                           )}
-                          <p className="ml-auto flex shrink-0 items-center gap-3 font-mono text-xs text-faint">
+                          <p className="ms-auto flex shrink-0 items-center gap-3 font-mono text-xs text-faint">
                             {goals.length > 0 && (
                               <span>
                                 {myDone}/{goals.length}
@@ -326,7 +339,7 @@ export default async function LearnPage() {
                         <div className="min-w-0 flex-1">
                           <Link
                             href={`/learn/${sprint.id}`}
-                            className="text-sm font-medium text-ink underline-offset-4 hover:underline"
+                            className="pressable text-sm font-medium text-ink underline-offset-4 hover:underline"
                           >
                             {sprint.title}
                           </Link>
@@ -383,7 +396,7 @@ export default async function LearnPage() {
                     <li key={sprint.id}>
                       <Link
                         href={`/learn/${sprint.id}`}
-                        className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 transition-colors duration-150 hover:bg-raised/40"
+                        className="pressable flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 hover:bg-raised/40 touch:min-h-11"
                       >
                         <span className="min-w-0 flex-1 truncate text-[calc(13px*var(--text-scale,1))] text-muted">
                           {sprint.title}

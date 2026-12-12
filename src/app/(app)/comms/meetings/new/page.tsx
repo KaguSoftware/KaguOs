@@ -27,7 +27,7 @@ export default async function NewMeetingPage() {
   return (
     <CreatePage
       title="Record a meeting"
-      hint="What happened, who was there, and what came of it — so nobody has to reconstruct it later."
+      hint="What happened, who was there, and what came of it, so nobody has to reconstruct it later."
     >
       <MeetingForm members={members} />
     </CreatePage>

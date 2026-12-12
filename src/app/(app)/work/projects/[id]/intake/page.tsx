@@ -93,9 +93,10 @@ export default async function ProjectIntakePage({
         tables={["project_intake", "project_intake_answers", "project_intake_rows"]}
       />
 
+      {/* Desktop only: on a phone `back` puts the chevron in the nav bar. */}
       <Link
         href={`/work/projects/${id}`}
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         {project.name}
@@ -103,9 +104,10 @@ export default async function ProjectIntakePage({
 
       <PageHeader
         title="Input pack"
+        back={`/work/projects/${id}`}
         description="What the client has told us about their business, in their own words."
         action={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Content only — this never flips the app into RTL. See
                 lib/intake-lang.ts for why it is not the client's locale cookie. */}
             <IntakeLangToggle current={lang} />
@@ -122,14 +124,14 @@ export default async function ProjectIntakePage({
         <UserRound className="size-3.5" aria-hidden />
         {people.length === 0 ? (
           <>
-            Nobody can fill this in yet — give someone a client account in{" "}
+            Nobody can fill this in yet. Give someone a client account in{" "}
             <Link href="/admin" className="text-muted underline-offset-2 hover:text-ink hover:underline">
               Admin
             </Link>{" "}
             and share this project with them.
           </>
         ) : (
-          <>Filled in by {people.join(", ")}</>
+          <span className="min-w-0 break-words">Filled in by {people.join(", ")}</span>
         )}
       </p>
 

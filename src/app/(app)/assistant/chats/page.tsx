@@ -3,7 +3,6 @@ import { MessagesSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
-import { LinkButton } from "@/components/ui/link-button";
 import { requireAssistantPage } from "@/lib/assistant/access";
 import type { ConversationSummary } from "@/lib/assistant/brain-api";
 import { getBrainState } from "@/lib/assistant/server";
@@ -31,15 +30,13 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <form action="/assistant/chats" method="get" role="search" className="min-w-0 flex-1">
-          <label htmlFor="chat-search" className="sr-only">
-            Search your chats
-          </label>
-          <Input id="chat-search" name="q" type="search" defaultValue={query} placeholder="Search what you asked or what it answered" />
-        </form>
-        <LinkButton href="/assistant">New chat</LinkButton>
-      </div>
+      {/* "New chat" is in the page header (AssistantHeader): a "+" in the phone nav bar. */}
+      <form action="/assistant/chats" method="get" role="search" className="min-w-0">
+        <label htmlFor="chat-search" className="sr-only">
+          Search your chats
+        </label>
+        <Input id="chat-search" name="q" type="search" defaultValue={query} placeholder="Search what you asked or what it answered" />
+      </form>
 
       {chats.length === 0 ? (
         <EmptyState
@@ -51,13 +48,15 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
         <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {chats.map((chat) => (
             <li key={chat.conversationId}>
-              <Link href={`/assistant?c=${chat.conversationId}`} className="block min-w-0 px-4 py-3 hover:bg-raised focus-visible:bg-raised">
+              <Link href={`/assistant?c=${chat.conversationId}`} className="pressable block min-w-0 px-4 py-3 hover:bg-raised focus-visible:bg-raised">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{chat.title}</span>
+                  <span className="min-w-0 flex-1 text-[15px] font-medium text-ink max-md:line-clamp-2 md:truncate">{chat.title}</span>
                   {chat.voice && <Badge tone="info">Voice</Badge>}
-                  <span className="shrink-0 text-[12px] text-muted">{formatRelative(chat.lastAt)}</span>
+                  <span className="shrink-0 text-[12px] text-muted max-md:hidden">{formatRelative(chat.lastAt)}</span>
                 </div>
-                <p className="mt-0.5 truncate text-[13px] text-muted">
+                <p className="mt-0.5 text-[13px] text-muted max-md:line-clamp-2 md:truncate">
+                  {/* On a phone the time moves down here, so the first line is only the title. */}
+                  <span className="md:hidden">{formatRelative(chat.lastAt)} · </span>
                   {chat.turns > 1 ? `${chat.turns} messages · last: ${chat.lastRequest}` : "1 message"}
                 </p>
               </Link>

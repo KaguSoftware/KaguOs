@@ -75,7 +75,7 @@ export function TeamCell({ people, meId }: { people: PresencePerson[]; meId: str
         chevron
         onClick={() => setOpen(true)}
       />
-      {open && <TeamSheet people={people} meId={meId} onClose={() => setOpen(false)} />}
+      <TeamSheet open={open} people={people} meId={meId} onClose={() => setOpen(false)} />
     </>
   );
 }

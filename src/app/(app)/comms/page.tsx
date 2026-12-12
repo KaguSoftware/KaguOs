@@ -8,6 +8,7 @@ import { LiveRefresh } from "@/components/shell/live-refresh";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { Badge } from "@/components/ui/badge";
+import { ListCell } from "@/components/ui/list-cell";
 import { CONTACT_STATUS_TONE, CONTACT_STATUS_LABEL } from "@/components/comms/bits";
 import { CommsWorkspace } from "@/components/comms/workspace";
 import { formatDate } from "@/lib/utils";
@@ -124,7 +125,7 @@ function ExternalContacts({
           <EmptyState
             icon={Users}
             title="No contacts yet"
-            hint="Track every lead and client here — status, owner, and links to everything about them."
+            hint="Track every lead and client here: status, owner, and links to everything about them."
             action={
               <LinkButton href="/comms/new">
                 <Plus className="size-3.5" aria-hidden />
@@ -170,7 +171,41 @@ function ContactGroup({
       <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-faint">
         {title} ({contacts.length})
       </h2>
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      {/* Phone: fixed two-line cells (name + status, then company and how to
+          reach them). From md up the original wide row below is unchanged. */}
+      <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface md:hidden">
+        {contacts.map((c) => {
+          const owner = c.owner_id ? members[c.owner_id] : null;
+          const reach = c.email || c.phone;
+          return (
+            <ListCell
+              key={c.id}
+              href={`/comms/${c.id}`}
+              title={
+                <span className="flex min-w-0 items-center justify-between gap-2">
+                  <span className="min-w-0 truncate font-medium">{c.name}</span>
+                  <Badge tone={CONTACT_STATUS_TONE[c.status]} className="shrink-0">
+                    {CONTACT_STATUS_LABEL[c.status]}
+                  </Badge>
+                </span>
+              }
+              subtitle={
+                <span className="block min-w-0 truncate">
+                  {[c.company, reach].filter(Boolean).join(" · ") ||
+                    "No contact details"}
+                  {owner && (
+                    <>
+                      {" · "}
+                      <span style={{ color: owner.color }}>{owner.name}</span>
+                    </>
+                  )}
+                </span>
+              }
+            />
+          );
+        })}
+      </div>
+      <div className="hidden overflow-hidden rounded-lg border border-line bg-surface md:block">
         <ul className="divide-y divide-line">
           {contacts.map((c) => {
             const owner = c.owner_id ? members[c.owner_id] : null;

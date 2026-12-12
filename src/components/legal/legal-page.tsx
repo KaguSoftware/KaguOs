@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { LanguageToggle } from "@/components/portal/language-toggle";
-import { AccentRule, RiseText } from "@/components/ui/rise-text";
+import { LanguageSwitch, LanguageToggle } from "@/components/portal/language-toggle";
 import { dict } from "@/lib/i18n";
 import { LEGAL, legalDoc, type LegalKey } from "@/lib/legal";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { LegalLinks } from "./legal-links";
+import { LegalPhoneBar } from "./legal-phone-bar";
 
 /**
  * One public document page. Reads the same `kagu-locale` cookie as /login and
@@ -13,7 +13,16 @@ import { LegalLinks } from "./legal-links";
  * and a store reviewer gets English by default.
  *
  * "Back to KaguOs" goes to `/`: a signed-in visitor lands on their home, a
- * signed-out one is bounced to /login by the proxy — both are right.
+ * signed-out one is bounced to /login by the proxy — both are right. On a
+ * phone it is the back chevron of a small top bar (with the language switch
+ * at its other end) instead of a text link: these pages sit outside both app
+ * shells, so there is no shell nav bar to put it in.
+ *
+ * The title and its rule are static. They used to rise and wipe in on every
+ * load, which replayed each time a reader moved between the four documents.
+ *
+ * One 16px phone gutter (more in landscape, where the side insets need it),
+ * and the body keeps the column's measure.
  */
 export async function LegalPage({ doc: key }: { doc: LegalKey }) {
   const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
@@ -21,8 +30,15 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
   const doc = legalDoc(key, locale);
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-[max(2rem,env(safe-area-inset-top))] md:px-6 md:pt-14">
-      <div className="mb-10 flex items-center justify-between gap-4">
+    <main className="mx-auto w-full max-w-2xl pb-16 max-md:pl-[max(1rem,env(safe-area-inset-left))] max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pt-[calc(45px+env(safe-area-inset-top)+1.5rem)] md:px-6 md:pt-14">
+      <LegalPhoneBar
+        backHref="/"
+        backLabel={t.legalBack}
+        title={doc.title}
+        trailing={<LanguageSwitch current={locale} label={t.language} />}
+      />
+
+      <div className="mb-10 hidden items-center justify-between gap-4 md:flex">
         <Link
           href="/"
           className="text-sm text-muted underline-offset-4 hover:text-ink hover:underline"
@@ -33,11 +49,9 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
       </div>
 
       <h1 className="text-[clamp(34px,9vw,48px)] font-semibold leading-[1.02] tracking-[-0.04em] text-ink">
-        <RiseText delay={40} duration={600}>
-          {doc.title}
-        </RiseText>
+        {doc.title}
       </h1>
-      <AccentRule color="var(--primary)" delay={200} />
+      <span aria-hidden className="mt-3 block h-[3px] w-12 rounded-full bg-primary" />
       <p className="mt-3 font-mono text-xs text-faint">{t.legalUpdated(LEGAL.updated)}</p>
       {t.legalTranslationNote && (
         <p className="mt-2 text-xs text-faint">{t.legalTranslationNote}</p>

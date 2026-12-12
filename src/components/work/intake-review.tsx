@@ -327,7 +327,7 @@ export function IntakeReview({
     } catch {
       // Clipboard access is refused on an insecure origin and by some
       // policies. Say so rather than silently doing nothing.
-      toast.error("Couldn't reach the clipboard — copy is blocked in this browser.");
+      toast.error("Couldn't reach the clipboard. Copy is blocked in this browser.");
     }
     // cardHasContent is redeclared each render but is a pure function of `pack`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -370,7 +370,7 @@ export function IntakeReview({
                 <div key={due}>
                   <p className="mb-1.5 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
                     Still open · Week {WEEK_NUM[due]}
-                    {due === "week1" && " — unlocks the build"}
+                    {due === "week1" && " · unlocks the build"}
                   </p>
                   <ul className="grid gap-1">
                     {group.map((check) => (
@@ -378,7 +378,7 @@ export function IntakeReview({
                         {/* Clickable, so "what's missing" leads somewhere. */}
                         <a
                           href={`#s-${check.sectionKey}`}
-                          className="text-[calc(14px*var(--text-scale,1))] text-muted underline-offset-2 hover:text-ink hover:underline"
+                          className="pressable text-[calc(14px*var(--text-scale,1))] text-muted underline-offset-2 hover:text-ink hover:underline touch:inline-flex touch:min-h-11 touch:items-center"
                         >
                           {pickIntake(lang, check.label, check.labelAr)}
                         </a>
@@ -406,18 +406,25 @@ export function IntakeReview({
       {/* ---- The controls, and a contents strip. Sticky, because the reason
           this page was hard to follow is that once you were 2000px down it
           offered nothing: no sense of place, no way back to a section, and no
-          way to cut the noise. */}
-      <div className="sticky top-0 z-20 -mx-1 border-b border-line bg-bg/95 px-1 py-3 backdrop-blur-md">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="flex items-center gap-1.5 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+          way to cut the noise.
+
+          On a phone it sticks under the nav bar + switcher instead of under
+          the viewport top, drops the "Show" label, and the contents strip
+          scrolls sideways on its own line (with section names, which desktop
+          keeps in a tooltip). */}
+      <div className="sticky top-0 z-20 -mx-1 border-b border-line bg-bg/95 px-1 py-3 backdrop-blur-md max-md:top-[calc(var(--navbar-h)+var(--switcher-h))] max-md:py-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:gap-x-2">
+          <span className="flex items-center gap-1.5 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint max-md:hidden">
             <ListFilter className="size-3.5" aria-hidden />
             Show
           </span>
+          {/* The short word is the visible label everywhere (desktop always
+              showed it; on touch Segmented shows `label`, and the long forms
+              don't fit a phone). The long form stays as the accessible name. */}
           <Segmented
             options={VIEWS.map((v) => ({
               key: v.key,
-              label: v.label,
-              short: v.short,
+              label: v.short,
               title: v.label,
             }))}
             value={view}
@@ -431,9 +438,11 @@ export function IntakeReview({
             type="button"
             onClick={copy}
             title="Copy everything shown, as Markdown"
+            aria-label="Copy everything shown, as Markdown"
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1",
+              "chrome pressable inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1",
               "text-[calc(12px*var(--text-scale,1))] transition-colors duration-150",
+              "touch:min-h-11 touch:px-3.5 touch:text-[calc(13px*var(--text-scale,1))]",
               copied
                 ? "border-primary/30 bg-primary/10 text-primary-dim"
                 : "border-line text-muted hover:border-line-strong hover:text-ink"
@@ -446,8 +455,11 @@ export function IntakeReview({
             )}
             {copied ? "Copied" : "Copy"}
           </button>
-          <span className="ms-auto" />
-          <nav aria-label="Jump to section" className="flex flex-wrap items-center gap-1">
+          <span className="ms-auto max-md:hidden" />
+          <nav
+            aria-label="Jump to section"
+            className="flex flex-wrap items-center gap-1 max-md:-mx-1 max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:px-1 scrollbar-none"
+          >
             {pack.pack.sections.map((section) => {
               const shown = visibleSections.some((s) => s.key === section.key);
               return (
@@ -456,7 +468,8 @@ export function IntakeReview({
                   href={`#s-${section.key}`}
                   aria-disabled={!shown}
                   className={cn(
-                    "rounded px-1.5 py-0.5 font-mono text-[calc(11px*var(--text-scale,1))] transition-colors duration-150",
+                    "chrome pressable rounded px-1.5 py-0.5 font-mono text-[calc(11px*var(--text-scale,1))] transition-colors duration-150",
+                    "max-md:inline-flex max-md:min-h-11 max-md:shrink-0 max-md:items-center max-md:gap-1.5 max-md:px-2.5 max-md:text-xs",
                     shown
                       ? "text-muted hover:bg-raised hover:text-ink"
                       : "pointer-events-none text-line-strong"
@@ -464,6 +477,9 @@ export function IntakeReview({
                   title={section.title}
                 >
                   {section.num}
+                  <span className="hidden max-w-40 truncate font-sans max-md:inline">
+                    {pickIntake(lang, section.title, section.titleAr)}
+                  </span>
                 </a>
               );
             })}
@@ -476,11 +492,16 @@ export function IntakeReview({
         <p className="rounded-lg border border-dashed border-line px-4 py-10 text-center text-[calc(14px*var(--text-scale,1))] text-faint">
           {view === "answered"
             ? "They haven't answered anything yet."
-            : "Nothing missing — every question in the pack has an answer."}
+            : "Nothing missing. Every question in the pack has an answer."}
         </p>
       ) : (
         visibleSections.map((section) => (
-          <section key={section.key} id={`s-${section.key}`} className="scroll-mt-20">
+          // Phone: clear the nav bar, the switcher and the sticky controls.
+          <section
+            key={section.key}
+            id={`s-${section.key}`}
+            className="scroll-mt-20 max-md:scroll-mt-[calc(var(--navbar-h)+var(--switcher-h)+7.5rem)]"
+          >
             <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line pb-2.5">
               <span className="font-mono text-[calc(13px*var(--text-scale,1))] tracking-wider text-primary-dim">
                 {section.num}
@@ -570,7 +591,60 @@ function CardBlock({
           // The one place in the pack a real table earns its keep: these rows
           // are homogeneous and the reason to open this page is to compare them
           // down a column — which a stack of labelled cards makes impossible.
-          <div className="overflow-x-auto rounded-md border border-line">
+          // On a desktop, that is. At 375px a 42rem table is a sideways scroll
+          // where you can never see a whole row, so the phone gets one block
+          // per row instead (first column as its title, the rest as label /
+          // value pairs) and comparing happens by scrolling down.
+          <>
+          <ul className="divide-y divide-line rounded-md border border-line md:hidden">
+            {rows.map((row) => {
+              const [first, ...rest] = card.columns;
+              const titleText = first ? cellText(first, row.data[first.key] ?? "", lang) : "";
+              return (
+                <li key={row.id} className="px-3 py-2.5">
+                  {first && (
+                    <p
+                      lang={first.rtl ? "ar" : undefined}
+                      dir={first.rtl ? "rtl" : undefined}
+                      className={cn(
+                        "break-words text-[calc(15px*var(--text-scale,1))] font-medium",
+                        first.kind === "number" && "font-mono tabular-nums",
+                        titleText ? "text-ink" : "text-faint"
+                      )}
+                    >
+                      {titleText || "—"}
+                    </p>
+                  )}
+                  {rest.length > 0 && (
+                    <dl className="mt-1.5 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5">
+                      {rest.map((column) => {
+                        const text = cellText(column, row.data[column.key] ?? "", lang);
+                        return (
+                          <div key={column.key} className="contents">
+                            <dt className="text-[calc(13px*var(--text-scale,1))] text-faint">
+                              <Label lang={lang} en={column.label} ar={column.labelAr} />
+                            </dt>
+                            <dd
+                              lang={column.rtl ? "ar" : undefined}
+                              dir={column.rtl ? "rtl" : undefined}
+                              className={cn(
+                                "break-words text-[calc(14px*var(--text-scale,1))]",
+                                column.kind === "number" && "font-mono tabular-nums",
+                                text ? "text-ink" : "text-faint"
+                              )}
+                            >
+                              {text || "—"}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="overflow-x-auto rounded-md border border-line max-md:hidden">
             <table className="w-full min-w-[42rem] border-collapse text-start">
               <thead>
                 <tr className="border-b border-line bg-raised/40">
@@ -610,6 +684,7 @@ function CardBlock({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     );
@@ -659,7 +734,7 @@ function CardBlock({
                 lang={field.rtl ? "ar" : undefined}
                 dir={field.rtl ? "rtl" : undefined}
                 className={cn(
-                  "mt-0.5 text-[calc(15px*var(--text-scale,1))]",
+                  "mt-0.5 break-words text-[calc(15px*var(--text-scale,1))]",
                   shown && "text-ink",
                   field.kind === "long" && "whitespace-pre-wrap leading-relaxed"
                 )}

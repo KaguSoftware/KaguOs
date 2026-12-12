@@ -125,9 +125,10 @@ export function SprintStages({
           <li
             key={id}
             id={`stage-${id}`}
-            // The extra offset from md up clears the sticky milestone bar, so a
-            // jump from it doesn't land the stage underneath it.
-            className="grid min-w-0 scroll-mt-20 grid-cols-[1.75rem_1fr] gap-x-3 sm:grid-cols-[2rem_1fr] sm:gap-x-4 md:scroll-mt-32"
+            // The offset clears whatever sits over the top of the viewport, so a
+            // jump lands the stage underneath it: the phone nav bar and
+            // switcher below md, the sticky milestone bar from md up.
+            className="grid min-w-0 scroll-mt-[calc(var(--navbar-h)+var(--switcher-h)+0.5rem)] grid-cols-[1.75rem_1fr] gap-x-3 sm:grid-cols-[2rem_1fr] sm:gap-x-4 md:scroll-mt-32"
           >
             {/* ---- The spine. Decoration would be banned; this is the progress
                 indicator itself, which is why it's drawn and not a border. */}
@@ -175,7 +176,7 @@ export function SprintStages({
                     aria-expanded={isOpen}
                     aria-controls={`stage-body-${id}`}
                     onClick={() => toggleOpen(id)}
-                    className="w-full cursor-pointer rounded-lg px-3.5 py-3 text-left transition-colors duration-150 hover:bg-raised/50 sm:px-4"
+                    className="chrome pressable w-full cursor-pointer rounded-lg px-3.5 py-3 text-start hover:bg-raised/50 sm:px-4"
                   >
                     <span className="flex items-center gap-2.5">
                       <span
@@ -199,7 +200,7 @@ export function SprintStages({
                             aria-hidden
                           />
                         )}
-                        <span className="truncate">{title}</span>
+                        <span className="truncate touch:line-clamp-2 touch:whitespace-normal">{title}</span>
                       </span>
 
                       {view.total > 0 && (
@@ -593,21 +594,21 @@ function GoalRow({
           </div>
         ) : locked ? (
           // Not a disabled button: a dead row tells you nothing about why it's
-          // dead. Clicking opens the run instead, so the answer — these four,
-          // one of them watched — is the thing your click produces. It only
+          // dead. Pressing opens the run instead, so the answer: these four,
+          // one of them watched, is what the press produces. It only
           // ever opens; closing the explanation you just asked for would be
-          // the click landing on nothing all over again.
+          // the press landing on nothing all over again.
           <button
             type="button"
             aria-disabled
-            aria-label={`${goal.title}: watch all ${teaches?.length} techniques to tick this — ${watched} watched so far`}
+            aria-label={`${goal.title}: watch all ${teaches?.length} techniques to tick this, ${watched} watched so far`}
             onClick={() => {
               if (!detailOpen) onToggleDetail();
             }}
             // Taller on a phone: this is the sprint's primary action, tapped
             // dozens of times over two weeks, and 33px is a thumb's-width guess.
             // Back to the dense row from sm up, where it's a mouse target.
-            className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-left transition-colors duration-150 hover:bg-raised/50 sm:py-1.5"
+            className="chrome pressable flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-start hover:bg-raised/50 sm:py-1.5"
           >
             {mark}
             {label}
@@ -617,12 +618,12 @@ function GoalRow({
           <button
             type="button"
             aria-pressed={done}
-            aria-label={`${goal.title}: ${done ? "done — click to untick" : "mark done"}`}
+            aria-label={`${goal.title}: ${done ? "done, press to untick" : "mark done"}`}
             onClick={() => onToggle(goal.id, !done)}
             // Taller on a phone: this is the sprint's primary action, tapped
             // dozens of times over two weeks, and 33px is a thumb's-width guess.
             // Back to the dense row from sm up, where it's a mouse target.
-            className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-left transition-colors duration-150 hover:bg-raised/50 sm:py-1.5"
+            className="chrome pressable flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-start hover:bg-raised/50 sm:py-1.5"
           >
             {mark}
             {label}

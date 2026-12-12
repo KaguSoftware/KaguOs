@@ -44,7 +44,7 @@ export default async function NewTaskPage() {
   return (
     <CreatePage
       title="New debug task"
-      hint="Posted unassigned — whoever wants it claims it from the board."
+      hint="Posted unassigned. Whoever wants it claims it from the board."
     >
       <NewTaskForm projects={projects} memberOptions={memberOptions} />
     </CreatePage>

@@ -7,7 +7,11 @@ import { FxEditor } from "@/components/management/fx-editor";
 import { CashflowChart, RecurringBreakdown } from "@/components/management/finance-charts-lazy";
 import type { BreakdownItem } from "@/components/management/finance-charts";
 import { RangeSummary } from "@/components/management/finance-range";
-import { RecurringRow, TransactionRow } from "@/components/management/finance-rows";
+import {
+  RecurringRow,
+  TransactionCell,
+  TransactionRow,
+} from "@/components/management/finance-rows";
 import { ExportButton } from "@/components/management/export-button";
 import {
   buildCashflowSeries,
@@ -119,12 +123,26 @@ export function FinancePanel({
 
   const hasChartData = series.some((m) => m.income > 0 || m.expense > 0);
 
+  // Active items only, in monthly-equivalent TL — the same basis as the tile
+  // and the chart, so the three never disagree.
+  const recurringTotals = (
+    <span className="font-mono text-[calc(12px*var(--text-scale,1))]">
+      {recurringIn > 0 && <span className="text-primary-dim">{formatTRY(recurringIn)} in</span>}
+      {recurringIn > 0 && recurringOut > 0 && <span className="text-faint"> · </span>}
+      {recurringOut > 0 && <span className="text-danger">{formatTRY(recurringOut)} out</span>}
+      {recurringIn === 0 && recurringOut === 0 && (
+        <span className="text-faint">{formatTRY(0)}</span>
+      )}
+      <span className="text-faint"> / month</span>
+    </span>
+  );
+
   return (
     <>
       {skipped.size > 0 && (
         <p className="mb-4 rounded-md border border-amber/30 bg-amber/10 px-3 py-2 text-[calc(13px*var(--text-scale,1))] text-amber">
-          Some {[...skipped].join(" and ")} amounts are excluded from TL totals —
-          set the missing rate below to include them.
+          Some {[...skipped].join(" and ")} amounts are excluded from TL totals.
+          Set the missing rate below to include them.
         </p>
       )}
 
@@ -169,25 +187,13 @@ export function FinancePanel({
         <Panel>
           <PanelHeader
             title={`Recurring items (${recurring.length})`}
+            // Phone: the totals stack under the title (PanelHeader's summary)
+            // instead of squeezing it word by word beside Export. Desktop
+            // keeps them where they were, right-aligned next to Export.
+            summary={<span className="md:hidden">{recurringTotals}</span>}
             action={
               <div className="flex items-center gap-3">
-                {/* Active items only, in monthly-equivalent TL — the same basis
-                    as the tile and the chart, so the three never disagree. */}
-                <span className="font-mono text-[calc(12px*var(--text-scale,1))]">
-                  {recurringIn > 0 && (
-                    <span className="text-primary-dim">{formatTRY(recurringIn)} in</span>
-                  )}
-                  {recurringIn > 0 && recurringOut > 0 && (
-                    <span className="text-faint"> · </span>
-                  )}
-                  {recurringOut > 0 && (
-                    <span className="text-danger">{formatTRY(recurringOut)} out</span>
-                  )}
-                  {recurringIn === 0 && recurringOut === 0 && (
-                    <span className="text-faint">{formatTRY(0)}</span>
-                  )}
-                  <span className="text-faint"> / month</span>
-                </span>
+                <span className="max-md:hidden">{recurringTotals}</span>
                 <ExportButton
                   filename="recurring-items.csv"
                   columns={["Name", "Type", "Amount", "Currency", "Cadence", "Bills on", "Next bill", "Counterparty", "Started", "Canceled"]}
@@ -211,7 +217,7 @@ export function FinancePanel({
             <EmptyState
               icon={RefreshCcw}
               title="No recurring items"
-              hint="Subscriptions you pay and retainers you receive — one-time payments go in transactions."
+              hint="Subscriptions you pay and retainers you receive. One-time payments go in transactions."
             />
           ) : (
             <ul className="divide-y divide-line">
@@ -248,27 +254,36 @@ export function FinancePanel({
               hint="Every one-time payment, in or out, lives here."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line text-left">
-                    <th className="px-4 py-2.5 text-xs font-medium text-faint">Date</th>
-                    <th className="px-4 py-2.5 text-xs font-medium text-faint">Type</th>
-                    <th className="px-4 py-2.5 text-right text-xs font-medium text-faint">
-                      Amount
-                    </th>
-                    <th className="px-4 py-2.5 text-xs font-medium text-faint">Status</th>
-                    <th className="px-4 py-2.5 text-xs font-medium text-faint">Client</th>
-                    <th className="px-4 py-2.5 text-xs font-medium text-faint">Notes</th>
-                    <th className="px-4 py-2.5" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {transactions.slice(0, 50).map((t) => (
-                    <TransactionRow key={t.id} transaction={t} />
-                  ))}
-                </tbody>
-              </table>
+            <div>
+              {/* md+: the table. Below md its seven columns can't fit, so each
+                  row becomes a two-line cell (TransactionCell) instead. */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-start">
+                      <th className="px-4 py-2.5 text-xs font-medium text-faint">Date</th>
+                      <th className="px-4 py-2.5 text-xs font-medium text-faint">Type</th>
+                      <th className="px-4 py-2.5 text-end text-xs font-medium text-faint">
+                        Amount
+                      </th>
+                      <th className="px-4 py-2.5 text-xs font-medium text-faint">Status</th>
+                      <th className="px-4 py-2.5 text-xs font-medium text-faint">Client</th>
+                      <th className="px-4 py-2.5 text-xs font-medium text-faint">Notes</th>
+                      <th className="px-4 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {transactions.slice(0, 50).map((t) => (
+                      <TransactionRow key={t.id} transaction={t} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="divide-y divide-line md:hidden">
+                {transactions.slice(0, 50).map((t) => (
+                  <TransactionCell key={t.id} transaction={t} />
+                ))}
+              </ul>
               {transactions.length > 50 && (
                 <p className="px-4 py-2 text-xs text-faint">
                   Showing the latest 50 of {transactions.length}.
@@ -297,13 +312,16 @@ export function ContractsPanel({ contracts }: { contracts: Contract[] }) {
             <li key={contract.id}>
               <Link
                 href={`/management/contracts/${contract.id}`}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors duration-150 hover:bg-raised/60"
+                className="chrome pressable flex items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-raised/60 active:bg-raised/60"
               >
+                {/* No wrap: a long title wraps inside its own column and the
+                    status pill stays put at the end of the row, so a phone
+                    gets a fixed two-line cell instead of a stray pill line. */}
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-medium text-ink">
-                    {contract.title}
+                    <span className="min-w-0 break-words">{contract.title}</span>
                     {contract.file_path && (
-                      <FileText className="size-3.5 text-faint" aria-hidden />
+                      <FileText className="size-3.5 shrink-0 text-faint" aria-hidden />
                     )}
                   </p>
                   <p className="mt-0.5 text-xs text-faint">

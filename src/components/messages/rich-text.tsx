@@ -71,8 +71,8 @@ export function RichText({
             {quoted ? (
               // The `> ` marker becomes the border — showing both would say
               // "quote" twice. inline-block so a wrapping quote keeps its
-              // border down the whole left edge, not just the first line.
-              <span className={cn("inline-block max-w-full border-l-2 pl-2", cls.quote)}>
+              // border down the whole leading edge, not just the first line.
+              <span className={cn("inline-block max-w-full border-s-2 ps-2", cls.quote)}>
                 {content}
               </span>
             ) : (

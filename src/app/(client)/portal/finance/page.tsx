@@ -220,8 +220,8 @@ export default async function PortalFinancePage() {
                 // sets a 38rem floor to keep its columns readable. Without
                 // this the section refuses to shrink past ~610px, overflows
                 // the grid, and takes the whole page's horizontal scroll with
-                // it on a phone. The table still scrolls inside its own box;
-                // that is the point of giving it one.
+                // it. Below md the table isn't rendered at all (phones get
+                // one card per invoice), so this guards the md–lg widths.
                 <section key={project.id} className="min-w-0">
                   <BusinessHeading
                     name={project.name}
@@ -286,10 +286,18 @@ export default async function PortalFinancePage() {
 /**
  * The invoices themselves.
  *
- * A real table, because the reason to open this page is to compare down a
- * column — which date, which amount, which is late — and a stack of cards makes
- * that impossible. It scrolls inside its own container rather than widening the
- * page, so a phone gets a swipeable table instead of a broken layout.
+ * A real table on desktop, because the reason to open this page is to compare
+ * down a column — which date, which amount, which is late — and a stack of
+ * cards makes that impossible. It scrolls inside its own container rather than
+ * widening the page.
+ *
+ * Below md it is one card per invoice instead (`InvoiceCard`). A 38rem table
+ * on a 375px phone was a sideways swipe with a hint under it saying so, which
+ * is the least app-like thing a client could meet on the page about their
+ * money. On a phone the reader looks at one invoice at a time anyway, so each
+ * card leads with the three things a row is scanned for (number, amount,
+ * status) and puts the dates and the meta under them, with nothing to scroll
+ * sideways.
  *
  * It takes the Dict itself rather than a bundle of resolved strings: this is a
  * server component in the same module as the page, so there is no client
@@ -309,7 +317,19 @@ function InvoiceTable({
 }) {
   return (
     <>
-      <div className="overflow-x-auto rounded-md border border-line">
+      <ul className="grid overflow-hidden rounded-md border border-line md:hidden">
+        {invoices.map((invoice) => (
+          <InvoiceCard
+            key={invoice.id}
+            invoice={invoice}
+            today={today}
+            t={t}
+            locale={locale}
+          />
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-md border border-line md:block">
         {/* `text-start`, not `text-left`: the cells follow the writing
             direction, so an Arabic table is not force-aligned to the left edge
             of a right-aligned page. */}
@@ -417,14 +437,98 @@ function InvoiceTable({
           </tbody>
         </table>
       </div>
-      {/* The horizontal scroll is the deliberate answer to a narrow screen
-          (see above), but a table that simply stops mid-column at the edge of
-          a phone reads as a broken page rather than as a swipeable one. One
-          line says which it is, below `sm` — above it the 38rem floor fits. */}
-      <p className="mt-1.5 text-[calc(11px*var(--text-scale,1))] text-faint sm:hidden">
-        {t.swipeTableHint}
-      </p>
     </>
+  );
+}
+
+/**
+ * One invoice on a phone. Same facts as a table row, same words (the column
+ * headings label the two dates), in two tiers: what you scan for on top,
+ * what you check below. The status pill sits with the amount because "how
+ * much, and is it late" is one question.
+ *
+ * Every staff-typed string keeps `dir="auto"` and every figure its `<bdi>`,
+ * exactly as in the table; the date pairs are separate nodes with a gap
+ * between them, never a `·` glued to text, for the bidi reason given on the
+ * dashboard.
+ */
+function InvoiceCard({
+  invoice,
+  today,
+  t,
+  locale,
+}: {
+  invoice: ProjectInvoice;
+  today: string;
+  t: PortalDict;
+  locale: Locale;
+}) {
+  // The same derivation as the table row: sent, dated, and that date passed.
+  const overdue =
+    invoice.status === "sent" && invoice.due_on !== null && invoice.due_on < today;
+  return (
+    <li className="border-b border-line/60 px-4 py-3 last:border-b-0">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 break-all font-mono text-[calc(12px*var(--text-scale,1))] text-muted">
+          {invoice.number}
+        </span>
+        <span className="shrink-0 font-mono text-[calc(15px*var(--text-scale,1))] font-medium tabular-nums text-ink">
+          <AmountCell
+            amount={invoice.amount}
+            currency={invoice.currency}
+            struck={invoice.status === "void"}
+            locale={locale}
+          />
+        </span>
+        <span className="shrink-0">
+          <InvoiceBadge
+            status={invoice.status}
+            overdue={overdue}
+            label={invoiceStatusLabel(t, invoice.status, overdue)}
+          />
+        </span>
+      </div>
+
+      {invoice.title && (
+        <p dir="auto" className="mt-1 text-[calc(14px*var(--text-scale,1))] text-ink">
+          {invoice.title}
+        </p>
+      )}
+
+      {/* `rtl:font-sans` on the dates for the table's reason: an Arabic date
+          carries a month name Geist Mono has no glyphs for. */}
+      <dl className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[calc(12px*var(--text-scale,1))]">
+        <div className="flex gap-1.5">
+          <dt className="text-faint">{t.invoiceColIssued}</dt>
+          <dd className="font-mono text-muted rtl:font-sans">
+            {formatDateIn(locale, invoice.issued_on)}
+          </dd>
+        </div>
+        <div className="flex gap-1.5">
+          <dt className="text-faint">{t.invoiceColDue}</dt>
+          <dd
+            className={cn(
+              "font-mono rtl:font-sans",
+              overdue ? "text-danger" : "text-muted"
+            )}
+          >
+            {formatDateIn(locale, invoice.due_on)}
+          </dd>
+        </div>
+      </dl>
+
+      {invoice.paid_on && (
+        <p className="mt-0.5 text-[calc(12px*var(--text-scale,1))] text-primary-dim">
+          {t.invoicePaidOn(isolate(formatDateIn(locale, invoice.paid_on)))}
+        </p>
+      )}
+
+      {invoice.note && (
+        <p dir="auto" className="mt-1 text-[calc(12px*var(--text-scale,1))] text-faint">
+          {invoice.note}
+        </p>
+      )}
+    </li>
   );
 }
 

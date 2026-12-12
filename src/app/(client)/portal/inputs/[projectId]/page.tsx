@@ -8,6 +8,7 @@ import { BusinessTabs } from "@/components/portal/bits";
 import { IntakeForm } from "@/components/portal/intake-form";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { dict } from "@/lib/i18n";
+import { phoneCopy } from "@/components/portal/phone-copy";
 import { hasPack } from "@/lib/intake";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -97,6 +98,8 @@ export default async function PortalInputsPage({
           nextMonth: t.dateNextMonth,
           today: t.dateToday,
           clear: t.dateClear,
+          // The phone sheet's screen-reader Close button.
+          close: phoneCopy(locale).close,
         }}
         toastGeneric={t.toastGeneric}
       />

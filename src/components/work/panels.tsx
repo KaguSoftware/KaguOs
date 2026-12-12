@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListCell } from "@/components/ui/list-cell";
 import { LinkButton } from "@/components/ui/link-button";
 import { PromoteProgress, VoteControl } from "@/components/work/idea-bits";
 import { ProjectStatusPicker } from "@/components/work/project-status-picker";
@@ -89,6 +90,42 @@ function ProjectDeadline({
       title={overdue ? "Overdue" : undefined}
     >
       {formatDate(dueOn)}
+    </span>
+  );
+}
+
+/**
+ * The phone row's second line: client, deadline, last update. Missing parts
+ * are left out rather than dashed. "Overdue" is written out here because the
+ * desktop cell only says it in a hover tooltip.
+ */
+function ProjectMeta({ project }: { project: Project }) {
+  const today = todayInIstanbul();
+  const overdue =
+    !!project.due_on && project.status !== "done" && project.due_on < today;
+  const parts: React.ReactNode[] = [];
+  if (project.client) parts.push(<span key="c">{project.client}</span>);
+  if (project.due_on) {
+    parts.push(
+      <span key="d" className={cn("font-mono text-xs", overdue && "text-danger")}>
+        {overdue ? "Overdue " : "Due "}
+        {formatDate(project.due_on)}
+      </span>
+    );
+  }
+  parts.push(
+    <span key="u" className="font-mono text-xs text-faint">
+      Updated {formatDate(project.updated_at)}
+    </span>
+  );
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      {parts.map((part, i) => (
+        <span key={i} className="inline-flex min-w-0 items-center gap-2">
+          {i > 0 && <span aria-hidden className="text-faint">·</span>}
+          {part}
+        </span>
+      ))}
     </span>
   );
 }
@@ -197,7 +234,31 @@ export function ProjectsPanel({
             hint="Try a different status, sector, or search term."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phone: two-line cells (name + status, then client / deadline /
+              updated) that tap through to the project. The status picker and
+              the link icons live on the project page there; a cell is one
+              target, so nothing else can sit inside it. */}
+          <ul className="divide-y divide-line md:hidden">
+            {filtered.map((project) => (
+              <li key={project.id}>
+                <ListCell
+                  href={`/work/projects/${project.id}`}
+                  className="py-3"
+                  title={
+                    <span className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 font-medium">{project.name}</span>
+                      <Badge tone={PROJECT_TONE[project.status]} className="mt-px shrink-0">
+                        {project.status}
+                      </Badge>
+                    </span>
+                  }
+                  subtitle={<ProjectMeta project={project} />}
+                />
+              </li>
+            ))}
+          </ul>
+          <div className="overflow-x-auto max-md:hidden">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-left">
@@ -259,7 +320,7 @@ export function ProjectsPanel({
                           <Link
                             href={`/work/projects/${project.id}/client`}
                             title="Client view"
-                            className="text-faint hover:text-ink"
+                            className="pressable text-faint hover:text-ink touch:relative touch:after:absolute touch:after:-inset-3 touch:after:content-['']"
                           >
                             <MonitorSmartphone className="size-4" aria-hidden />
                             <span className="sr-only">Client view</span>
@@ -271,7 +332,7 @@ export function ProjectsPanel({
                             target="_blank"
                             rel="noreferrer"
                             title="Repository"
-                            className="text-faint hover:text-ink"
+                            className="pressable text-faint hover:text-ink touch:relative touch:after:absolute touch:after:-inset-3 touch:after:content-['']"
                           >
                             <GitBranch className="size-4" aria-hidden />
                             <span className="sr-only">Repository</span>
@@ -283,7 +344,7 @@ export function ProjectsPanel({
                             target="_blank"
                             rel="noreferrer"
                             title="Production"
-                            className="text-faint hover:text-ink"
+                            className="pressable text-faint hover:text-ink touch:relative touch:after:absolute touch:after:-inset-3 touch:after:content-['']"
                           >
                             <ExternalLink className="size-4" aria-hidden />
                             <span className="sr-only">Production</span>
@@ -305,6 +366,7 @@ export function ProjectsPanel({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>
@@ -406,7 +468,7 @@ export function IdeasPanel({
           <EmptyState
             icon={Lightbulb}
             title="No ideas yet"
-            hint="Post the first one — teammates vote, discuss, and the good ones become projects."
+            hint="Post the first one. Teammates vote and discuss, and the good ones become projects."
             action={
               <LinkButton href="/work/ideas/new">
                 <Plus className="size-3.5" aria-hidden />
@@ -428,16 +490,36 @@ export function IdeasPanel({
               const mine = (idea.idea_votes.find((v) => v.user_id === currentUserId)
                 ?.value ?? 0) as -1 | 0 | 1;
               return (
-                <li key={idea.id} className="flex items-center gap-4 px-4 py-3">
-                  <VoteControl ideaId={idea.id} size="sm" state={{ mine, up, down }} />
+                <li
+                  key={idea.id}
+                  className="relative flex items-center gap-4 px-4 py-3 max-md:gap-3"
+                >
+                  {/* Above the stretched title link (touch), so votes stay votes. */}
+                  <div className="relative z-[1] flex shrink-0">
+                    <VoteControl ideaId={idea.id} size="sm" state={{ mine, up, down }} />
+                  </div>
                   <div className="min-w-0 flex-1">
+                    {/* On touch the title's ::after covers the row, so the
+                        whole row opens the idea, like a list cell. */}
                     <Link
                       href={`/work/ideas/${idea.id}`}
-                      className="text-sm font-medium text-ink hover:text-primary-dim"
+                      className="pressable break-words text-sm font-medium text-ink hover:text-primary-dim touch:after:absolute touch:after:inset-0 touch:after:content-['']"
                     >
                       {idea.title}
                     </Link>
                     <p className="mt-0.5 text-xs text-faint">
+                      {/* Phone: status and comment count move onto this line
+                          so the title keeps the row's width. */}
+                      <span className="md:hidden">
+                        <Badge tone={IDEA_TONE[idea.status]} className="me-1.5 align-middle">
+                          {idea.status}
+                        </Badge>
+                        <span className="me-1.5 inline-flex items-center gap-1 align-middle">
+                          <MessageSquare className="size-3.5" aria-hidden />
+                          {idea.idea_comments[0]?.count ?? 0}
+                          <span className="sr-only">comments</span>
+                        </span>
+                      </span>
                       {formatDate(idea.created_at)}
                       {idea.created_by && members[idea.created_by] && (
                         <>
@@ -458,11 +540,13 @@ export function IdeasPanel({
                       </div>
                     )}
                   </div>
-                  <span className="flex items-center gap-1 text-xs text-faint">
+                  <span className="flex items-center gap-1 text-xs text-faint max-md:hidden">
                     <MessageSquare className="size-3.5" aria-hidden />
                     {idea.idea_comments[0]?.count ?? 0}
                   </span>
-                  <Badge tone={IDEA_TONE[idea.status]}>{idea.status}</Badge>
+                  <Badge tone={IDEA_TONE[idea.status]} className="max-md:hidden">
+                    {idea.status}
+                  </Badge>
                 </li>
               );
             })}

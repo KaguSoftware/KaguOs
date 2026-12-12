@@ -13,6 +13,7 @@ import {
   type ClientEmailKind,
 } from "@/lib/email/kinds";
 import { LOCALES, DEFAULT_LOCALE, type Locale } from "@/lib/locale";
+import { haptic } from "@/lib/native-bridge";
 import { useAction } from "@/lib/use-action";
 
 /**
@@ -80,7 +81,7 @@ const KINDS: Record<
     blurb: "The headline percentage, what's next, and a link to the full plan.",
     button: "Send update",
     placeholder:
-      "Optional. Something like: the design phase wrapped this week — the next thing you'll see from us is the staging link.",
+      "Optional. Something like: the design phase wrapped this week, and the next thing you'll see from us is the staging link.",
   },
   finance: {
     tab: "Payment",
@@ -89,7 +90,7 @@ const KINDS: Record<
       "What's outstanding, which invoices are still open, the next scheduled payment, and a link to the statement.",
     button: "Send payment reminder",
     placeholder:
-      "Optional. Something like: no rush on this one — we're sending it now so it lands before your month-end run.",
+      "Optional. Something like: no rush on this one, we're sending it now so it lands before your month-end run.",
   },
 };
 
@@ -179,11 +180,12 @@ export function SendClientEmail({
           </span>
         </p>
 
-        <Field label="Add a note" htmlFor={noteId} hint="Optional — it appears above the link, in your words.">
+        <Field label="Add a note" htmlFor={noteId} hint="Optional. It appears above the link, in your words.">
           <Textarea
             id={noteId}
             value={note}
             maxLength={1000}
+            enterKeyHint="enter"
             disabled={pending}
             placeholder={config.placeholder}
             onChange={(event) => setNote(event.target.value)}
@@ -198,6 +200,7 @@ export function SendClientEmail({
           <Button
             variant="primary"
             size="sm"
+            className="max-md:w-full"
             disabled={pending}
             onClick={() =>
               run(
@@ -207,7 +210,10 @@ export function SendClientEmail({
                   // which takes a fixed string. The sentence worth reading is
                   // the one the action wrote — "Sent to 2 people", or "Sent to
                   // 2, but 1 failed: …" — and this component cannot know it.
-                  if (result?.ok) toast.success(result.message);
+                  if (result?.ok) {
+                    haptic("light");
+                    toast.success(result.message);
+                  }
                   return result;
                 },
                 { onSuccess: () => setNote("") }

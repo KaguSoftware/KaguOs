@@ -25,6 +25,8 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { FileInput, UrlInput } from "@/components/ui/typed-inputs";
 import { CreateForm, CreateOverlay } from "@/components/ui/create";
 import { useToast } from "@/components/ui/toast";
+import { useIsTouch } from "@/lib/use-touch";
+import { iconButtonSize } from "@/lib/utils";
 import { useAction } from "@/lib/use-action";
 import { GoalListEditor, type GoalItem } from "@/components/learn/goal-list-editor";
 import type { Sprint, SprintGoal, SprintResource } from "@/lib/types";
@@ -219,7 +221,7 @@ export function GoalsEditor({
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-faint">
               {draftCount > 0
-                ? `${draftCount} goal${draftCount === 1 ? "" : "s"} — one per line`
+                ? `${draftCount} goal${draftCount === 1 ? "" : "s"}, one per line`
                 : "One goal per line"}
             </span>
             <div className="flex gap-2">
@@ -263,6 +265,7 @@ export function ResourcesEditor({
 }) {
   const [adding, setAdding] = useState(false);
   const [pending, startTransition] = useTransition();
+  const isTouch = useIsTouch();
 
   // Upload happens in the browser (straight to the private `learn` bucket,
   // admin-gated by storage RLS), then the row is saved via the server action.
@@ -306,7 +309,7 @@ export function ResourcesEditor({
               }
               title="Remove resource"
               aria-label={`Remove resource ${resource.title}`}
-              className="text-faint hover:text-danger disabled:opacity-50"
+              className={`chrome pressable -me-1 inline-flex shrink-0 items-center justify-center rounded-md text-faint hover:text-danger disabled:opacity-50 ${iconButtonSize}`}
             >
               <Trash2 className="size-3.5" aria-hidden />
             </button>
@@ -340,7 +343,9 @@ export function ResourcesEditor({
               id="resource-title"
               name="title"
               maxLength={200}
-              autoFocus
+              // Not on a phone: the keyboard would cover the overlay before
+              // the person has seen the form.
+              autoFocus={!isTouch}
               placeholder="e.g. Python for Everybody"
             />
           </Field>
@@ -373,7 +378,7 @@ export function DuplicateSprintButton({ sprintId }: { sprintId: string }) {
             toast.error(result?.message ?? "Failed to duplicate.");
             return;
           }
-          if (result.ok) toast.success("Duplicated — set the dates and go.");
+          if (result.ok) toast.success("Duplicated. Set the dates and go.");
           else toast.error(result.message);
           router.push(`/learn/${result.id}/edit`);
         })

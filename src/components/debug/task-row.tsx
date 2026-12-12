@@ -39,6 +39,7 @@ import { TaskImages } from "@/components/debug/task-images";
 import { TaskNotes } from "@/components/debug/task-notes";
 import { addDays, cn, formatDate, todayInIstanbul } from "@/lib/utils";
 import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
+import { isTouchDevice } from "@/lib/use-touch";
 import type {
 	DebugKind,
 	DebugPriority,
@@ -242,6 +243,12 @@ export function TaskRow({
 	// Audit only: the "what I found" composer, one finding per line.
 	const [filing, setFiling] = useState(false);
 	const [findings, setFindings] = useState("");
+	const findingsRef = useRef<HTMLTextAreaElement>(null);
+	// Focus the findings box as it opens, on pointer devices only: on a phone
+	// that would pop the keyboard over the row before you've read it.
+	useEffect(() => {
+		if (filing && !isTouchDevice()) findingsRef.current?.focus();
+	}, [filing]);
 	const [draft, setDraft] = useState({
 		title: task.title,
 		description: task.description ?? "",
@@ -518,10 +525,18 @@ export function TaskRow({
 						aria-label={`Select ${task.title}`}
 					/>
 				)}
+				{/* In touch select mode a tap on the row selects it (iOS list
+            editing), not opens it; the checkbox alone is too small a target
+            to make the whole row's job. Pointer devices keep click-to-open
+            in select mode, with the checkbox for picking. */}
 				<button
 					type="button"
-					onClick={toggleExpanded}
-					className="flex w-full min-w-0 items-start gap-2 text-left"
+					onClick={() =>
+						selectable && isTouchDevice()
+							? onToggleSelect?.(task.id)
+							: toggleExpanded()
+					}
+					className="chrome pressable flex w-full min-w-0 items-start gap-2 text-start"
 					aria-expanded={expanded}
 				>
 					{/* Kind leads the row — see KindMark. */}
@@ -649,6 +664,11 @@ export function TaskRow({
 					<Badge tone={PRIORITY_TONE[task.priority]}>
 						{task.priority}
 					</Badge>
+					{/* The kind's NAME lives only in KindMark's hover tooltip; touch
+              has no hover, so it says it here in words. */}
+					<span className="hidden text-xs text-faint touch:inline">
+						{KIND_LABEL[task.kind]}
+					</span>
 				</div>
 
 				{/* One-click state switch — DESKTOP ONLY, present at every moment so a
@@ -677,7 +697,7 @@ export function TaskRow({
 								})
 							}
 							className={cn(
-								"px-2 py-1 text-xs transition-colors duration-150",
+								"chrome pressable px-2 py-1 text-xs transition-colors duration-150 touch:min-h-11 touch:px-3",
 								stateSegmentClass(state),
 							)}
 						>
@@ -713,6 +733,7 @@ export function TaskRow({
 									variant="ghost"
 									size="sm"
 									title="Unclaim"
+									aria-label="Unclaim"
 									onClick={() =>
 										patchTask(() => unclaimTask(task.id), {
 											assignee_id: null,
@@ -763,7 +784,7 @@ export function TaskRow({
           is translucent on purpose: the row's own `cursored` ring and the
           brainstorm `highlight` tint must still read across the opened row. */}
 			{expanded && (
-				<div className="-mx-4 -mb-3 mt-3 animate-page-in border-t border-line bg-bg/60">
+				<div className="-mx-4 -mb-3 mt-3 border-t border-line bg-bg/60">
 					{/* Band 1 — the two controls that live on the row from `md` up.
               PHONE ONLY, and full width because there IS width to spend once
               the row has opened: three equal 36px segments instead of the 22px
@@ -795,7 +816,7 @@ export function TaskRow({
 											)
 										}
 										className={cn(
-											"h-9 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150",
+											"chrome pressable h-9 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 touch:h-11",
 											// Dividers on the segments themselves, so the three cells
 											// stay exactly equal — a gap-separated flex would not.
 											i > 0 && "border-l border-line",
@@ -828,8 +849,10 @@ export function TaskRow({
 										</span>
 									</>
 								) : (
+									// The segments above are dead until someone claims; their
+									// title= reason can't show on touch, so say it here.
 									<span className="text-faint">
-										Nobody has claimed this
+										Unclaimed. Claim it to set a state.
 									</span>
 								)}
 							</span>
@@ -844,7 +867,7 @@ export function TaskRow({
 									<Button
 										variant="outline"
 										size="sm"
-										className="h-9 shrink-0"
+										className="h-9 shrink-0 touch:h-11"
 										onClick={() =>
 											patchTask(
 												() => unclaimTask(task.id),
@@ -866,7 +889,7 @@ export function TaskRow({
 								<Button
 									variant="outline"
 									size="sm"
-									className="h-9 shrink-0"
+									className="h-9 shrink-0 touch:h-11"
 									onClick={() =>
 										patchTask(() => claimTask(task.id), {
 											assignee_id: meId,
@@ -957,7 +980,9 @@ export function TaskRow({
 											href={`/debug?f=${task.id}`}
 											title={`Show the ${foundCount} task${foundCount === 1 ? "" : "s"} this audit found`}
 											className={cn(
-												"inline-flex items-center gap-1 rounded-md border border-line px-2.5 text-[calc(13px*var(--text-scale,1))] text-muted",
+												"chrome pressable inline-flex items-center gap-1 rounded-md border border-line px-2.5 text-[calc(13px*var(--text-scale,1))] text-muted",
+												// 44px tap area on touch, like the sm Buttons beside it.
+												"relative touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-1 touch:after:content-['']",
 												"transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink",
 												// Hand-rolled, so it needs the height the Buttons get
 												// from ACTION_HEIGHT rather than a py- pair.
@@ -1062,7 +1087,7 @@ export function TaskRow({
 					{!editing && filing && (
 						<div className={cn(BAND, "space-y-2 bg-raised/30")}>
 							<Textarea
-								autoFocus
+								ref={findingsRef}
 								value={findings}
 								onChange={(e) => setFindings(e.target.value)}
 								rows={4}
@@ -1074,7 +1099,7 @@ export function TaskRow({
 							<div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
 								<p className="text-[calc(11px*var(--text-scale,1))] text-faint">
 									{findingLines.length > 0
-										? `${findingLines.length} task${findingLines.length === 1 ? "" : "s"} — they land on this board as fixes.`
+										? `${findingLines.length} task${findingLines.length === 1 ? "" : "s"}. They land on this board as fixes.`
 										: "One per line."}
 								</p>
 								<div className="ml-auto flex gap-2">

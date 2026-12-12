@@ -47,6 +47,7 @@ import {
 } from "@/lib/intake";
 import { dict } from "@/lib/i18n";
 import { isArabicText, pick, type Locale } from "@/lib/locale";
+import { isTouchDevice } from "@/lib/use-touch";
 import { cn, formatRelativeIn, isolate } from "@/lib/utils";
 
 /**
@@ -123,6 +124,18 @@ function span(n: number | undefined, fallback = 12) {
 }
 
 const WEEK_NUM: Record<IntakeDue, number> = { week1: 1, week2: 2, week3: 3 };
+
+/**
+ * Return on a phone's keyboard. A one-line answer has no form to submit, so
+ * the key (labelled "Done" by `enterKeyHint`) closes the keyboard, and the
+ * blur saves the answer as it always does. Desktop keeps Enter inert, as it
+ * was.
+ */
+function doneOnReturn(event: React.KeyboardEvent<HTMLInputElement>) {
+  if (event.key === "Enter" && !event.nativeEvent.isComposing && isTouchDevice()) {
+    event.currentTarget.blur();
+  }
+}
 
 /**
  * The label above every control.
@@ -204,8 +217,9 @@ function Chip({
       lang={lang}
       className={cn(
         // Bigger than it was (px-3 py-1.5 at 13px): these are the primary
-        // controls on several sections and they are tapped on a tablet.
-        "min-h-10 rounded-full border px-4 py-2 text-[calc(14px*var(--text-scale,1))]",
+        // controls on several sections and they are tapped on a tablet. 44px
+        // on touch.
+        "chrome pressable min-h-10 rounded-full border px-4 py-2 text-[calc(14px*var(--text-scale,1))] touch:min-h-11",
         "transition-[color,background-color,border-color,transform] duration-150 ease-mac active:scale-[0.98]",
         "disabled:pointer-events-none disabled:opacity-50",
         active
@@ -329,7 +343,7 @@ function RemoveLine({
         onConfirm();
       }}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[calc(13px*var(--text-scale,1))]",
+        "chrome pressable inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[calc(13px*var(--text-scale,1))] touch:min-h-11 touch:px-3",
         "transition-colors duration-150",
         armed ? "text-danger" : "text-faint hover:text-danger"
       )}
@@ -554,7 +568,7 @@ export function IntakeForm({
             maxLength={8000}
             lang={field.rtl ? "ar" : undefined}
             dir={field.rtl ? "rtl" : undefined}
-            className="min-h-28 text-[calc(15px*var(--text-scale,1))]"
+            className="min-h-28 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]"
             onBlur={(event) => {
               if (event.target.value !== value)
                 setAnswer(card.key, field.key, event.target.value);
@@ -573,6 +587,12 @@ export function IntakeForm({
           <Input
             id={id}
             inputMode={field.kind === "number" ? "decimal" : undefined}
+            // Business facts (opening hours, prices, a menu line), not the
+            // client's own details: browser autofill would only offer the
+            // wrong thing. Return says "Done" and closes the keyboard.
+            autoComplete="off"
+            enterKeyHint="done"
+            onKeyDown={doneOnReturn}
             defaultValue={value}
             placeholder={placeholder}
             maxLength={2000}
@@ -580,8 +600,9 @@ export function IntakeForm({
             dir={field.rtl ? "rtl" : undefined}
             className={cn(
               // h-11 rather than h-9: a touch target on the tablet this is
-              // filled in on, and it matches the chips beside it.
-              "h-11 text-[calc(15px*var(--text-scale,1))]",
+              // filled in on, and it matches the chips beside it. 16px on
+              // touch so iOS doesn't zoom into the field.
+              "h-11 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]",
               field.kind === "number" && "font-mono tabular-nums",
               field.rtl && "text-end"
             )}
@@ -646,7 +667,7 @@ export function IntakeForm({
             maxLength={2000}
             lang={column.rtl ? "ar" : undefined}
             dir={column.rtl ? "rtl" : undefined}
-            className="min-h-20 text-[calc(15px*var(--text-scale,1))]"
+            className="min-h-20 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]"
             onBlur={(event) => {
               if (event.target.value !== cell) setCell(row, column, event.target.value);
             }}
@@ -655,13 +676,16 @@ export function IntakeForm({
           <Input
             id={id}
             inputMode={column.kind === "number" ? "decimal" : undefined}
+            autoComplete="off"
+            enterKeyHint="done"
+            onKeyDown={doneOnReturn}
             defaultValue={cell}
             placeholder={placeholder}
             maxLength={2000}
             lang={column.rtl ? "ar" : undefined}
             dir={column.rtl ? "rtl" : undefined}
             className={cn(
-              "h-11 text-[calc(15px*var(--text-scale,1))]",
+              "h-11 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]",
               column.kind === "number" && "font-mono tabular-nums",
               column.rtl && "text-end"
             )}
@@ -817,7 +841,7 @@ export function IntakeForm({
         aria-current={active ? "step" : undefined}
         onClick={() => goTo(index)}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-start",
+          "chrome pressable flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-start touch:min-h-11",
           "transition-colors duration-150",
           active ? "bg-raised text-ink" : "text-muted hover:bg-raised/40 hover:text-ink"
         )}
@@ -905,7 +929,7 @@ export function IntakeForm({
             on nine rows of navigation before the first question. */}
         <nav aria-label={t.sectionsNav} className="lg:sticky lg:top-[9.5rem] lg:self-start">
           <details className="group rounded-lg border border-line bg-surface lg:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[calc(14px*var(--text-scale,1))] text-ink">
+            <summary className="chrome pressable flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[calc(14px*var(--text-scale,1))] text-ink">
               {/* Three elements rather than one template string. Concatenated,
                   the Latin numeral and the bidi-neutral middot take the
                   paragraph's direction and swap to the far side of an Arabic
@@ -989,8 +1013,17 @@ export function IntakeForm({
 
           {/* ---- Step controls. Always at the bottom of the content column,
               always the same two shapes, so moving through nine sections is one
-              muscle memory instead of a hunt for the next heading. */}
-          <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
+              muscle memory instead of a hunt for the next heading.
+
+              On a phone the bar is pinned to the bottom of the screen, on top
+              of the tab bar (`--tabbar-h` includes the home-indicator inset),
+              so Next is under the thumb on every screen of a long section
+              rather than at the end of it. It bleeds through the 16px gutter
+              like the sticky status at the top. While the keyboard is open
+              the tab bar is gone and the visible area is short, so the bar
+              un-pins and goes back to the end of the section instead of
+              covering the field being typed in. */}
+          <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5 max-md:sticky max-md:bottom-[var(--tabbar-h)] max-md:z-10 max-md:-mx-4 max-md:mt-6 max-md:bg-bg/95 max-md:px-4 max-md:py-2 max-md:backdrop-blur-md max-md:[html[data-kb-open]_&]:static">
             <Button
               size="md"
               disabled={step === 0}
@@ -1030,7 +1063,7 @@ export function IntakeForm({
         aria-current={active ? "step" : undefined}
         onClick={() => goTo(reviewStep)}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-start",
+          "chrome pressable flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-start touch:min-h-11",
           "transition-colors duration-150",
           active ? "bg-raised text-ink" : "text-muted hover:bg-raised/40 hover:text-ink"
         )}
@@ -1103,7 +1136,10 @@ export function IntakeForm({
                               if (i >= 0) goTo(i);
                             }}
                             className={cn(
-                              "text-start text-[calc(14px*var(--text-scale,1))] underline-offset-2 hover:underline",
+                              // A line of text, so on touch an invisible hit
+                              // area fills the row's own padding to make it
+                              // 44px tall without moving anything.
+                              "relative text-start text-[calc(14px*var(--text-scale,1))] underline-offset-2 hover:underline touch:after:absolute touch:after:-inset-y-3 touch:after:inset-x-0 touch:after:content-['']",
                               check.ok ? "text-ink" : "text-muted hover:text-ink"
                             )}
                             lang={isArabicText(locale, check.labelAr) ? "ar" : undefined}

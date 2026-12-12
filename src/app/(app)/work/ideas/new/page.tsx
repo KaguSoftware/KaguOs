@@ -11,7 +11,7 @@ export default async function NewIdeaPage() {
   return (
     <CreatePage
       title="New idea"
-      hint="Teammates vote and discuss — the good ones get promoted to projects."
+      hint="Teammates vote and discuss. The good ones get promoted to projects."
     >
       <NewIdeaForm />
     </CreatePage>

@@ -72,16 +72,18 @@ export function ProjectIdeas({
       {/* The controls only earn their space once there's enough to sift. */}
       {ideas.length > 2 && (
         <div className="flex flex-wrap items-center gap-2">
+          {/* One row on a phone too: search takes what the sort leaves. */}
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            enterKeyHint="search"
             placeholder="Search ideas…"
             aria-label="Search ideas"
-            className="w-full flex-1 sm:w-auto"
+            className="min-w-0 flex-1"
           />
           <Dropdown
             id="project-idea-sort"
-            className="w-full sm:w-44"
+            className="w-36 sm:w-44"
             value={sort}
             options={SORTS}
             onChange={setSort}
@@ -94,7 +96,7 @@ export function ProjectIdeas({
           <EmptyState
             icon={Lightbulb}
             title="No ideas for this project yet"
-            hint="Features, names, anything worth changing — post it and the team votes."
+            hint="Features, names, anything worth changing. Post it and the team votes."
             action={
               <LinkButton href={newHref}>
                 <Plus className="size-3.5" aria-hidden />
@@ -116,12 +118,17 @@ export function ProjectIdeas({
               const mine = (idea.idea_votes.find((v) => v.user_id === currentUserId)
                 ?.value ?? 0) as -1 | 0 | 1;
               return (
-                <li key={idea.id} className="flex items-center gap-4 px-4 py-3">
-                  <VoteControl ideaId={idea.id} size="sm" state={{ mine, up, down }} />
+                <li key={idea.id} className="relative flex items-center gap-4 px-4 py-3 max-md:gap-3">
+                  {/* Above the stretched title link (touch), so votes stay votes. */}
+                  <div className="relative z-[1] flex shrink-0">
+                    <VoteControl ideaId={idea.id} size="sm" state={{ mine, up, down }} />
+                  </div>
                   <div className="min-w-0 flex-1">
+                    {/* On touch the title's ::after covers the row, so the
+                        whole row opens the idea, like a list cell. */}
                     <Link
                       href={`/work/ideas/${idea.id}`}
-                      className="text-sm font-medium text-ink hover:text-primary-dim"
+                      className="pressable break-words text-sm font-medium text-ink hover:text-primary-dim touch:after:absolute touch:after:inset-0 touch:after:content-['']"
                     >
                       {idea.title}
                     </Link>

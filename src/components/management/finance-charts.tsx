@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import {
   Bar,
   BarChart,
@@ -21,6 +22,31 @@ import { EXPENSE, INCOME } from "@/components/management/chart-colors";
 // unitless SVG font-size, and calc() needs to survive that.
 const TICK_SM = "calc(11px * var(--text-scale, 1))";
 const TICK_MD = "calc(12px * var(--text-scale, 1))";
+
+// Below md, the phone layout. These charts load with ssr:false (see
+// finance-charts-lazy), so the first render already runs in the browser and
+// gets the real answer from getSnapshot: no wide-then-narrow flash and no
+// hydration to mismatch. The server snapshot only exists to satisfy the API.
+const NARROW = "(max-width: 767.98px)";
+
+function subscribeNarrow(onChange: () => void) {
+  const mq = window.matchMedia(NARROW);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    subscribeNarrow,
+    () => window.matchMedia(NARROW).matches,
+    () => false
+  );
+}
+
+/** A category label cut to `max` characters, so it can't run under the bars. */
+function clip(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value;
+}
 
 function compact(value: number): string {
   if (Math.abs(value) >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
@@ -60,9 +86,15 @@ function ChartTooltip({
 }
 
 export function CashflowChart({ data }: { data: MonthPoint[] }) {
+  // Twelve month labels in ~300px collide or get dropped by recharts, and
+  // shrinking them below 11px is no answer: a phone shows the last six months,
+  // at the larger tick size, so every label is a readable word.
+  const narrow = useNarrow();
+  const months = narrow ? data.slice(-6) : data;
+  const tick = narrow ? TICK_MD : TICK_SM;
   return (
     <div>
-      <div className="flex items-center gap-4 px-4 pt-3 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-3 text-xs text-muted">
         <span className="flex items-center gap-1.5">
           <span className="size-2.5 rounded-sm" style={{ background: INCOME }} aria-hidden />
           Income
@@ -71,11 +103,13 @@ export function CashflowChart({ data }: { data: MonthPoint[] }) {
           <span className="size-2.5 rounded-sm" style={{ background: EXPENSE }} aria-hidden />
           Expense
         </span>
-        <span className="ml-auto text-faint">TL equivalent, last 12 months</span>
+        <span className="ms-auto text-faint">
+          TL equivalent, last {months.length} months
+        </span>
       </div>
       <div className="h-64 px-2 pb-2 pt-1">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} barGap={2} barCategoryGap="28%">
+          <BarChart data={months} barGap={2} barCategoryGap="28%">
             <CartesianGrid vertical={false} stroke="var(--line)" />
             {/* Axis labels ride the text-size preference like every other
                 word in the app (lib/text-size.ts). Recharts writes fontSize as
@@ -86,14 +120,14 @@ export function CashflowChart({ data }: { data: MonthPoint[] }) {
               dataKey="label"
               tickLine={false}
               axisLine={false}
-              tick={{ fill: "var(--faint)", fontSize: TICK_SM }}
+              tick={{ fill: "var(--faint)", fontSize: tick }}
             />
             <YAxis
               width={52}
               tickLine={false}
               axisLine={false}
               tickFormatter={compact}
-              tick={{ fill: "var(--faint)", fontSize: TICK_SM }}
+              tick={{ fill: "var(--faint)", fontSize: tick }}
             />
             <Tooltip
               content={<ChartTooltip />}
@@ -118,6 +152,7 @@ export function RecurringBreakdown({
   /** Active items the chart dropped past its cap — money the total below omits. */
   hiddenCount?: number;
 }) {
+  const narrow = useNarrow();
   const height = Math.max(120, items.length * 34 + 24);
   // Summed off the charted rows, so the footer always adds up to the bars the
   // reader can see. In and out stay apart: netting a retainer against a
@@ -132,14 +167,25 @@ export function RecurringBreakdown({
     <>
       <div className="px-2 pb-2" style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={items} layout="vertical" barCategoryGap="30%">
+          {/* The right margin is the value labels' room: they sit past the
+              end of each bar, and the longest bar runs to the plot's edge, so
+              without it its label is cut off by the SVG. On a phone the name
+              column drops from 150px (~45% of the screen) to 96px, with names
+              clipped to fit; the full names are in the list below. */}
+          <BarChart
+            data={items}
+            layout="vertical"
+            barCategoryGap="30%"
+            margin={{ top: 5, right: 64, bottom: 5, left: 5 }}
+          >
             <XAxis type="number" hide />
             <YAxis
               type="category"
               dataKey="name"
-              width={150}
+              width={narrow ? 96 : 150}
               tickLine={false}
               axisLine={false}
+              tickFormatter={(name: string) => (narrow ? clip(name, 13) : name)}
               tick={{ fill: "var(--muted)", fontSize: TICK_MD }}
             />
             <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={14} isAnimationActive={false}>

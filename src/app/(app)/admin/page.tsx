@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Building2, FileUp } from "lucide-react";
 import { requireAdmin, type SectionAccess } from "@/lib/data/session";
 import { rowsOrThrow } from "@/lib/data/query";
-import { PageHeader } from "@/components/shell/page-header";
+import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CreateUserForm } from "@/components/admin/create-user-form";
@@ -187,14 +186,14 @@ export default async function AdminPage() {
       <PageHeader
         title="Admin"
         description="Create accounts, decide who is staff and who is a client, and control what each of them sees."
-        action={
-          <Link
+        back="/more"
+        actions={
+          <NavAction
             href="/admin/import-debug"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[calc(13px*var(--text-scale,1))] text-ink transition-colors duration-150 hover:bg-raised"
-          >
-            <FileUp className="size-3.5" aria-hidden />
-            Import debug sheet
-          </Link>
+            label="Import debug sheet"
+            variant="outline"
+            icon={<FileUp />}
+          />
         }
       />
 

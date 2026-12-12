@@ -18,6 +18,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { LinkButton } from "@/components/ui/link-button";
 import { Panel, PanelHeader } from "@/components/ui/panel";
+import { ConfirmSheet, MoreButton, type SheetAction } from "@/components/ui/sheet";
 import {
   deleteInvoice,
   deleteMilestone,
@@ -122,7 +123,7 @@ function Row({
     <li className="border-b border-line last:border-b-0">
       <div className="flex items-start gap-2 px-3 py-2.5">
         <span
-          className="mt-0.5 shrink-0"
+          className="mt-0.5 shrink-0 touch:mt-1"
           title={hidden ? "Not visible to the client" : "Visible to the client"}
         >
           {hidden ? (
@@ -139,14 +140,21 @@ function Row({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          className="min-w-0 flex-1 text-left"
+          className="chrome pressable min-w-0 flex-1 text-left touch:min-h-11"
         >
           {summary}
+          {/* The eye's meaning lives in a tooltip on desktop; touch has none,
+              so a hidden row says it in words. */}
+          {hidden && (
+            <span className="hidden text-[calc(12px*var(--text-scale,1))] text-faint touch:block">
+              Hidden from the client
+            </span>
+          )}
         </button>
 
         <ChevronDown
           className={cn(
-            "mt-0.5 size-3.5 shrink-0 text-faint transition-transform duration-150 ease-mac",
+            "mt-0.5 size-3.5 shrink-0 text-faint transition-transform duration-150 ease-mac touch:mt-1",
             open && "rotate-180"
           )}
           aria-hidden
@@ -155,6 +163,75 @@ function Row({
 
       {open && <div className="border-t border-line/60 bg-raised/20 px-3 py-4">{children}</div>}
     </li>
+  );
+}
+
+/**
+ * The touch version of an editor's secondary buttons. Desktop keeps its row of
+ * small icon buttons (move up, move down, open, delete); on touch they'd be
+ * 28px targets in a wrapping row, so they fold into one ⋯ next to Save, and
+ * Delete asks through a confirm sheet. Hidden from devices that can hover.
+ */
+function TouchRowActions({
+  title,
+  pending,
+  onMove,
+  first,
+  last,
+  openUrl,
+  deleteTitle,
+  onDelete,
+}: {
+  title: string;
+  pending: boolean;
+  onMove?: (direction: "up" | "down") => void;
+  first?: boolean;
+  last?: boolean;
+  openUrl?: string;
+  /** The confirm sheet's question, e.g. "Delete this invoice?". */
+  deleteTitle: string;
+  onDelete: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const actions: SheetAction[] = [];
+  if (openUrl) {
+    actions.push({
+      label: "Open it",
+      icon: <ExternalLink />,
+      onSelect: () => window.open(openUrl, "_blank", "noopener,noreferrer"),
+    });
+  }
+  if (onMove) {
+    actions.push(
+      { label: "Move up", icon: <ChevronUp />, disabled: first, onSelect: () => onMove("up") },
+      { label: "Move down", icon: <ChevronDown />, disabled: last, onSelect: () => onMove("down") }
+    );
+  }
+  actions.push({
+    label: "Delete",
+    icon: <Trash2 />,
+    destructive: true,
+    onSelect: () => setConfirming(true),
+  });
+  return (
+    <>
+      <MoreButton
+        className="ms-auto hidden touch:inline-flex"
+        label="More actions"
+        title={title}
+        disabled={pending}
+        actions={actions}
+      />
+      <ConfirmSheet
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title={deleteTitle}
+        message="The client stops seeing it straight away."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={onDelete}
+      />
+    </>
   );
 }
 
@@ -214,7 +291,7 @@ function MilestoneEditor({
 
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor={`m-detail-${milestone.id}`}>
-            Detail — the client reads this verbatim
+            Detail: the client reads this verbatim
           </label>
           <Textarea
             id={`m-detail-${milestone.id}`}
@@ -248,7 +325,7 @@ function MilestoneEditor({
             them — "20% of the build × 80% done = 16 points" is the sentence
             somebody needs to read once to trust the figure ever after. */}
         <div>
-          <span className={LABEL}>Weight — share of the whole build</span>
+          <span className={LABEL}>Weight: share of the whole build</span>
           <NumberInput
             name={`m-weight-${milestone.id}`}
             defaultValue={weight}
@@ -258,7 +335,7 @@ function MilestoneEditor({
         </div>
 
         <div>
-          <span className={LABEL}>Completion — of this phase alone</span>
+          <span className={LABEL}>Completion: of this phase alone</span>
           {/* Keyed on the status so that changing the dropdown REMOUNTS this
               field. NumberInput is uncontrolled — it seeds from defaultValue
               once — so without the key, marking a phase done would move the
@@ -280,7 +357,7 @@ function MilestoneEditor({
               <span className="font-mono tabular-nums text-muted">{pct(weight)}</span>{" "}
               of the project and is{" "}
               <span className="font-mono tabular-nums text-muted">{pct(completion)}</span>{" "}
-              done — it moves the client&apos;s bar by{" "}
+              done, so it moves the client&apos;s bar by{" "}
               <span className="font-mono tabular-nums text-ink">
                 {pct(contribution)}
               </span>
@@ -344,6 +421,7 @@ function MilestoneEditor({
         <Button
           variant="ghost"
           size="sm"
+          className="touch:hidden"
           disabled={pending || first}
           aria-label="Move up"
           onClick={() => run(() => moveMilestone(projectId, milestone.id, "up"))}
@@ -353,6 +431,7 @@ function MilestoneEditor({
         <Button
           variant="ghost"
           size="sm"
+          className="touch:hidden"
           disabled={pending || last}
           aria-label="Move down"
           onClick={() => run(() => moveMilestone(projectId, milestone.id, "down"))}
@@ -362,7 +441,7 @@ function MilestoneEditor({
 
         <ConfirmButton
           size="sm"
-          className="ml-auto"
+          className="ml-auto touch:hidden"
           disabled={pending}
           onConfirm={() =>
             run(() => deleteMilestone(projectId, milestone.id), {
@@ -374,6 +453,21 @@ function MilestoneEditor({
           <Trash2 className="size-3.5" aria-hidden />
           Delete
         </ConfirmButton>
+
+        <TouchRowActions
+          title={milestone.title}
+          pending={pending}
+          onMove={(direction) => run(() => moveMilestone(projectId, milestone.id, direction))}
+          first={first}
+          last={last}
+          deleteTitle="Delete this phase?"
+          onDelete={() =>
+            run(() => deleteMilestone(projectId, milestone.id), {
+              success: "Milestone removed.",
+              onSuccess: onDone,
+            })
+          }
+        />
       </div>
     </div>
   );
@@ -416,9 +510,16 @@ export function MilestonesPanel({
     <Panel>
       <PanelHeader
         title="Phases the client sees"
+        // Phone: the count stacks under the title (PanelHeader's summary) so
+        // the title isn't squeezed beside it and the Add button.
+        summary={
+          <span className="font-mono text-xs md:hidden">
+            {published}/{top.length} published
+          </span>
+        }
         action={
           <span className="flex items-center gap-3">
-            <span className="font-mono text-xs text-faint">
+            <span className="font-mono text-xs text-faint max-md:hidden">
               {published}/{top.length} published
             </span>
             <LinkButton
@@ -442,7 +543,7 @@ export function MilestonesPanel({
         >
           {!weighted ? (
             <>
-              No phase is weighted, so all {top.length} count equally —{" "}
+              No phase is weighted, so all {top.length} count equally:{" "}
               {pct(100 / top.length)} each. Give them weights to make the
               big ones move the bar further.
             </>
@@ -450,7 +551,7 @@ export function MilestonesPanel({
             <>Weights add up to 100%. The bar reaches 100 when the plan does.</>
           ) : allocated < 100 ? (
             <>
-              Weights add up to {pct(allocated)} — {pct(100 - allocated)} of the
+              Weights add up to {pct(allocated)}, so {pct(100 - allocated)} of the
               project is unallocated, so this plan can only ever reach{" "}
               {pct(allocated)}.
             </>
@@ -677,7 +778,7 @@ function InvoiceEditor({
 
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor={`i-note-${invoice.id}`}>
-            Note — shown to the client verbatim
+            Note: shown to the client verbatim
           </label>
           <Textarea
             id={`i-note-${invoice.id}`}
@@ -722,6 +823,8 @@ function InvoiceEditor({
           Save
         </Button>
 
+        {/* One secondary action, so no ⋯ here: ConfirmButton already asks
+            through a confirm sheet on touch. */}
         <ConfirmButton
           size="sm"
           className="ml-auto"
@@ -756,9 +859,16 @@ export function InvoicesPanel({
     <Panel>
       <PanelHeader
         title="Invoices"
+        // Phone: the count stacks under the title (PanelHeader's summary) so
+        // the title isn't squeezed beside it and the Add button.
+        summary={
+          <span className="font-mono text-xs md:hidden">
+            {invoices.length} total{drafts > 0 && ` · ${drafts} draft`}
+          </span>
+        }
         action={
           <span className="flex items-center gap-3">
-            <span className="font-mono text-xs text-faint">
+            <span className="font-mono text-xs text-faint max-md:hidden">
               {invoices.length} total{drafts > 0 && ` · ${drafts} draft`}
             </span>
             <LinkButton
@@ -776,7 +886,7 @@ export function InvoicesPanel({
       {invoices.length === 0 ? (
         <p className="px-4 py-6 text-[calc(13px*var(--text-scale,1))] text-faint">
           Nothing billed for this project. These rows are the client&apos;s
-          statement — Kagu&apos;s own books stay in Management.
+          statement. Kagu&apos;s own books stay in Management.
         </p>
       ) : (
         <ul>
@@ -878,7 +988,7 @@ function LinkEditor({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor={`l-label-${link.id}`}>
-            Name — what the client sees
+            Name: what the client sees
           </label>
           <Input
             id={`l-label-${link.id}`}
@@ -928,14 +1038,14 @@ function LinkEditor({
 
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor={`l-detail-${link.id}`}>
-            Detail — the client reads this verbatim
+            Detail: the client reads this verbatim
           </label>
           <Textarea
             id={`l-detail-${link.id}`}
             value={detail}
             onChange={(event) => setDetail(event.target.value)}
             maxLength={2000}
-            placeholder="What they need to know before clicking — install TestFlight first, send us the Apple ID you want on the invite, the site rebuilds every night."
+            placeholder="What they need to know before opening it: install TestFlight first, send us the Apple ID you want on the invite, the site rebuilds every night."
           />
         </div>
       </div>
@@ -976,7 +1086,7 @@ function LinkEditor({
           href={link.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-[calc(12px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink"
+          className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-[calc(12px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink touch:hidden"
         >
           <ExternalLink className="size-3.5" aria-hidden />
           Open it
@@ -985,6 +1095,7 @@ function LinkEditor({
         <Button
           variant="ghost"
           size="sm"
+          className="touch:hidden"
           disabled={pending || first}
           aria-label="Move up"
           onClick={() => run(() => moveProjectLink(projectId, link.id, "up"))}
@@ -994,6 +1105,7 @@ function LinkEditor({
         <Button
           variant="ghost"
           size="sm"
+          className="touch:hidden"
           disabled={pending || last}
           aria-label="Move down"
           onClick={() => run(() => moveProjectLink(projectId, link.id, "down"))}
@@ -1003,7 +1115,7 @@ function LinkEditor({
 
         <ConfirmButton
           size="sm"
-          className="ml-auto"
+          className="ml-auto touch:hidden"
           disabled={pending}
           onConfirm={() =>
             run(() => deleteProjectLink(projectId, link.id), {
@@ -1015,6 +1127,22 @@ function LinkEditor({
           <Trash2 className="size-3.5" aria-hidden />
           Delete
         </ConfirmButton>
+
+        <TouchRowActions
+          title={link.label}
+          pending={pending}
+          openUrl={link.url}
+          onMove={(direction) => run(() => moveProjectLink(projectId, link.id, direction))}
+          first={first}
+          last={last}
+          deleteTitle="Delete this link?"
+          onDelete={() =>
+            run(() => deleteProjectLink(projectId, link.id), {
+              success: "Link removed.",
+              onSuccess: onDone,
+            })
+          }
+        />
       </div>
     </div>
   );
@@ -1055,9 +1183,16 @@ export function LinksPanel({
     <Panel>
       <PanelHeader
         title="Links the client can open"
+        // Phone: the count stacks under the title (PanelHeader's summary) so
+        // the title isn't squeezed beside it and the Add button.
+        summary={
+          <span className="font-mono text-xs md:hidden">
+            {published}/{links.length} published
+          </span>
+        }
         action={
           <span className="flex items-center gap-3">
-            <span className="font-mono text-xs text-faint">
+            <span className="font-mono text-xs text-faint max-md:hidden">
               {published}/{links.length} published
             </span>
             <LinkButton
@@ -1075,7 +1210,7 @@ export function LinksPanel({
       {links.length === 0 ? (
         <p className="px-4 py-6 text-[calc(13px*var(--text-scale,1))] text-faint">
           Nothing to look at yet. This is where the staging site, the TestFlight
-          invite and the design board go — the things that otherwise get pasted
+          invite and the design board go: the things that otherwise get pasted
           into a chat and lost. Anything here shows up on the client&apos;s
           dashboard and Progress page.
         </p>

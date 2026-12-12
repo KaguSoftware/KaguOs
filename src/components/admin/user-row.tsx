@@ -18,6 +18,8 @@ import {
     type AccessMap,
 } from "@/lib/actions/admin";
 import { Button, ConfirmButton } from "@/components/ui/button";
+import { ConfirmSheet, MoreButton } from "@/components/ui/sheet";
+import { haptic } from "@/lib/native-bridge";
 import { Badge } from "@/components/ui/badge";
 import { accentForSection, accentVar } from "@/lib/section-accent";
 import { Input } from "@/components/ui/input";
@@ -95,6 +97,7 @@ export function UserRow({
     const [showPassword, setShowPassword] = useState(false);
     const [showColor, setShowColor] = useState(false);
     const [newPassword, setNewPassword] = useState("");
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
 
     const isClientAccount = user.kind === "client";
     const granted = SECTIONS.filter((s) => user.access[s]);
@@ -124,10 +127,47 @@ export function UserRow({
         run(() => setClientProjects(user.id, next));
     }
 
+    /* What this account can reach, compact. A client's answer is a list of
+       projects, not a list of sections: same slot, different question,
+       because that IS the difference between the two roles. Shown beside the
+       name on sm+, and as its own wrapping line under the email on a phone. */
+    const summary = (
+        <>
+            {isClientAccount
+                                ? shared.length > 0
+                                    ? shared.map((p) => p.name).join(" · ")
+                                    : "No projects shared"
+                                : granted.length > 0
+                                ? granted.map((s, i) => {
+                                      // Colour per section, so the access line is read
+                                      // by hue instead of parsed word by word — this is
+                                      // the same list on every row of the table, and
+                                      // the DIFFERENCES between rows are the content.
+                                      const accent = accentForSection(s);
+                                      return (
+                                          <Fragment key={s}>
+                                              {i > 0 && " · "}
+                                              <span
+                                                  style={
+                                                      accent
+                                                          ? { color: accentVar(accent) }
+                                                          : undefined
+                                                  }
+                                              >
+                                                  {shortLabel(s)}
+                                                  {user.access[s] === "read" && " (view)"}
+                                              </span>
+                                          </Fragment>
+                                      );
+                                  })
+                                : "No sections"}
+        </>
+    );
+
     return (
         <div className="border-b border-line last:border-b-0">
             {/* Collapsed summary — identity, access at a glance, one way in */}
-            <div className="flex items-center gap-3 px-4 py-2.5">
+            <div className="flex items-start gap-3 px-4 py-2.5 sm:items-center">
                 <span
                     aria-hidden
                     className="size-2 shrink-0 rounded-full"
@@ -149,41 +189,14 @@ export function UserRow({
                     <p className="truncate text-[calc(13px*var(--text-scale,1))] text-faint">
                         {user.email}
                     </p>
+                    <p className="mt-0.5 line-clamp-2 text-[calc(13px*var(--text-scale,1))] text-muted sm:hidden">
+                        {summary}
+                    </p>
                     <LastSeen at={user.last_seen_at} />
                 </div>
 
-                {/* What this account can reach, compact. A client's answer is a list of
-            projects, not a list of sections — same slot, different question,
-            because that IS the difference between the two roles. */}
                 <p className="hidden max-w-[45%] truncate text-[calc(13px*var(--text-scale,1))] text-muted sm:block">
-                    {isClientAccount
-                        ? shared.length > 0
-                            ? shared.map((p) => p.name).join(" · ")
-                            : "No projects shared"
-                        : granted.length > 0
-                        ? granted.map((s, i) => {
-                              // Colour per section, so the access line is read
-                              // by hue instead of parsed word by word — this is
-                              // the same list on every row of the table, and
-                              // the DIFFERENCES between rows are the content.
-                              const accent = accentForSection(s);
-                              return (
-                                  <Fragment key={s}>
-                                      {i > 0 && " · "}
-                                      <span
-                                          style={
-                                              accent
-                                                  ? { color: accentVar(accent) }
-                                                  : undefined
-                                          }
-                                      >
-                                          {shortLabel(s)}
-                                          {user.access[s] === "read" && " (view)"}
-                                      </span>
-                                  </Fragment>
-                              );
-                          })
-                        : "No sections"}
+                    {summary}
                 </p>
 
                 {busy && (
@@ -196,7 +209,7 @@ export function UserRow({
                     type="button"
                     onClick={() => setOpen((v) => !v)}
                     aria-expanded={open}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised hover:text-ink"
+                    className="chrome pressable inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised hover:text-ink touch:min-h-11 touch:px-3"
                 >
                     Manage
                     <ChevronDown
@@ -237,6 +250,7 @@ export function UserRow({
                                     }
                                     onClick={() => {
                                         if (user.kind === kind) return;
+                                        haptic("light");
                                         run(() => setUserRole(user.id, kind), {
                                             success:
                                                 kind === "client"
@@ -245,7 +259,7 @@ export function UserRow({
                                         });
                                     }}
                                     className={cn(
-                                        "px-3 py-1 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 disabled:opacity-50",
+                                        "chrome pressable px-3 py-1 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 disabled:opacity-50 touch:min-h-11 touch:px-5",
                                         user.kind === kind
                                             ? "bg-raised text-ink"
                                             : "text-faint hover:text-muted"
@@ -332,7 +346,7 @@ export function UserRow({
                                     return (
                                         <div
                                             key={section}
-                                            className="flex items-center gap-2"
+                                            className="flex items-center gap-2 touch:min-h-11"
                                         >
                                             {/* The section's colour, so a row
                           is found by hue before it's read. Dimmed when the
@@ -390,14 +404,16 @@ export function UserRow({
                                                                 tier === level
                                                             }
                                                             disabled={busy}
-                                                            onClick={() =>
+                                                            onClick={() => {
+                                                                if (tier === level) return;
+                                                                haptic("light");
                                                                 setSection(
                                                                     section,
                                                                     level
-                                                                )
-                                                            }
+                                                                );
+                                                            }}
                                                             className={cn(
-                                                                "px-2 py-0.5 text-[calc(11px*var(--text-scale,1))] transition-colors duration-150 disabled:opacity-50",
+                                                                "chrome pressable px-2 py-0.5 text-[calc(11px*var(--text-scale,1))] transition-colors duration-150 disabled:opacity-50 touch:min-h-11 touch:px-4 touch:text-sm",
                                                                 tier === level
                                                                     ? "bg-raised text-ink"
                                                                     : "text-faint hover:text-muted"
@@ -429,7 +445,10 @@ export function UserRow({
                         </div>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    {/* Three actions: buttons on desktop, one 44px more-button on a
+                        phone (its sheet opens the same two panels; delete goes
+                        through a confirm sheet). */}
+                    <div className="flex flex-wrap items-center gap-2 touch:hidden">
                         <Button
                             variant="ghost"
                             size="sm"
@@ -468,6 +487,54 @@ export function UserRow({
                         )}
                     </div>
 
+                    <MoreButton
+                        className="hidden touch:inline-flex"
+                        label="Account actions"
+                        title={user.full_name || user.email}
+                        actions={[
+                            {
+                                label: "Color",
+                                icon: <Palette className="size-4" aria-hidden />,
+                                onSelect: () => {
+                                    setShowColor((v) => !v);
+                                    setShowPassword(false);
+                                },
+                            },
+                            {
+                                label: "Set password",
+                                icon: <KeyRound className="size-4" aria-hidden />,
+                                onSelect: () => {
+                                    setShowPassword((v) => !v);
+                                    setShowColor(false);
+                                },
+                            },
+                            ...(isSelf
+                                ? []
+                                : [
+                                      {
+                                          label: "Delete user",
+                                          icon: <Trash2 className="size-4" aria-hidden />,
+                                          destructive: true,
+                                          onSelect: () => setConfirmingDelete(true),
+                                      },
+                                  ]),
+                        ]}
+                    />
+                    <ConfirmSheet
+                        open={confirmingDelete}
+                        onClose={() => setConfirmingDelete(false)}
+                        title="Delete this user?"
+                        message={`${user.full_name || user.email} loses access and their account is removed.`}
+                        confirmLabel="Delete user"
+                        destructive
+                        onConfirm={() => {
+                            setConfirmingDelete(false);
+                            run(() => deleteUser(user.id), {
+                                success: "User deleted.",
+                            });
+                        }}
+                    />
+
                     {showColor && (
                         <AdminColorPicker
                             userId={user.id}
@@ -501,7 +568,7 @@ export function UserRow({
                                 minLength={8}
                                 required
                                 placeholder="New temp password (min 8 chars)"
-                                className="h-8 text-[calc(13px*var(--text-scale,1))]"
+                                className="h-8 text-[calc(13px*var(--text-scale,1))] touch:h-11 touch:text-base"
                             />
                             <Button
                                 type="submit"

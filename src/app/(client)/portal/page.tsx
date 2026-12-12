@@ -183,7 +183,7 @@ export default async function PortalDashboardPage() {
                 <li key={entry.project.id}>
                   <Link
                     href={`/portal/inputs/${entry.project.id}`}
-                    className="group flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber/25 bg-amber/5 px-4 py-3 transition-colors duration-150 hover:border-amber/40"
+                    className="pressable group flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber/25 bg-amber/5 px-4 py-3 transition-colors duration-150 hover:border-amber/40"
                   >
                     <ClipboardList className="size-4 shrink-0 text-amber" aria-hidden />
                     <span className="min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] text-ink">
@@ -212,7 +212,7 @@ export default async function PortalDashboardPage() {
                 <li>
                   <Link
                     href="/portal/finance"
-                    className="group flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 transition-colors duration-150 hover:border-danger/50"
+                    className="pressable group flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 transition-colors duration-150 hover:border-danger/50"
                   >
                     <Receipt className="size-4 shrink-0 text-danger" aria-hidden />
                     <span className="min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] text-ink">
@@ -339,22 +339,24 @@ export default async function PortalDashboardPage() {
                   </div>
                 )}
 
-                <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider rtl:font-sans rtl:normal-case rtl:tracking-normal">
+                {/* Three small text links; on touch each is 44px tall (they
+                    sit on one line, so the row grows instead of overlapping). */}
+                <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider rtl:font-sans rtl:normal-case rtl:tracking-normal touch:mt-2 touch:gap-y-0">
                   <Link
                     href={`/portal/inputs/${entry.project.id}`}
-                    className="text-faint transition-colors duration-150 hover:text-ink"
+                    className="chrome pressable text-faint transition-colors duration-150 hover:text-ink touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center"
                   >
                     {t.navInputs}
                   </Link>
                   <Link
                     href="/portal/progress"
-                    className="text-faint transition-colors duration-150 hover:text-ink"
+                    className="chrome pressable text-faint transition-colors duration-150 hover:text-ink touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center"
                   >
                     {t.navProgress}
                   </Link>
                   <Link
                     href="/portal/finance"
-                    className="text-faint transition-colors duration-150 hover:text-ink"
+                    className="chrome pressable text-faint transition-colors duration-150 hover:text-ink touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center"
                   >
                     {t.navFinance}
                   </Link>

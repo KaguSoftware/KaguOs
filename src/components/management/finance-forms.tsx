@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   createRecurring,
@@ -15,6 +16,7 @@ import { Field } from "@/components/ui/field";
 import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
 import { NumberInput } from "@/components/ui/number-input";
+import { isTouchDevice } from "@/lib/use-touch";
 
 const TYPE_OPTIONS = [
   { value: "income", label: "Incoming", hint: "Money coming in" },
@@ -22,9 +24,9 @@ const TYPE_OPTIONS = [
 ];
 
 const CURRENCY_OPTIONS = [
-  { value: "TRY", label: "TRY — Turkish lira" },
-  { value: "USD", label: "USD — US dollar" },
-  { value: "EUR", label: "EUR — Euro" },
+  { value: "TRY", label: "TRY · Turkish lira" },
+  { value: "USD", label: "USD · US dollar" },
+  { value: "EUR", label: "EUR · Euro" },
 ];
 
 /**
@@ -51,7 +53,7 @@ const BILLING_DAY_OPTIONS = [
 
 const STATUS_OPTIONS = [
   { value: "paid", label: "Paid", hint: "The money has moved" },
-  { value: "pending", label: "Pending", hint: "Invoice sent / bill due — not settled yet" },
+  { value: "pending", label: "Pending", hint: "Invoice sent or bill due, not settled yet" },
 ];
 
 export function NewTransactionForm({
@@ -154,6 +156,12 @@ export function NewTransactionForm({
 
 export function NewRecurringForm({ item }: { item?: RecurringItem }) {
   const router = useRouter();
+  // A new item starts in its name, on desktop only: on a phone a focused
+  // field pops the keyboard over the form before anyone asked to type.
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!item && !isTouchDevice()) nameRef.current?.focus();
+  }, [item]);
   return (
     <CreateForm
       action={item ? updateRecurring : createRecurring}
@@ -175,7 +183,7 @@ export function NewRecurringForm({ item }: { item?: RecurringItem }) {
             id="rec-name"
             name="name"
             maxLength={160}
-            autoFocus={!item}
+            ref={nameRef}
             defaultValue={item?.name ?? ""}
             placeholder="e.g. Vercel Pro"
           />

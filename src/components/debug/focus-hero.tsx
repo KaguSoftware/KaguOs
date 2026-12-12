@@ -12,11 +12,21 @@ import {
 import { Textarea } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CreateOverlay } from "@/components/ui/create";
+import { MoreButton } from "@/components/ui/sheet";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import type { DebugFocus, DebugFocusParts } from "@/lib/types";
 
 type Tone = "info" | "primary" | "warning";
+
+/** Bare 12–14px icon buttons: unchanged under a mouse, a 44px box on touch
+ *  (negative margins keep the row from growing). */
+const TOUCH_ICON =
+  "chrome pressable touch:-my-2 touch:grid touch:size-11 touch:place-items-center touch:p-0 touch:[&>svg]:size-4";
+
+/** A 44px tap area on touch for the small text buttons, without moving them. */
+const TOUCH_HIT =
+  "chrome pressable relative touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3.5 touch:after:content-['']";
 
 const TONE: Record<Tone, string> = {
   info: "border-info/30 bg-info/10",
@@ -203,7 +213,7 @@ export function DebugFocusHero({
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="mb-4 flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-4 py-2.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:border-line-strong hover:text-muted"
+            className="chrome pressable mb-4 flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-4 py-2.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:border-line-strong hover:text-muted touch:min-h-11"
           >
             <Plus className="size-3.5" aria-hidden />
             Set the focus for the Debug board
@@ -230,7 +240,7 @@ export function DebugFocusHero({
               type="button"
               onClick={() => setOpen(true)}
               aria-label="Edit focus"
-              className="shrink-0 rounded p-1 text-faint transition-colors hover:text-ink"
+              className={cn("shrink-0 rounded p-1 text-faint transition-colors hover:text-ink", TOUCH_ICON)}
             >
               <Pencil className="size-3.5" aria-hidden />
             </button>
@@ -243,13 +253,16 @@ export function DebugFocusHero({
           <div className="flex items-center gap-2 border-b border-line px-4 py-2">
             <Target className="size-3.5 text-faint" aria-hidden />
             <span className="text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
-              Focus — {items.length} things
+              Focus · {items.length} things
             </span>
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="ml-auto inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink"
+                className={cn(
+                  "ms-auto inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink",
+                  TOUCH_HIT
+                )}
               >
                 <Pencil className="size-3" aria-hidden />
                 Edit
@@ -295,7 +308,9 @@ function Chip({
       onClick={onClick}
       aria-pressed={selected}
       className={cn(
-        "rounded-md border px-2.5 py-1 text-[calc(12px*var(--text-scale,1))]",
+        "chrome pressable rounded-md border px-2.5 py-1 text-[calc(12px*var(--text-scale,1))]",
+        // 26px under a mouse; a 44px chip on touch.
+        "touch:min-h-11 touch:px-3 touch:text-[calc(15px*var(--text-scale,1))]",
         "transition-[background-color,border-color,transform] duration-150 ease-mac",
         "active:scale-[0.97]",
         selected
@@ -462,6 +477,14 @@ function FocusModal({
     );
   }
 
+  function removeItem(id: string) {
+    run(() => clearDebugFocus(id), {
+      success: "Focus removed.",
+      optimistic: () => setOrder((o) => o.filter((x) => x.id !== id)),
+      onSuccess: onChanged,
+    });
+  }
+
   function move(index: number, delta: number) {
     const next = [...order];
     const target = index + delta;
@@ -491,8 +514,11 @@ function FocusModal({
     <CreateOverlay
       open
       onClose={onClose}
+      // Reorder / remove apply as they're made, so the phone's top bar
+      // button is "Done", not "Cancel".
+      closeLabel="Done"
       title="What the board is focusing on"
-      hint="Several items can be active at once — one per board, or one shared across boards."
+      hint="Several items can be active at once: one per board, or one shared across boards."
     >
       <div className="space-y-4">
           {/* The list as it stands. Focus is usually a small edit to this. */}
@@ -513,7 +539,9 @@ function FocusModal({
                   <p className="min-w-0 flex-1 text-[calc(13px*var(--text-scale,1))] leading-relaxed text-ink">
                     {item.body}
                   </p>
-                  <div className="flex shrink-0 items-center gap-0.5">
+                  {/* Four 20px icons under a mouse; on touch one 44px ⋯ that
+                      opens an action sheet (spec §3, debug focus rows). */}
+                  <div className="flex shrink-0 items-center gap-0.5 touch:hidden">
                     <button
                       type="button"
                       onClick={() => move(i, -1)}
@@ -543,20 +571,40 @@ function FocusModal({
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() =>
-                        run(() => clearDebugFocus(item.id), {
-                          success: "Focus removed.",
-                          optimistic: () =>
-                            setOrder((o) => o.filter((x) => x.id !== item.id)),
-                          onSuccess: onChanged,
-                        })
-                      }
+                      onClick={() => removeItem(item.id)}
                       aria-label="Remove this focus"
                       className="rounded p-1 text-faint transition-colors hover:text-danger"
                     >
                       <X className="size-3" aria-hidden />
                     </button>
                   </div>
+                  <MoreButton
+                    className="-my-1.5 hidden touch:inline-flex"
+                    label="Focus actions"
+                    title={item.body}
+                    disabled={pending}
+                    actions={[
+                      {
+                        label: "Move up",
+                        icon: <ArrowUp />,
+                        disabled: i === 0,
+                        onSelect: () => move(i, -1),
+                      },
+                      {
+                        label: "Move down",
+                        icon: <ArrowDown />,
+                        disabled: i === order.length - 1,
+                        onSelect: () => move(i, 1),
+                      },
+                      { label: "Edit", icon: <Pencil />, onSelect: () => startEdit(item) },
+                      {
+                        label: "Remove",
+                        icon: <X />,
+                        destructive: true,
+                        onSelect: () => removeItem(item.id),
+                      },
+                    ]}
+                  />
                 </li>
               ))}
             </ul>
@@ -585,7 +633,10 @@ function FocusModal({
                             : d
                         )
                       }
-                      className="ml-auto text-[calc(11px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-ink"
+                      className={cn(
+                        "ms-auto text-[calc(11px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-ink",
+                        TOUCH_HIT
+                      )}
                     >
                       Clear
                     </button>
@@ -597,7 +648,7 @@ function FocusModal({
                 {projects.length >= BOARD_SEARCH_THRESHOLD && (
                   <div className="relative mb-2">
                     <Search
-                      className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"
+                      className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"
                       aria-hidden
                     />
                     <input
@@ -612,9 +663,10 @@ function FocusModal({
                         }
                       }}
                       data-no-ring
+                      enterKeyHint="done"
                       placeholder="Find a board…"
                       aria-label="Find a board"
-                      className="h-8 w-full rounded-md border border-line bg-raised pl-8 pr-3 text-[calc(13px*var(--text-scale,1))] text-ink placeholder:text-faint transition-colors duration-150 hover:border-line-strong focus-visible:border-line-strong"
+                      className="h-8 w-full rounded-md border border-line bg-raised ps-8 pe-3 text-[calc(13px*var(--text-scale,1))] text-ink placeholder:text-faint transition-colors duration-150 hover:border-line-strong focus-visible:border-line-strong touch:h-11 touch:text-base"
                     />
                   </div>
                 )}
@@ -757,7 +809,10 @@ function FocusModal({
                     onClick={() =>
                       setDraft((d) => (d ? { ...d, body: "", edited: false } : d))
                     }
-                    className="mt-1 text-[calc(11px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-ink"
+                    className={cn(
+                      "mt-1 text-[calc(11px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-ink touch:mt-3",
+                      TOUCH_HIT
+                    )}
                   >
                     Back to the built wording
                   </button>
@@ -804,7 +859,7 @@ function FocusModal({
             <button
               type="button"
               onClick={startAdd}
-              className="flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:border-line-strong hover:text-muted"
+              className="chrome pressable flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:border-line-strong hover:text-muted touch:min-h-11"
             >
               <Plus className="size-3.5" aria-hidden />
               {order.length === 0
@@ -814,7 +869,13 @@ function FocusModal({
           )}
         </div>
 
-      <div className="mt-6 flex items-center gap-2 border-t border-line pt-4">
+      {/* On a phone, with nothing to clear, this row would be an empty rule. */}
+      <div
+        className={cn(
+          "mt-6 flex items-center gap-2 border-t border-line pt-4",
+          order.length === 0 && "max-md:hidden"
+        )}
+      >
         {order.length > 0 && (
           <button
             type="button"
@@ -826,7 +887,7 @@ function FocusModal({
                 onSuccess: onChanged,
               })
             }
-            className="text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-danger"
+            className="chrome pressable text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-danger touch:min-h-11"
           >
             Clear all
           </button>
@@ -835,7 +896,8 @@ function FocusModal({
           type="button"
           variant="primary"
           size="sm"
-          className="ml-auto"
+          // The phone's top bar already carries "Done" (closeLabel above).
+          className="ms-auto max-md:hidden"
           onClick={onClose}
         >
           Done

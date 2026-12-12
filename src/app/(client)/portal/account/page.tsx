@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
+import { signOut } from "@/lib/actions/account";
 import { requireClient } from "@/lib/data/session";
 import { PageHeader } from "@/components/shell/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
@@ -14,6 +15,7 @@ import { AppSettingsPanel } from "@/components/account/app-settings";
 import { DeleteAccountForm } from "@/components/account/delete-account";
 import { appSettingsLabels, deleteAccountLabels } from "@/components/account/labels";
 import { LegalLinks } from "@/components/legal/legal-links";
+import { buttonClasses } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
@@ -56,9 +58,10 @@ export default async function PortalAccountPage() {
 
   return (
     <>
+      {/* Desktop only: on a phone the nav bar's back chevron does this. */}
       <Link
         href="/portal"
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(14px*var(--text-scale,1))] text-muted hover:text-ink"
+        className="mb-4 hidden items-center gap-1.5 md:inline-flex text-[calc(14px*var(--text-scale,1))] text-muted hover:text-ink"
       >
         <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden />
         {t.accountBack}
@@ -107,6 +110,15 @@ export default async function PortalAccountPage() {
           <PanelHeader title={t.accountDeleteTitle} />
           <DeleteAccountForm labels={deleteAccountLabels(t)} />
         </Panel>
+        {/* Phone only. The desktop rail keeps its own sign-out button; on a
+            phone the old menu was the only way out, and the account page is
+            where an app keeps it. */}
+        <form action={signOut} className="md:hidden">
+          <button type="submit" className={buttonClasses("outline", "md", "w-full")}>
+            <LogOut className="size-4 rtl:-scale-x-100" aria-hidden />
+            {t.signOut}
+          </button>
+        </form>
         <LegalLinks locale={locale} />
       </div>
     </>

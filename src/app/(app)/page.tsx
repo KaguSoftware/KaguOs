@@ -6,7 +6,6 @@ import { getAudienceRoster, getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { getActivity } from "@/lib/data/activity";
 import { PageHeader } from "@/components/shell/page-header";
-import { RiseText } from "@/components/ui/rise-text";
 import { Reminders } from "@/components/shell/reminders";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { ActivityFeed } from "@/components/shell/activity-feed";
@@ -532,6 +531,9 @@ export default async function DashboardPage() {
       {!ctx.showcase && (
         <LiveRefresh tables={["reminders", "pinboard_notes"]} />
       )}
+      {/* On phone the daily intro is hidden, and this title is what the nav
+          bar shows, so "Hey, name" is Home's one greeting there. No `actions`
+          on this PageHeader: the shell owns Home's nav-bar trailing edge. */}
       <PageHeader
         title={`Hey, ${firstName}`}
         text
@@ -561,10 +563,11 @@ export default async function DashboardPage() {
           straight to the matching view rather than to the section's front door,
           so the number is actionable and not just informative. */}
       {needsYou && (
-        // Each chip arrives in turn (the stagger is the nth-child delays on
-        // the strip), so what needs you reads as a list being dealt out.
-        <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 motion-safe:[&>a]:animate-[msg-in_380ms_var(--ease-mac)_both] [&>a:nth-of-type(2)]:[animation-delay:40ms] [&>a:nth-of-type(3)]:[animation-delay:80ms] [&>a:nth-of-type(4)]:[animation-delay:120ms] [&>a:nth-of-type(5)]:[animation-delay:160ms] [&>a:nth-of-type(6)]:[animation-delay:200ms]">
-          <span className="mr-1 text-[calc(13px*var(--text-scale,1))] font-semibold uppercase tracking-wide text-ink">
+        // Desktop: one bordered strip that wraps. Phone: one horizontal row of
+        // 44px chips that scrolls edge to edge (-mx-4 cancels the 16px page
+        // gutter, px-4 puts the first chip back on it), with no card around it.
+        <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 max-md:mb-3 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:py-0 max-md:scrollbar-none">
+          <span className="mr-1 shrink-0 text-[calc(13px*var(--text-scale,1))] font-semibold uppercase tracking-wide text-ink">
             Needs you
           </span>
           {overdueCount > 0 && (
@@ -576,7 +579,7 @@ export default async function DashboardPage() {
               // nothing. `a` is the assignee filter (an array param, so a single
               // id is valid).
               href={`/debug?a=${ctx.userId}&sort=deadline`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-danger/30 bg-danger/10 px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
+              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-danger/30 bg-danger/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
             >
               <span className="font-mono font-medium">{overdueCount}</span>
               overdue
@@ -585,7 +588,7 @@ export default async function DashboardPage() {
           {suggestedCount > 0 && (
             <Link
               href="/debug"
-              className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
+              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
             >
               <span className="font-mono font-medium text-ink">
                 {suggestedCount}
@@ -596,7 +599,7 @@ export default async function DashboardPage() {
           {dueReminders > 0 && (
             <Link
               href="/#reminders"
-              className="inline-flex items-center gap-1.5 rounded-md border border-danger/30 bg-danger/10 px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
+              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-danger/30 bg-danger/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
             >
               <span className="font-mono font-medium">{dueReminders}</span>
               reminder{dueReminders === 1 ? "" : "s"} due
@@ -605,7 +608,7 @@ export default async function DashboardPage() {
           {goalsLeft > 0 && learnAttentionRes && (
             <Link
               href={`/learn/${learnAttentionRes.sprintId}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
+              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
             >
               <span className="font-mono font-medium text-ink">{goalsLeft}</span>
               goal{goalsLeft === 1 ? "" : "s"} to tick
@@ -614,7 +617,7 @@ export default async function DashboardPage() {
           {unvotedIdeas > 0 && (
             <Link
               href="/work?tab=ideas"
-              className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
+              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
             >
               <span className="font-mono font-medium text-ink">
                 {unvotedIdeas}
@@ -625,7 +628,7 @@ export default async function DashboardPage() {
           {expiringContracts > 0 && (
             <Link
               href="/management/finance?tab=contracts"
-              className="inline-flex items-center gap-1.5 rounded-md border border-amber/30 bg-amber/10 px-2 py-1 text-[calc(13px*var(--text-scale,1))] text-amber transition-colors duration-150 hover:bg-amber/15"
+              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-amber/30 bg-amber/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-amber transition-colors duration-150 hover:bg-amber/15"
             >
               <span className="font-mono font-medium">{expiringContracts}</span>
               contract{expiringContracts === 1 ? "" : "s"} ending
@@ -634,19 +637,19 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:scrollbar-none">
         {shownActions.map((action) => (
           <Link
             key={action.href}
             href={action.href}
-            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-primary/40 hover:bg-raised hover:text-ink"
+            className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-3 py-1.5 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-primary/40 hover:bg-raised hover:text-ink"
           >
             <Plus className="size-3.5 text-faint" aria-hidden />
             {action.label}
           </Link>
         ))}
         {actions.length > shownActions.length && (
-          <span className="text-[calc(11px*var(--text-scale,1))] text-faint">
+          <span className="text-[calc(11px*var(--text-scale,1))] text-faint touch:hidden max-md:hidden">
             more with <kbd className="font-mono">⌘K</kbd>
           </span>
         )}
@@ -656,8 +659,7 @@ export default async function DashboardPage() {
       </div>
       {/* One row of numbers, not six cards. Each section is a column of
           figures; the section name is the link. The figures are DISPLAY type —
-          the step between the 48px greeting and the body — and rise in turn,
-          so the row reads as the state of the company arriving. */}
+          the step between the 48px greeting and the body. */}
       {stats.length > 0 && (
         <div
           className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-[repeat(var(--stat-cols),minmax(0,1fr))]"
@@ -682,7 +684,7 @@ export default async function DashboardPage() {
                 href={s.href}
                 style={accent ? { color: accentVar(accent) } : undefined}
                 className={cn(
-                  "group relative bg-surface p-4 transition-colors duration-150 hover:bg-raised md:p-5",
+                  "group pressable relative bg-surface p-4 transition-colors duration-150 hover:bg-raised md:p-5",
                   // The narrow breakpoints have fixed column counts, so a stat
                   // count that doesn't divide evenly leaves a hole at the end of
                   // the last row — the same tell as above, just narrower. The
@@ -692,16 +694,13 @@ export default async function DashboardPage() {
                   stats.length % 3 === 2 && i === 0 && "sm:col-span-2 lg:col-span-1"
                 )}
               >
-                {/* The section's hairline, drawn in across the top edge in
-                    the same stagger as the figures. */}
+                {/* The section's hairline across the top edge. Static: it used to
+                    wipe in on every visit to Home. */}
                 {accent && (
                   <span
                     aria-hidden
-                    className="absolute inset-x-0 top-0 h-0.5 origin-left motion-safe:animate-[wipe-x_500ms_var(--ease-mac)_both]"
-                    style={{
-                      backgroundColor: accentMix(accent, 55),
-                      animationDelay: `${i * 60 + 150}ms`,
-                    }}
+                    className="absolute inset-x-0 top-0 h-0.5"
+                    style={{ backgroundColor: accentMix(accent, 55) }}
                   />
                 )}
                 {/* Inherits the accent set on the Link — currentColor rather
@@ -719,14 +718,11 @@ export default async function DashboardPage() {
                   />
                 </span>
                 <span className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
-                  {s.figures.map((f, j) => (
+                  {s.figures.map((f) => (
                     <span key={f.label} className="flex flex-col">
-                      <RiseText
-                        delay={i * 60 + j * 40 + 200}
-                        innerClassName="font-mono text-[calc(28px*var(--text-scale,1))] leading-none font-medium tracking-[-0.03em] text-ink tabular-nums lg:text-[calc(34px*var(--text-scale,1))]"
-                      >
+                      <span className="font-mono text-[calc(28px*var(--text-scale,1))] leading-none font-medium tracking-[-0.03em] text-ink tabular-nums lg:text-[calc(34px*var(--text-scale,1))]">
                         {f.value}
-                      </RiseText>
+                      </span>
                       <span className="mt-1 text-[calc(11px*var(--text-scale,1))] text-muted">{f.label}</span>
                     </span>
                   ))}

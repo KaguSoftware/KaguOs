@@ -31,14 +31,17 @@ export function LegalLinks({
   const t = dict(locale);
   return (
     <nav aria-label={t.legalNavAria} className={className}>
-      <ul className="flex flex-wrap gap-x-4 gap-y-2 text-[calc(13px*var(--text-scale,1))]">
+      {/* On touch each link is a 44px row-height target (the 13px text alone
+          was ~18px): the row's vertical gap goes, since the height now does
+          the spacing. */}
+      <ul className="flex flex-wrap gap-x-4 gap-y-2 text-[calc(13px*var(--text-scale,1))] touch:gap-y-0">
         {LINKS.map((l) => (
           <li key={l.key}>
             <Link
               href={l.href}
               aria-current={current === l.key ? "page" : undefined}
               className={clsx(
-                "underline-offset-4 hover:underline",
+                "chrome pressable underline-offset-4 hover:underline touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center",
                 current === l.key ? "text-ink" : "text-faint hover:text-muted",
               )}
             >

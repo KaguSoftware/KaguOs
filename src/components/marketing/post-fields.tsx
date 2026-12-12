@@ -67,7 +67,7 @@ export function PostFields({
           </Button>
           {post.status === "scheduled" && !post.publish_on && (
             <span className="text-xs text-faint">
-              It has no date yet — set one below or it won&apos;t appear on the
+              It has no date yet. Set one below or it won&apos;t appear on the
               calendar.
             </span>
           )}
@@ -141,7 +141,7 @@ export function PostFields({
                   href={post.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="shrink-0 text-faint transition-colors duration-150 hover:text-ink"
+                  className="pressable grid shrink-0 place-items-center text-faint transition-colors duration-150 hover:text-ink touch:size-11"
                 >
                   <ExternalLink className="size-4" aria-hidden />
                   <span className="sr-only">Open the live post</span>

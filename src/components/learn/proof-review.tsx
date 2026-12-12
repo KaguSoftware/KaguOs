@@ -94,7 +94,7 @@ function ReviewRow({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-raised/40 sm:px-4"
+        className="chrome pressable flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-start hover:bg-raised/40 sm:px-4 touch:min-h-11"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[calc(13px*var(--text-scale,1))] text-ink">
@@ -126,7 +126,7 @@ function ReviewRow({
             <SignedFileLink
               bucket="learn"
               path={submission.file_path}
-              className="flex w-fit items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink"
+              className="pressable flex w-fit items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-line-strong hover:text-ink touch:min-h-11 touch:px-3"
             >
               <FileText className="size-3.5 shrink-0 text-faint" aria-hidden />
               <span className="max-w-[16rem] truncate">
@@ -141,6 +141,7 @@ function ReviewRow({
             rows={2}
             maxLength={2000}
             aria-label={`Note back to ${person}`}
+            enterKeyHint="enter"
             placeholder="What's missing, or what made this good. Required to ask for changes."
           />
 
@@ -163,7 +164,7 @@ function ReviewRow({
               Ask for changes
             </Button>
             <span className="text-xs text-faint">
-              Either way the stage stays cleared — this is the note, not the gate.
+              Either way the stage stays cleared. This is the note, not the gate.
             </span>
           </div>
         </div>

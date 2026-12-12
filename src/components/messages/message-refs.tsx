@@ -91,12 +91,10 @@ export function ReplyRefBody({
   onAccent?: boolean;
 }) {
   return (
-    <span
-      className={
-        "block min-w-0 border-l-2 pl-2 text-left " +
-        (onAccent ? "border-current/40" : "border-primary-dim/70")
-      }
-    >
+    // No coloured stripe down the leading edge: every place this renders
+    // (the quote card in a bubble, the pinned chip over the composer) already
+    // sits on its own tinted surface, and the coloured name says "quote".
+    <span className="block min-w-0 text-start">
       <span
         className={
           "block truncate text-xs " +

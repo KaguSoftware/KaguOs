@@ -12,6 +12,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { UrlInput } from "@/components/ui/typed-inputs";
 import { useToast } from "@/components/ui/toast";
+import { useIsTouch } from "@/lib/use-touch";
+import { iconButtonSize } from "@/lib/utils";
 import { GoalListEditor, type GoalItem } from "@/components/learn/goal-list-editor";
 
 type Member = { id: string; name: string };
@@ -45,6 +47,7 @@ function SectionHeading({ title, hint }: { title: string; hint?: string }) {
 export function SprintComposer({ members }: { members: Member[] }) {
   const router = useRouter();
   const toast = useToast();
+  const isTouch = useIsTouch();
   const [pending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -168,7 +171,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
 
       if (!result.ok) toast.error(result.message);
       else if (uploadFailed)
-        toast.error("Sprint created, but a file didn't upload — retry from Edit.");
+        toast.error("Sprint created, but a file didn't upload. Retry from Edit.");
       else toast.success("Sprint created.");
       router.push(!result.ok || uploadFailed ? `/learn/${id}/edit` : `/learn/${id}`);
     });
@@ -178,7 +181,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
     emptyWarning && emptyWarning.length > 0
       ? `${emptyWarning.join(", ").replace(/, ([^,]*)$/, " and $1")} ${
           emptyWarning.length === 1 ? "is" : "are"
-        } empty — are you sure you want to create the sprint?`
+        } empty. Are you sure you want to create the sprint?`
       : null;
 
   return (
@@ -196,7 +199,8 @@ export function SprintComposer({ members }: { members: Member[] }) {
           id="sprint-title"
           name="title"
           maxLength={120}
-          autoFocus
+          // Not on touch: the keyboard would open over the form on arrival.
+          autoFocus={!isTouch}
           placeholder="e.g. Python fundamentals"
         />
       </Field>
@@ -284,6 +288,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
             value={goalText}
             onChange={(e) => setGoalText(e.target.value)}
             rows={3}
+            enterKeyHint="enter"
             placeholder={"One goal per line:\nFinish chapters 1–3\nBuild the demo project"}
             aria-label="New goals, one per line"
             onKeyDown={(e) => {
@@ -296,7 +301,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-faint">
               {draftGoalCount > 0
-                ? `${draftGoalCount} goal${draftGoalCount === 1 ? "" : "s"} — one per line`
+                ? `${draftGoalCount} goal${draftGoalCount === 1 ? "" : "s"}, one per line`
                 : "One goal per line"}
             </span>
             <Button
@@ -316,7 +321,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
       {/* Resources */}
       <SectionHeading
         title="Resources"
-        hint="Links and files people will learn from — added with the sprint."
+        hint="Links and files people will learn from, added with the sprint."
       />
       <div className="space-y-3">
         {resources.length > 0 && (
@@ -348,7 +353,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
                   }
                   title="Remove resource"
                   aria-label={`Remove resource ${resource.title || resource.url}`}
-                  className="text-faint hover:text-danger"
+                  className={`chrome pressable -me-1 inline-flex shrink-0 items-center justify-center rounded-md text-faint hover:text-danger ${iconButtonSize}`}
                 >
                   <Trash2 className="size-3.5" aria-hidden />
                 </button>
@@ -362,8 +367,9 @@ export function SprintComposer({ members }: { members: Member[] }) {
               value={resTitle}
               onChange={(e) => setResTitle(e.target.value)}
               maxLength={200}
-              placeholder="Title — e.g. Python for Everybody"
+              placeholder="Title, e.g. Python for Everybody"
               aria-label="Resource title"
+              enterKeyHint="next"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -375,6 +381,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
               value={resUrl}
               onChange={(e) => setResUrl(e.target.value)}
               aria-label="Resource link"
+              enterKeyHint="done"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -402,7 +409,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
                 {resFile ? "Change file" : "Choose file"}
               </Button>
               {resFile && (
-                <span className="flex min-w-0 items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-xs text-muted">
+                <span className="flex min-w-0 items-center gap-1.5 rounded-full border border-line ps-2 pe-2 py-0.5 text-xs text-muted touch:pe-0">
                   <span className="truncate">{resFile.name}</span>
                   <button
                     type="button"
@@ -411,7 +418,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
                       setResFile(null);
                       if (resFileRef.current) resFileRef.current.value = "";
                     }}
-                    className="text-faint hover:text-danger"
+                    className="chrome pressable flex items-center justify-center text-faint hover:text-danger touch:size-11"
                   >
                     <X className="size-3" aria-hidden />
                   </button>

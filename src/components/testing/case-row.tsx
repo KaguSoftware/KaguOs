@@ -20,6 +20,7 @@ import {
 import { ENV_LABEL, STALE_DAYS, STATUS_LABEL } from "@/lib/testing";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button, ConfirmButton } from "@/components/ui/button";
+import { haptic } from "@/lib/native-bridge";
 import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
@@ -69,6 +70,8 @@ export function CaseRow({
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [failing, setFailing] = useState(false);
+  // Mounted on first use, then kept so the sheet can animate out.
+  const [failUsed, setFailUsed] = useState(false);
   const [pending, setPending] = useState<TestOutcome | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
@@ -82,6 +85,7 @@ export function CaseRow({
 
   async function quick(status: Exclude<TestOutcome, "fail">) {
     setPending(status);
+    haptic("light");
     const res = await recordResult(c.id, { status, environment: env });
     setPending(null);
     if (res && !res.ok) toast.error(res.message);
@@ -110,39 +114,53 @@ export function CaseRow({
 
   return (
     <li className={cn(c.status === "fail" && "bg-danger/[0.03]")}>
-      <div className="flex items-center gap-3 px-3 py-2.5">
+      {/* Phone: a two-line cell (title, then badge and meta) with the result
+          buttons on their own full-width line below, so the title keeps the
+          whole row. Desktop keeps badge, title and buttons on one line. */}
+      <div className="flex items-center gap-3 px-3 py-2.5 touch:flex-col touch:items-stretch touch:gap-1 touch:py-1.5">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          className="pressable flex min-w-0 flex-1 items-center gap-2.5 text-start touch:min-h-11 touch:items-start touch:py-1.5"
         >
           <ChevronDown
             className={cn(
-              "size-3.5 shrink-0 text-faint transition-transform duration-150",
-              !open && "-rotate-90"
+              "size-3.5 shrink-0 text-faint transition-transform duration-150 touch:mt-1",
+              !open && "-rotate-90 rtl:rotate-90"
             )}
             aria-hidden
           />
-          <Badge tone={TONE[c.status]} className="w-[4.75rem] justify-center">
+          <Badge
+            tone={TONE[c.status]}
+            className="w-[4.75rem] justify-center touch:hidden"
+          >
             {STATUS_LABEL[c.status]}
           </Badge>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm text-ink">{c.title}</span>
-            <span className="block truncate text-[calc(12px*var(--text-scale,1))] text-faint">
-              {c.last_tested_at ? (
-                <>
-                  {tester ?? "Someone"} · {formatRelative(c.last_tested_at)}
-                  {c.last_environment && ` · ${ENV_LABEL[c.last_environment]}`}
-                </>
-              ) : (
-                "Never tested"
-              )}
-              {stale && (
-                <span className="text-amber" title={`Not checked in ${STALE_DAYS}+ days`}>
-                  {" "}· stale
-                </span>
-              )}
+            <span className="block truncate text-sm text-ink touch:line-clamp-2 touch:whitespace-normal touch:break-words">
+              {c.title}
+            </span>
+            <span className="flex items-center gap-2 text-[calc(12px*var(--text-scale,1))] text-faint touch:mt-1">
+              <Badge tone={TONE[c.status]} className="hidden shrink-0 touch:inline-flex">
+                {STATUS_LABEL[c.status]}
+              </Badge>
+              <span className="min-w-0 truncate">
+                {c.last_tested_at ? (
+                  <>
+                    {tester ?? "Someone"} · {formatRelative(c.last_tested_at)}
+                    {c.last_environment && ` · ${ENV_LABEL[c.last_environment]}`}
+                  </>
+                ) : (
+                  "Never tested"
+                )}
+                {stale && (
+                  <span className="text-amber" title={`Not checked in ${STALE_DAYS}+ days`}>
+                    {" "}· stale
+                    <span className="hidden touch:inline"> ({STALE_DAYS}+ days)</span>
+                  </span>
+                )}
+              </span>
             </span>
           </span>
         </button>
@@ -159,7 +177,7 @@ export function CaseRow({
         )}
 
         {canEdit && (
-          <div className="flex shrink-0 gap-1">
+          <div className="flex shrink-0 gap-1 touch:grid touch:grid-cols-3 touch:gap-2 touch:pb-1.5">
             <ResultButton
               label="Works"
               icon={Check}
@@ -171,7 +189,10 @@ export function CaseRow({
               label="Broken"
               icon={X}
               tone="fail"
-              onClick={() => setFailing(true)}
+              onClick={() => {
+                setFailUsed(true);
+                setFailing(true);
+              }}
             />
             <ResultButton
               label="Blocked"
@@ -185,7 +206,7 @@ export function CaseRow({
       </div>
 
       {open && (
-        <div className="space-y-4 border-t border-line bg-raised/40 px-4 py-3 pl-10">
+        <div className="space-y-4 border-t border-line bg-raised/40 px-4 py-3 pl-10 max-md:pl-4">
           {editing ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Title" className="sm:col-span-2">
@@ -230,6 +251,17 @@ export function CaseRow({
               <Detail label="How to test" value={c.steps} />
               <Detail label="Should happen" value={c.expected} />
             </div>
+          )}
+
+          {/* The inline Debug link is hidden below sm; this is the touch way in. */}
+          {c.debug_task_id && canSeeDebug && (
+            <Link
+              href="/debug"
+              className="chrome pressable hidden min-h-11 items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted touch:inline-flex"
+            >
+              <Bug className="size-3.5" aria-hidden />
+              Open the Debug task
+            </Link>
           )}
 
           <div>
@@ -288,7 +320,7 @@ export function CaseRow({
                 Edit
               </Button>
               {c.status !== "untested" && (
-                <Button size="sm" variant="ghost" onClick={reset} title="Features changed — test from scratch">
+                <Button size="sm" variant="ghost" onClick={reset} title="Features changed, test from scratch">
                   <RotateCcw className="size-3.5" aria-hidden />
                   Reset to untested
                 </Button>
@@ -303,8 +335,9 @@ export function CaseRow({
         </div>
       )}
 
-      {failing && (
+      {failUsed && (
         <FailSheet
+          open={failing}
           testCase={c}
           defaultEnv={env}
           onClose={() => setFailing(false)}
@@ -319,7 +352,7 @@ function Detail({ label, value }: { label: string; value: string | null }) {
     <div>
       <p className="mb-1 text-xs font-medium text-faint">{label}</p>
       <p className="whitespace-pre-wrap text-[calc(13px*var(--text-scale,1))] text-ink">
-        {value || <span className="text-faint">—</span>}
+        {value || <span className="text-faint">None</span>}
       </p>
     </div>
   );
@@ -352,12 +385,14 @@ function ResultButton({
       title={label}
       aria-label={label}
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 disabled:opacity-50",
+        "chrome pressable inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 disabled:opacity-50",
+        "touch:h-11 touch:justify-center touch:px-3",
         BUTTON_TONE[tone]
       )}
     >
       <Icon className="size-3.5" aria-hidden />
-      <span className="hidden md:inline">{label}</span>
+      {/* Visible on touch too: a tooltip can't be read there. */}
+      <span className="hidden md:inline touch:inline">{label}</span>
     </button>
   );
 }

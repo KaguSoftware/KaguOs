@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Archive,
   ArrowUpDown,
@@ -12,6 +12,7 @@ import {
   ChevronDown,
   Copy,
   Download,
+  Hand,
   Keyboard,
   ListPlus,
   MoreHorizontal,
@@ -19,6 +20,7 @@ import {
   SearchCheck,
   SlidersHorizontal,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -37,7 +39,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Dropdown, MultiDropdown } from "@/components/ui/dropdown";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ActionSheet, Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { useIsTouch } from "@/lib/use-touch";
 import { useAction } from "@/lib/use-action";
 import {
   BOARD_DEFAULTS,
@@ -69,6 +73,19 @@ const EMPTY_NOTES: DebugTaskNote[] = [];
 
 /** Above this many options, long dropdowns (bulk "Move to…") get a filter box. */
 const BOARD_SEARCH_THRESHOLD = 5;
+
+/**
+ * A 44px tap area for the small text buttons (Reset, Clear, Show everything,
+ * offline refresh) without growing the strips they sit in: an invisible
+ * ::after on touch only. The ::after is the button's own child, so a tap on
+ * it is a tap on the button.
+ */
+const TOUCH_HIT =
+  "relative touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3.5 touch:after:content-['']";
+
+/** Filter chips are 22px under a mouse; in the touch Filters sheet, 44px. */
+const TOUCH_CHIP =
+  "touch:min-h-11 touch:px-3 touch:text-[calc(15px*var(--text-scale,1))]";
 
 type Sort = "smart" | "priority" | "deadline" | "newest";
 
@@ -342,6 +359,15 @@ export function DebugBoard({
   // Admin-only board ordering editor (pin boards to the front of the rail).
   const [orderOpen, setOrderOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Phone/tablet (hover: none): Filters opens a Sheet, ⋯ opens an
+  // ActionSheet, and select mode gets a bottom action bar. False on the
+  // server and the first render, so only post-hydration UI depends on it.
+  const touch = useIsTouch();
+  // Touch select mode's bulk sheets: the action list, then one of the
+  // "Set state / Set priority / Move to" pickers it leads to.
+  const [bulkSheet, setBulkSheet] = useState<
+    null | "actions" | "state" | "priority" | "board"
+  >(null);
   const { success: toastSuccess, error: toastError } = useToast();
   // Brainstorm session trail: ids of tasks made in /debug/brainstorm, handed
   // over via sessionStorage. Highlighted + pinned to the top until cleared.
@@ -1201,14 +1227,17 @@ export function DebugBoard({
                 key={tab.key}
                 role="tab"
                 aria-selected={active}
+                // Desktop hint only: touch has no hover to show it and no
+                // modifier key to act on it. Touch adds boards from the
+                // Boards chips in the Filters sheet instead.
                 title={
-                  tab.key === "all"
+                  tab.key === "all" || touch
                     ? undefined
                     : "Ctrl/⌘-click to add another board"
                 }
                 onClick={(e) => pickBoard(tab.key, e.ctrlKey || e.metaKey)}
                 className={cn(
-                  "flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors duration-150",
+                  "chrome pressable flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors duration-150 touch:min-h-11",
                   // Boards are project names (user-written, so not uppercase)
                   // and several can be active at once, so no sliding bar —
                   // each active tab carries the section's accent instead.
@@ -1236,7 +1265,7 @@ export function DebugBoard({
             onClick={() => setOrderOpen(true)}
             title="Order boards"
             aria-label="Order boards"
-            className="ml-1 shrink-0 rounded-md p-1.5 text-faint transition-colors duration-150 hover:bg-raised hover:text-ink"
+            className="chrome pressable ms-1 shrink-0 rounded-md p-1.5 text-faint transition-colors duration-150 hover:bg-raised hover:text-ink touch:p-[15px]"
           >
             <ArrowUpDown className="size-3.5" aria-hidden />
           </button>
@@ -1284,7 +1313,7 @@ export function DebugBoard({
                   setAssignee(target.assignee);
                 }}
                 className={cn(
-                  "rounded-md px-2.5 py-1.5 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150",
+                  "chrome pressable rounded-md px-2.5 py-1.5 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 touch:min-h-11",
                   on
                     ? "bg-raised text-ink"
                     : "text-muted hover:bg-raised/60 hover:text-ink"
@@ -1301,7 +1330,7 @@ export function DebugBoard({
               type="button"
               onClick={clearFilters}
               title="Clear search, kind, state, priority and assignee"
-              className="ml-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
+              className="chrome pressable ms-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised/60 hover:text-ink touch:min-h-11"
             >
               <X className="size-3" aria-hidden />
               Reset <span className="tabular-nums">{activeFilterCount}</span>
@@ -1310,16 +1339,19 @@ export function DebugBoard({
         </div>
         <div className="relative min-w-36 flex-1">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-faint"
+            className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-faint"
             aria-hidden
           />
           <input
             ref={searchRef}
             value={taskQuery}
             onChange={(e) => setTaskQuery(e.target.value)}
-            placeholder="Search…  (press /)"
+            // The "/" shortcut is a keyboard hint; touch has no keyboard to
+            // press it on, so the placeholder drops it there.
+            placeholder={touch ? "Search tasks…" : "Search…  (press /)"}
             aria-label="Search tasks"
-            className="h-9 w-full rounded-md border border-line bg-raised pl-8 pr-3 text-sm text-ink placeholder:text-muted transition-colors duration-150 hover:border-line-strong focus-visible:border-line-strong"
+            enterKeyHint="search"
+            className="h-9 w-full rounded-md border border-line bg-raised ps-8 pe-3 text-sm text-ink placeholder:text-muted transition-colors duration-150 hover:border-line-strong focus-visible:border-line-strong touch:h-11 touch:text-base"
           />
         </div>
         {/* "Who's on it" earns a visible slot of its own, out of the Filters
@@ -1347,13 +1379,34 @@ export function DebugBoard({
           sort={sort}
           setSort={(v) => setSort(v as Sort)}
           counts={facetCounts}
+          touch={touch}
+          boardTabs={[{ key: "general", name: "General" }, ...projectTabs]}
+          board={board}
+          onPickBoard={pickBoard}
         />
+        {/* Touch's way into select mode, the iOS "Select" / "Done" toggle.
+            Desktop keeps it in the ⋯ menu (and the `x` key). The bulk
+            actions then live in a bar pinned above the tab bar, below. */}
+        <button
+          type="button"
+          onClick={toggleSelectMode}
+          aria-pressed={selectMode}
+          className={cn(
+            "chrome pressable hidden h-11 items-center rounded-md border px-3 text-sm transition-colors duration-150 touch:inline-flex",
+            selectMode
+              ? "border-primary-dim bg-primary/10 font-medium text-ink"
+              : "border-line bg-raised text-muted"
+          )}
+        >
+          {selectMode ? "Done" : "Select"}
+        </button>
         <BoardMenu
+          touch={touch}
           selectMode={selectMode}
           onToggleSelect={toggleSelectMode}
           onShortcuts={() => setShortcutsOpen(true)}
         />
-        {/* Not hidden on phones: "offline — refresh" is the only recovery
+        {/* Not hidden on phones: "offline · refresh" is the only recovery
             affordance when the realtime channel drops, and phones drop it most. */}
         <p className="flex items-center gap-2 text-xs text-faint">
           <span
@@ -1371,9 +1424,12 @@ export function DebugBoard({
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="text-danger transition-colors duration-150 hover:underline"
+              className={cn(
+                "chrome pressable text-danger transition-colors duration-150 hover:underline",
+                TOUCH_HIT
+              )}
             >
-              offline — refresh
+              offline · refresh
             </button>
           ) : (
             <span>{live === "live" ? "live" : "connecting…"}</span>
@@ -1397,12 +1453,15 @@ export function DebugBoard({
           <ListPlus className="size-3.5 shrink-0 text-primary-dim" aria-hidden />
           <p className="text-[calc(13px*var(--text-scale,1))] text-muted">
             <span className="font-medium text-ink">{sessionIds.size}</span>
-            {" added this session — set priorities, claim, clear the dupes."}
+            {" added this session: set priorities, claim, clear the dupes."}
           </p>
           <button
             type="button"
             onClick={clearTrail}
-            className="ml-auto inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink"
+            className={cn(
+              "chrome pressable ms-auto inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink",
+              TOUCH_HIT
+            )}
           >
             <X className="size-3" aria-hidden />
             Clear
@@ -1426,7 +1485,10 @@ export function DebugBoard({
           <button
             type="button"
             onClick={() => setFoundBy("")}
-            className="ml-auto inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink"
+            className={cn(
+              "chrome pressable ms-auto inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:text-ink",
+              TOUCH_HIT
+            )}
           >
             <X className="size-3" aria-hidden />
             Show everything
@@ -1434,9 +1496,11 @@ export function DebugBoard({
         </div>
       )}
 
-      {/* Batch actions — copy or download the picked rows as a .txt file. */}
+      {/* Batch actions — copy or download the picked rows as a .txt file.
+          Pointer devices only: touch gets the same actions in the bottom bar
+          further down (TouchSelectBar), where a thumb can reach them. */}
       {selectMode && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 touch:hidden">
           <Checkbox
             checked={allVisibleSelected}
             onChange={toggleSelectAllVisible}
@@ -1583,7 +1647,7 @@ export function DebugBoard({
                       ? `No tasks on ${boardLabel}`
                       : "No tasks here"
               }
-              hint="Post a task with “New task” — anyone in Debug can claim it by one click."
+              hint="Post a task with “New task”. Anyone in Debug can claim it in one step."
             />
           )
         ) : (
@@ -1645,6 +1709,144 @@ export function DebugBoard({
           }}
         />
       )}
+
+      {/* TOUCH SELECT MODE (TouchSelectBar). The desktop banner above is a
+          wrapping strip of dropdowns and small buttons near the top of the
+          list; under a thumb that's a reach to the top and six 36px targets.
+          On touch the same actions sit in one bar pinned above the tab bar,
+          iOS-style: Select all · count · Actions · Done, with Actions opening
+          an action sheet and each "Set …" opening a second one. Same
+          `applyBulk` / copy / download, so the two can't drift apart.
+
+          Portalled to <body> so no transformed ancestor can re-anchor the
+          fixed bar. The spacer keeps the last row scrollable above it. */}
+      {touch && selectMode && (
+        <>
+          <div aria-hidden className="h-20" />
+          {createPortal(
+            <div
+              role="toolbar"
+              aria-label="Selected tasks"
+              className="chrome fixed inset-x-0 bottom-[var(--tabbar-h)] z-30 border-t border-line/70 bg-surface/80 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur-xl backdrop-saturate-150 md:start-[var(--rail-w,0px)] md:pb-[env(safe-area-inset-bottom)]"
+            >
+              <div className="flex items-center gap-2 px-4 py-1.5">
+                <button
+                  type="button"
+                  onClick={toggleSelectAllVisible}
+                  disabled={visible.length === 0}
+                  className="pressable h-11 shrink-0 text-base text-primary-dim disabled:opacity-40"
+                >
+                  {allVisibleSelected ? "Deselect all" : "Select all"}
+                </button>
+                <span
+                  aria-live="polite"
+                  className="min-w-0 flex-1 truncate text-center text-sm text-muted tabular-nums"
+                >
+                  {pickedVisible.length > 0
+                    ? `${pickedVisible.length} selected`
+                    : "Tap tasks to select"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBulkSheet("actions")}
+                  disabled={pickedVisible.length === 0}
+                  className="pressable h-11 shrink-0 px-1 text-base text-primary-dim disabled:opacity-40"
+                >
+                  Actions
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSelectMode}
+                  className="pressable h-11 shrink-0 ps-1 text-base font-semibold text-ink"
+                >
+                  Done
+                </button>
+              </div>
+            </div>,
+            document.body
+          )}
+          <ActionSheet
+            open={bulkSheet === "actions"}
+            onClose={() => setBulkSheet(null)}
+            title={`${pickedVisible.length} selected`}
+            actions={[
+              // Claim is NOT optimistic, same as the desktop button: it can
+              // lose the race to a teammate.
+              {
+                label: "Claim",
+                icon: <Hand />,
+                disabled: bulkPending,
+                onSelect: () => applyBulk({ claim: "claim" }),
+              },
+              {
+                label: "Unclaim",
+                icon: <Undo2 />,
+                disabled: bulkPending,
+                onSelect: () => applyBulk({ claim: "unclaim" }),
+              },
+              {
+                label: "Set state…",
+                disabled: bulkPending,
+                onSelect: () => setBulkSheet("state"),
+              },
+              {
+                label: "Set priority…",
+                disabled: bulkPending,
+                onSelect: () => setBulkSheet("priority"),
+              },
+              {
+                label: "Move to…",
+                disabled: bulkPending,
+                onSelect: () => setBulkSheet("board"),
+              },
+              { label: "Copy", icon: <Copy />, onSelect: copyPicked },
+              { label: "Download .txt", icon: <Download />, onSelect: downloadPicked },
+            ]}
+          />
+          <ActionSheet
+            open={bulkSheet === "state"}
+            onClose={() => setBulkSheet(null)}
+            title="Set state"
+            actions={STATE_FILTER_OPTIONS.map((o) => ({
+              label: o.label,
+              onSelect: () =>
+                applyBulk({ state: o.value as DebugState }, (t) =>
+                  // Unclaimed rows are skipped server-side, as on desktop.
+                  t.assignee_id ? { ...t, state: o.value as DebugState } : t
+                ),
+            }))}
+          />
+          <ActionSheet
+            open={bulkSheet === "priority"}
+            onClose={() => setBulkSheet(null)}
+            title="Set priority"
+            actions={PRIORITY_FILTER_OPTIONS.map((o) => ({
+              label: o.label,
+              onSelect: () =>
+                applyBulk({ priority: o.value as DebugTask["priority"] }, (t) => ({
+                  ...t,
+                  priority: o.value as DebugTask["priority"],
+                })),
+            }))}
+          />
+          <ActionSheet
+            open={bulkSheet === "board"}
+            onClose={() => setBulkSheet(null)}
+            title="Move to"
+            actions={[
+              { id: "", name: "General" },
+              ...projects,
+            ].map((p) => ({
+              label: p.name,
+              onSelect: () =>
+                applyBulk({ project_id: p.id || null }, (t) => ({
+                  ...t,
+                  project_id: p.id || null,
+                })),
+            }))}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -1673,6 +1875,10 @@ function FiltersPopover({
   sort,
   setSort,
   counts,
+  touch,
+  boardTabs,
+  board,
+  onPickBoard,
 }: {
   kindFilter: string[];
   setKindFilter: (v: string[]) => void;
@@ -1684,6 +1890,14 @@ function FiltersPopover({
   setSort: (v: string) => void;
   /** Group label → option value → how many tasks on the board match. */
   counts: Record<string, Record<string, number>>;
+  /** Touch device: render a Sheet (with a Boards group) instead of the popover. */
+  touch: boolean;
+  /** Every board but "All boards", in rail order. */
+  boardTabs: { key: string; name: string }[];
+  /** The board selection: ["all"] or one-or-more board keys. */
+  board: string[];
+  /** The board's own pickBoard: (key, additive). */
+  onPickBoard: (key: string, additive: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1699,9 +1913,11 @@ function FiltersPopover({
     SORT_OPTIONS.find((o) => o.value === sort)?.label ?? BOARD_DEFAULTS.sort;
 
   // Same dismissal contract as every other popover in the app: click-away and
-  // Escape both close it.
+  // Escape both close it. Not on touch: the Sheet handles its own dismissal,
+  // and it's portalled outside rootRef, so this would read every tap inside
+  // it as a click-away.
   useEffect(() => {
-    if (!open) return;
+    if (!open || touch) return;
     function onPointerDown(event: MouseEvent | TouchEvent) {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -1718,13 +1934,149 @@ function FiltersPopover({
       document.removeEventListener("touchstart", onPointerDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, touch]);
 
   const GROUPS = [
     { label: "Kind", options: KIND_FILTER_OPTIONS, values: kindFilter, set: setKindFilter },
     { label: "State", options: STATE_FILTER_OPTIONS, values: stateFilter, set: setStateFilter },
     { label: "Priority", options: PRIORITY_FILTER_OPTIONS, values: priority, set: setPriority },
   ];
+
+  // One body for both shells: the desktop popover and the touch Sheet.
+  const body = (
+    <>
+      <div className="space-y-3">
+        {/* Boards, touch only. Desktop multi-selects boards with Ctrl/⌘-click
+            on the rail; touch has no modifier key, so the same selection is
+            made here: "All boards" resets, every other chip toggles in or out,
+            exactly like pickBoard's additive path. */}
+        {touch && (
+          <div>
+            <p className="mb-1.5 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
+              Boards
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[{ key: "all", name: "All boards" }, ...boardTabs].map((tab) => {
+                const on = board.includes(tab.key);
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => onPickBoard(tab.key, true)}
+                    className={cn(
+                      "chrome pressable inline-flex max-w-full items-center rounded-md border px-2 py-0.5 text-[calc(12px*var(--text-scale,1))]",
+                      TOUCH_CHIP,
+                      on
+                        ? "border-primary/50 bg-primary/10 text-ink"
+                        : "border-line text-muted"
+                    )}
+                  >
+                    <span className="truncate">{tab.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {GROUPS.map((group) => (
+          <div key={group.label}>
+            <p className="mb-1.5 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
+              {group.label}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {group.options.map((o) => {
+                const on = group.values.includes(o.value);
+                const n = counts[group.label]?.[o.value] ?? 0;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`${o.label}, ${n} task${n === 1 ? "" : "s"}`}
+                    onClick={() =>
+                      group.set(
+                        on
+                          ? group.values.filter((v) => v !== o.value)
+                          : [...group.values, o.value]
+                      )
+                    }
+                    className={cn(
+                      "chrome pressable inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[calc(12px*var(--text-scale,1))]",
+                      TOUCH_CHIP,
+                      "transition-[background-color,border-color,transform] duration-150 ease-mac active:scale-[0.97]",
+                      on
+                        ? "border-primary/50 bg-primary/10 text-ink"
+                        : "border-line text-muted hover:border-line-strong hover:text-ink"
+                    )}
+                  >
+                    {o.label}
+                    {/* The count is a fact about the board, so it recedes
+                        behind the label it qualifies. Mono + tabular keeps
+                        the chips from resizing as numbers change width. */}
+                    <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+                      {n}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        {/* Sort is single-select: picking one deselects the rest, and
+            there's always exactly one on — so no counts, and no part in
+            the filter badge. Ruled off from the filter groups above: it
+            ORDERS the list rather than narrowing it, and the divider is
+            what stops it reading as a fourth filter you forgot to set. */}
+        <div className="border-t border-line pt-3">
+          <p className="mb-1.5 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
+            Sort
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {SORT_OPTIONS.map((o) => {
+              const on = sort === o.value;
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setSort(o.value)}
+                  className={cn(
+                    "chrome pressable inline-flex items-center rounded-md border px-2 py-0.5 text-[calc(12px*var(--text-scale,1))]",
+                    TOUCH_CHIP,
+                    "transition-[background-color,border-color,transform] duration-150 ease-mac active:scale-[0.97]",
+                    on
+                      ? "border-primary/50 bg-primary/10 text-ink"
+                      : "border-line text-muted hover:border-line-strong hover:text-ink"
+                  )}
+                >
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {/* Resets what THIS popover owns — including the sort, which the
+          toolbar's Reset deliberately leaves alone. Without this there was
+          no way back to Smart except recognising it as the default. */}
+      {(count > 0 || sort !== BOARD_DEFAULTS.sort) && (
+        <button
+          type="button"
+          onClick={() => {
+            setKindFilter([]);
+            setStateFilter([]);
+            setPriority([]);
+            setSort(BOARD_DEFAULTS.sort);
+          }}
+          className="chrome pressable mt-3 w-full border-t border-line pt-2 text-start text-xs text-muted transition-colors duration-150 hover:text-ink touch:min-h-11 touch:text-sm"
+        >
+          {count > 0 ? `Clear these ${count}` : "Back to Smart order"}
+        </button>
+      )}
+    </>
+  );
 
   return (
     <div ref={rootRef} className="relative">
@@ -1737,7 +2089,7 @@ function FiltersPopover({
           SORT_OPTIONS.find((o) => o.value === sort)?.label ?? sort
         }`}
         className={cn(
-          "flex h-9 items-center gap-2 rounded-md border px-3 text-sm transition-colors duration-150",
+          "chrome pressable flex h-9 items-center gap-2 rounded-md border px-3 text-sm transition-colors duration-150 touch:h-11",
           count > 0
             ? "border-primary-dim/40 bg-primary/5 text-ink"
             : "border-line bg-raised text-muted hover:border-line-strong"
@@ -1779,104 +2131,26 @@ function FiltersPopover({
         </span>
       </button>
 
-      {open && (
+      {open && !touch && (
         <div className="absolute right-0 z-20 mt-1 w-[min(19rem,calc(100vw-2rem))] origin-top animate-pop-in rounded-md border border-line bg-raised/90 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
-          <div className="space-y-3">
-            {GROUPS.map((group) => (
-              <div key={group.label}>
-                <p className="mb-1.5 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
-                  {group.label}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {group.options.map((o) => {
-                    const on = group.values.includes(o.value);
-                    const n = counts[group.label]?.[o.value] ?? 0;
-                    return (
-                      <button
-                        key={o.value}
-                        type="button"
-                        aria-pressed={on}
-                        aria-label={`${o.label} — ${n} task${n === 1 ? "" : "s"}`}
-                        onClick={() =>
-                          group.set(
-                            on
-                              ? group.values.filter((v) => v !== o.value)
-                              : [...group.values, o.value]
-                          )
-                        }
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[calc(12px*var(--text-scale,1))]",
-                          "transition-[background-color,border-color,transform] duration-150 ease-mac active:scale-[0.97]",
-                          on
-                            ? "border-primary/50 bg-primary/10 text-ink"
-                            : "border-line text-muted hover:border-line-strong hover:text-ink"
-                        )}
-                      >
-                        {o.label}
-                        {/* The count is a fact about the board, so it recedes
-                            behind the label it qualifies. Mono + tabular keeps
-                            the chips from resizing as numbers change width. */}
-                        <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
-                          {n}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-
-            {/* Sort is single-select: picking one deselects the rest, and
-                there's always exactly one on — so no counts, and no part in
-                the filter badge. Ruled off from the filter groups above: it
-                ORDERS the list rather than narrowing it, and the divider is
-                what stops it reading as a fourth filter you forgot to set. */}
-            <div className="border-t border-line pt-3">
-              <p className="mb-1.5 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
-                Sort
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {SORT_OPTIONS.map((o) => {
-                  const on = sort === o.value;
-                  return (
-                    <button
-                      key={o.value}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setSort(o.value)}
-                      className={cn(
-                        "inline-flex items-center rounded-md border px-2 py-0.5 text-[calc(12px*var(--text-scale,1))]",
-                        "transition-[background-color,border-color,transform] duration-150 ease-mac active:scale-[0.97]",
-                        on
-                          ? "border-primary/50 bg-primary/10 text-ink"
-                          : "border-line text-muted hover:border-line-strong hover:text-ink"
-                      )}
-                    >
-                      {o.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-          {/* Resets what THIS popover owns — including the sort, which the
-              toolbar's Reset deliberately leaves alone. Without this there was
-              no way back to Smart except recognising it as the default. */}
-          {(count > 0 || sort !== BOARD_DEFAULTS.sort) && (
-            <button
-              type="button"
-              onClick={() => {
-                setKindFilter([]);
-                setStateFilter([]);
-                setPriority([]);
-                setSort(BOARD_DEFAULTS.sort);
-              }}
-              className="mt-3 w-full border-t border-line pt-2 text-left text-xs text-muted transition-colors duration-150 hover:text-ink"
-            >
-              {count > 0 ? `Clear these ${count}` : "Back to Smart order"}
-            </button>
-          )}
+          {body}
         </div>
+      )}
+      {/* Touch: the same body as a bottom sheet (spec §5). It holds no draft
+          state; every chip applies as it's tapped, so the footer is "Done". */}
+      {touch && (
+        <Sheet
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Filters"
+          footer={
+            <Button className="w-full text-base" onClick={() => setOpen(false)}>
+              Done
+            </Button>
+          }
+        >
+          {body}
+        </Sheet>
       )}
     </div>
   );
@@ -1889,20 +2163,25 @@ function FiltersPopover({
  * the toolbar three slots of width for the privilege.
  */
 function BoardMenu({
+  touch,
   selectMode,
   onToggleSelect,
   onShortcuts,
 }: {
+  /** Touch device: open an ActionSheet instead of the popover menu. */
+  touch: boolean;
   selectMode: boolean;
   onToggleSelect: () => void;
   onShortcuts: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
 
-  // Same dismissal contract as every popover in the app.
+  // Same dismissal contract as every popover in the app. Not on touch: the
+  // ActionSheet is portalled outside rootRef and dismisses itself.
   useEffect(() => {
-    if (!open) return;
+    if (!open || touch) return;
     function onPointerDown(event: MouseEvent | TouchEvent) {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -1919,7 +2198,7 @@ function BoardMenu({
       document.removeEventListener("touchstart", onPointerDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, touch]);
 
   const itemClass =
     "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised hover:text-ink";
@@ -1932,9 +2211,9 @@ function BoardMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Board actions"
-        title="Board actions"
+        title={touch ? undefined : "Board actions"}
         className={cn(
-          "flex h-9 items-center rounded-md border px-2.5 transition-colors duration-150",
+          "chrome pressable flex h-9 items-center rounded-md border px-2.5 transition-colors duration-150 touch:h-11 touch:px-3",
           // Select mode tints the trigger so the mode is visible even with
           // the menu closed — otherwise "why do my rows have checkboxes"
           // has no answer on screen.
@@ -1945,7 +2224,24 @@ function BoardMenu({
       >
         <MoreHorizontal className="size-4" aria-hidden />
       </button>
-      {open && (
+      {/* Touch: an ActionSheet. Select mode has its own "Select" button in
+          the toolbar there and keyboard shortcuts need a keyboard, so only
+          the brainstorm flow is left to list. */}
+      {touch && (
+        <ActionSheet
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Board actions"
+          actions={[
+            {
+              label: "Brainstorm",
+              icon: <ListPlus />,
+              onSelect: () => router.push("/debug/brainstorm"),
+            },
+          ]}
+        />
+      )}
+      {open && !touch && (
         <div
           role="menu"
           className="absolute right-0 z-20 mt-1 w-48 origin-top animate-pop-in rounded-md border border-line bg-raised/90 p-1 shadow-lg shadow-black/40 backdrop-blur-md"
@@ -2031,7 +2327,7 @@ function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1 text-muted transition-colors duration-150 hover:bg-raised hover:text-ink"
+            className="chrome pressable rounded-md p-1 text-muted transition-colors duration-150 hover:bg-raised hover:text-ink touch:p-3"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -2104,7 +2400,7 @@ function ArchivedSection({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center justify-between px-4 py-2.5 text-left"
+        className="chrome pressable flex w-full items-center justify-between px-4 py-2.5 text-start touch:min-h-11"
       >
         <span className="flex items-center gap-2 text-[calc(13px*var(--text-scale,1))] text-muted">
           <Archive className="size-3.5 text-faint" aria-hidden />

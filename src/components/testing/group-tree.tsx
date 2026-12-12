@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Pencil, Plus, RotateCcw } from "lucide-react";
 import { renameGroup, resetGroup } from "@/lib/actions/testing";
 import { formatGroup, GROUP_SEP, groupSegments } from "@/lib/testing";
 import { useConfirm } from "@/lib/use-confirm";
+import { isTouchDevice } from "@/lib/use-touch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ConfirmSheet, MoreButton } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import type { TestCase, TestStatus } from "@/lib/types";
@@ -159,21 +161,35 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
     if (res && !res.ok) toast.error(res.message);
     else if (res) toast.success(res.message);
   }
-  const confirmReset = useConfirm(reset);
+  const confirmReset = useConfirm(reset, 3000, {
+    title: `Reset every check in ${node.name}?`,
+    message: "They all go back to untested.",
+    confirmLabel: "Reset all",
+  });
+  // Opening rename focuses the field on desktop only; on a phone that would
+  // raise the keyboard before the person has chosen to type.
+  const renameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (renaming && !isTouchDevice()) renameRef.current?.focus();
+  }, [renaming]);
+  function startRename() {
+    setName(node.path);
+    setRenaming(true);
+  }
 
   return (
     <section aria-label={formatGroup(node.path)}>
-      <div className="group/header flex min-h-8 items-center gap-2 px-1">
+      <div className="group/header flex min-h-8 items-center gap-2 px-1 touch:min-h-11">
         {renaming ? (
           <form
-            className="flex min-w-0 flex-1 items-center gap-2"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               rename();
             }}
           >
             <Input
-              autoFocus
+              ref={renameRef}
               value={name}
               list={GROUPS_DATALIST}
               onChange={(e) => setName(e.target.value)}
@@ -182,7 +198,7 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
               }}
               aria-label="Group path"
               title="A full path — change the part before > to move it"
-              className="h-8 min-w-0 flex-1"
+              className="h-8 min-w-0 flex-1 max-md:basis-full touch:h-11"
             />
             <Button size="sm" variant="primary" type="submit" disabled={busy}>
               Save
@@ -196,7 +212,7 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
             type="button"
             onClick={() => tree.onToggle(node.path)}
             aria-expanded={open}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+            className="pressable flex min-w-0 flex-1 items-center gap-2 text-start touch:min-h-11"
           >
             <ChevronDown
               className={cn(
@@ -237,45 +253,62 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
         )}
 
         {tree.canEdit && !renaming && (
-          // Always shown on touch screens (no hover), revealed on hover above sm.
-          <div className="flex shrink-0 items-center gap-0.5 transition-opacity duration-150 sm:opacity-0 sm:group-hover/header:opacity-100 sm:group-focus-within/header:opacity-100">
-            <HeaderAction
-              label={`Add checks to ${node.name}`}
-              onClick={() => tree.onAddHere(node.path)}
-            >
-              <Plus className="size-3.5" aria-hidden />
-            </HeaderAction>
-            <HeaderAction
-              label="Rename or move"
-              onClick={() => {
-                setName(node.path);
-                setRenaming(true);
-              }}
-            >
-              <Pencil className="size-3.5" aria-hidden />
-            </HeaderAction>
-            <HeaderAction
-              label={
-                confirmReset.armed
-                  ? "Click again to reset every check in this group"
-                  : "Reset every check in this group to untested"
-              }
-              onClick={confirmReset.trigger}
-              danger={confirmReset.armed}
-            >
-              <RotateCcw className="size-3.5" aria-hidden />
-              {confirmReset.armed && (
-                <span className="text-[calc(12px*var(--text-scale,1))]">Reset all?</span>
-              )}
-            </HeaderAction>
-          </div>
+          <>
+            {/* Desktop: icons, revealed on hover above sm. */}
+            <div className="flex shrink-0 items-center gap-0.5 transition-opacity duration-150 sm:opacity-0 sm:group-hover/header:opacity-100 sm:group-focus-within/header:opacity-100 touch:hidden">
+              <HeaderAction
+                label={`Add checks to ${node.name}`}
+                onClick={() => tree.onAddHere(node.path)}
+              >
+                <Plus className="size-3.5" aria-hidden />
+              </HeaderAction>
+              <HeaderAction label="Rename or move" onClick={startRename}>
+                <Pencil className="size-3.5" aria-hidden />
+              </HeaderAction>
+              <HeaderAction
+                label={
+                  confirmReset.armed
+                    ? "Click again to reset every check in this group"
+                    : "Reset every check in this group to untested"
+                }
+                onClick={confirmReset.trigger}
+                danger={confirmReset.armed}
+              >
+                <RotateCcw className="size-3.5" aria-hidden />
+                {confirmReset.armed && (
+                  <span className="text-[calc(12px*var(--text-scale,1))]">Reset all?</span>
+                )}
+              </HeaderAction>
+            </div>
+            {/* Touch: one ⋯ with the same three verbs, labelled. */}
+            <MoreButton
+              className="hidden touch:inline-flex"
+              label={`Actions for ${node.name}`}
+              title={node.name}
+              actions={[
+                {
+                  label: "Add checks",
+                  icon: <Plus />,
+                  onSelect: () => tree.onAddHere(node.path),
+                },
+                { label: "Rename or move", icon: <Pencil />, onSelect: startRename },
+                {
+                  label: "Reset all to untested",
+                  icon: <RotateCcw />,
+                  destructive: true,
+                  onSelect: confirmReset.trigger,
+                },
+              ]}
+            />
+            <ConfirmSheet {...confirmReset.sheetProps} />
+          </>
         )}
       </div>
 
       {open && (
         <div
           // The guide line shows what sits inside what.
-          className="ml-[0.6875rem] mt-1.5 space-y-3 border-l border-line pl-4 sm:pl-6"
+          className="ml-[0.6875rem] mt-1.5 space-y-3 border-l border-line pl-3 sm:pl-6"
         >
           {tree.addingAt === node.path && tree.renderAdd(node.path)}
           {node.cases.length > 0 && <CaseList cases={node.cases} render={tree.renderCase} />}

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { useIsTouch } from "@/lib/use-touch";
 import { Segmented } from "@/components/ui/segmented";
 import { CaseRow } from "@/components/testing/case-row";
 import {
@@ -70,6 +71,7 @@ export function TestingBoard({
   isAdmin: boolean;
 }) {
   const searchParams = useSearchParams();
+  const touch = useIsTouch();
 
   // Tabs: projects that already have checks first (most open work first),
   // then the rest alphabetically — an empty tab is where you start a list.
@@ -349,7 +351,7 @@ export function TestingBoard({
                 aria-selected={active}
                 onClick={() => pickProject(tab.id)}
                 className={cn(
-                  "flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors duration-150",
+                  "chrome pressable flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors duration-150 touch:min-h-11",
                   active
                     ? "border-primary-dim font-medium text-ink"
                     : "border-transparent text-muted hover:border-line-strong hover:text-ink"
@@ -387,6 +389,7 @@ export function TestingBoard({
             {counts.stale > 0 && (
               <span title={`Passed, but not checked in ${STALE_DAYS}+ days`}>
                 {" "}· {counts.stale} stale
+                <span className="hidden touch:inline"> (unchecked {STALE_DAYS}+ days)</span>
               </span>
             )}
           </p>
@@ -396,7 +399,13 @@ export function TestingBoard({
 
       {/* Toolbar: status filter · search · environment · add */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by status">
+        {/* Phone: one sideways-scrolling strip of 44px chips instead of up to
+            four wrapped rows of them. */}
+        <div
+          className="scrollbar-none flex flex-wrap gap-1 touch:w-full touch:flex-nowrap touch:overflow-x-auto touch:overscroll-x-contain"
+          role="group"
+          aria-label="Filter by status"
+        >
           {filters.map((f) => (
             <button
               key={f.key}
@@ -404,7 +413,7 @@ export function TestingBoard({
               onClick={() => setFilter(f.key)}
               aria-pressed={filter === f.key}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150",
+                "chrome pressable inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 touch:min-h-11 touch:shrink-0",
                 filter === f.key
                   ? "border-line-strong bg-raised text-ink"
                   : "border-transparent text-muted hover:text-ink"
@@ -419,7 +428,7 @@ export function TestingBoard({
             </button>
           ))}
         </div>
-        <div className="relative min-w-36 flex-1">
+        <div className="relative min-w-36 flex-1 touch:basis-full">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"
             aria-hidden
@@ -434,7 +443,8 @@ export function TestingBoard({
                 else e.currentTarget.blur();
               }
             }}
-            placeholder="Search checks…  ( / )"
+            placeholder={touch ? "Search checks" : "Search checks…  ( / )"}
+            enterKeyHint="search"
             aria-label="Search checks"
             className="pl-8 pr-8"
           />
@@ -446,7 +456,7 @@ export function TestingBoard({
                 searchRef.current?.focus();
               }}
               aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-faint transition-colors duration-150 hover:bg-raised hover:text-ink"
+              className="pressable absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-faint touch:right-0 touch:size-11 transition-colors duration-150 hover:bg-raised hover:text-ink"
             >
               <X className="size-3.5" aria-hidden />
             </button>
@@ -471,11 +481,14 @@ export function TestingBoard({
             ) : (
               <ChevronsDownUp className="size-3.5" aria-hidden />
             )}
-            <span className="hidden sm:inline">{anyCollapsed ? "Expand" : "Collapse"}</span>
+            <span className="hidden sm:inline touch:inline">{anyCollapsed ? "Expand" : "Collapse"}</span>
           </Button>
         )}
         {canEdit && (
           <>
+            <span className="hidden text-[calc(13px*var(--text-scale,1))] text-muted touch:inline">
+              Testing on
+            </span>
             <Segmented
               label="Testing on"
               size="sm"
@@ -490,6 +503,7 @@ export function TestingBoard({
             <Button
               size="sm"
               variant="primary"
+              className="touch:ms-auto"
               onClick={() => setAddAt((at) => (at === "" ? null : ""))}
             >
               <ListPlus className="size-3.5" aria-hidden />

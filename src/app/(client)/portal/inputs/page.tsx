@@ -65,7 +65,7 @@ export default async function PortalInputsIndexPage() {
               <li key={project.id}>
                 <Link
                   href={`/portal/inputs/${project.id}`}
-                  className="group block rounded-lg border border-line bg-surface p-4 transition-colors duration-150 hover:border-line-strong hover:bg-raised/30"
+                  className="pressable group block rounded-lg border border-line bg-surface p-4 transition-colors duration-150 hover:border-line-strong hover:bg-raised/30"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     {/* Staff-typed and with no Arabic column, so `dir="auto"` takes the

@@ -4,11 +4,10 @@ import { Plus } from "lucide-react";
 import { canAccess, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
-import { PageHeader } from "@/components/shell/page-header";
+import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { ownerMarksFor } from "@/lib/assistant/urgent";
 import { DebugBoard } from "@/components/debug/board";
 import { LiveRefresh } from "@/components/shell/live-refresh";
-import { LinkButton } from "@/components/ui/link-button";
 import type {
   DebugFocus,
   DebugTask,
@@ -113,12 +112,9 @@ export default async function DebugPage() {
       <PageHeader
         title="Kagu Debug"
         description="See what's left, claim what you want."
-        action={
-          <LinkButton href="/debug/new">
-            <Plus className="size-3.5" aria-hidden />
-            New task
-          </LinkButton>
-        }
+        // On a phone "New task" is the nav bar's "+"; on desktop it renders
+        // exactly as the small LinkButton it used to be.
+        actions={<NavAction href="/debug/new" label="New task" icon={<Plus />} />}
       />
       {/* The board seeds its filters from the query string (shareable views),
           so it reads useSearchParams and needs a Suspense boundary — same as

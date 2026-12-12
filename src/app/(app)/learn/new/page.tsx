@@ -34,7 +34,7 @@ export default async function NewSprintPage() {
   return (
     <CreatePage
       title="New learning sprint"
-      hint="Build the whole sprint here — participants, goals and resources included."
+      hint="Build the whole sprint here: participants, goals and resources included."
       wide
     >
       <SprintComposer members={members} />

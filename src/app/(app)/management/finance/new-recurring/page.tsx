@@ -11,7 +11,7 @@ export default async function NewRecurringPage() {
   return (
     <CreatePage
       title="New recurring item"
-      hint="A subscription you pay or a retainer that comes in — monthly or yearly."
+      hint="A subscription you pay or a retainer that comes in, monthly or yearly."
     >
       <NewRecurringForm />
     </CreatePage>

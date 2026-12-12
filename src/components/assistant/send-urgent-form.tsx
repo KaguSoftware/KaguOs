@@ -40,11 +40,11 @@ export function SendUrgentForm() {
         rows={3}
         required
         placeholder="The client site is down"
-        className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-[16px] text-ink placeholder:text-faint focus:border-primary-dim focus:outline-none"
+        className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-[16px] text-ink touch:min-h-11 placeholder:text-faint focus:border-primary-dim focus:outline-none"
       />
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <p className="text-xs text-faint">Goes straight to Majed&rsquo;s phone as a push. At most 5 every 10 minutes.</p>
-        <Button type="submit" variant="danger" disabled={pending || !message.trim()}>
+        <Button type="submit" variant="danger" disabled={pending || !message.trim()} className="max-md:w-full">
           {pending ? "Sending…" : "Send urgent"}
         </Button>
       </div>

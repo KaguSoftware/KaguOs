@@ -2,6 +2,7 @@ import { ReceiptText } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
+import { ListCell } from "@/components/ui/list-cell";
 import { CashflowChart } from "@/components/management/finance-charts-lazy";
 import {
   buildCashflowSeries,
@@ -132,14 +133,22 @@ export function BudgetPanel({
         <Panel>
           <PanelHeader
             title="Per client"
-            action={<span className="text-xs text-faint">Where the money went.</span>}
+            summary="Where the money went."
           />
           <ul className="divide-y divide-line">
             {clientBreakdown.map((row) => (
-              <li
-                key={row.id ?? "general"}
-                className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5"
-              >
+              <li key={row.id ?? "general"}>
+                <ListCell
+                  className="md:hidden"
+                  title={row.name}
+                  subtitle={`${formatTRY(row.month)} this month`}
+                  trailing={
+                    <span className="font-mono text-sm text-ink tabular-nums">
+                      {formatTRY(row.total)}
+                    </span>
+                  }
+                />
+                <div className="hidden flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 md:flex">
                 <span className="min-w-0 flex-1 truncate text-sm text-ink">
                   {row.name}
                 </span>
@@ -149,6 +158,7 @@ export function BudgetPanel({
                 <span className="font-mono text-sm text-ink tabular-nums">
                   {formatTRY(row.total)}
                 </span>
+                </div>
               </li>
             ))}
           </ul>
@@ -158,11 +168,7 @@ export function BudgetPanel({
       <Panel>
         <PanelHeader
           title="Per campaign"
-          action={
-            <span className="text-xs text-faint">
-              Planned budget vs what the ledger says went out.
-            </span>
-          }
+          summary="Planned budget vs what the ledger says went out."
         />
         {budgetRows.length === 0 ? (
           <p className="px-4 py-5 text-[calc(13px*var(--text-scale,1))] text-faint">
@@ -203,7 +209,7 @@ export function BudgetPanel({
                     <span className={cn("font-mono tabular-nums", over ? "text-danger" : "text-muted")}>
                       {formatTRY(spent)}
                       {budget !== null && ` of ${formatTRY(budget)}`}
-                      {over && " — over budget"}
+                      {over && " (over budget)"}
                     </span>
                     {Number(campaign.spend_actual) > 0 && (
                       <span className="font-mono text-faint tabular-nums">
@@ -229,17 +235,13 @@ export function BudgetPanel({
       <Panel>
         <PanelHeader
           title="Marketing expenses"
-          action={
-            <span className="text-xs text-faint">
-              The same rows the Finance tab shows, filtered to marketing.
-            </span>
-          }
+          summary="The same rows the Finance tab shows, filtered to marketing."
         />
         {transactions.length === 0 ? (
           <EmptyState
             icon={ReceiptText}
             title="Nothing logged yet"
-            hint="Money spent from pocket on marketing — gear, boosts, freelancers. Logging it here also files it in the company ledger."
+            hint="Money spent from pocket on marketing: gear, boosts, freelancers. Logging it here also files it in the company ledger."
           />
         ) : (
           <ul className="divide-y divide-line">
@@ -248,10 +250,33 @@ export function BudgetPanel({
                 ? campaigns.find((c) => c.id === t.campaign_id)
                 : null;
               return (
-                <li
-                  key={t.id}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5"
-                >
+                <li key={t.id}>
+                  <ListCell
+                    className="md:hidden"
+                    title={t.notes ?? campaign?.name ?? "Marketing expense"}
+                    subtitle={[
+                      formatDate(t.occurred_on),
+                      !clientId && t.marketing_client_id
+                        ? clientNames?.[t.marketing_client_id]
+                        : null,
+                      campaign && campaign.name !== t.notes ? campaign.name : null,
+                      t.status === "pending" ? "pending" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trailing={
+                      <span
+                        className={cn(
+                          "font-mono text-sm tabular-nums",
+                          t.type === "expense" ? "text-ink" : "text-primary-dim"
+                        )}
+                      >
+                        {t.type === "expense" ? "−" : "+"}
+                        {Number(t.amount).toLocaleString("tr-TR")} {t.currency}
+                      </span>
+                    }
+                  />
+                  <div className="hidden flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 md:flex">
                   <span className="font-mono text-xs text-faint tabular-nums">
                     {formatDate(t.occurred_on)}
                   </span>
@@ -276,6 +301,7 @@ export function BudgetPanel({
                     {t.type === "expense" ? "−" : "+"}
                     {Number(t.amount).toLocaleString("tr-TR")} {t.currency}
                   </span>
+                  </div>
                 </li>
               );
             })}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import NextImage from "next/image";
 import { ImagePlus, X } from "lucide-react";
@@ -17,6 +17,7 @@ import { Field } from "@/components/ui/field";
 import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useToast } from "@/components/ui/toast";
+import { isTouchDevice } from "@/lib/use-touch";
 import type { ActionResult } from "@/lib/actions/account";
 
 const PRIORITY_OPTIONS = [
@@ -32,7 +33,7 @@ const KIND_OPTIONS = [
   {
     value: "audit",
     label: "Audit",
-    hint: "Go find what needs fixing — files its findings as tasks",
+    hint: "Go find what needs fixing; files its findings as tasks",
   },
 ];
 
@@ -47,6 +48,12 @@ export function NewTaskForm({
   const router = useRouter();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  // Start in the title on pointer devices only: on a phone an automatic
+  // focus pops the keyboard over the form before you've read it.
+  useEffect(() => {
+    if (!isTouchDevice()) titleRef.current?.focus();
+  }, []);
   // Screenshots picked BEFORE the task exists. They can't be uploaded yet —
   // storage paths and the index row both key off a task_id — so they're held
   // here with a local preview URL and flushed the moment createTask returns one.
@@ -157,7 +164,7 @@ export function NewTaskForm({
           id="task-title"
           name="title"
           maxLength={200}
-          autoFocus
+          ref={titleRef}
           placeholder="What needs doing?"
         />
       </Field>
@@ -194,7 +201,7 @@ export function NewTaskForm({
         <Field
           label="Deadline"
           htmlFor="task-due"
-          hint="Optional — when this should be done by."
+          hint="Optional. When this should be done by."
         >
           <DatePicker id="task-due" name="due_on" placeholder="No deadline" />
         </Field>
@@ -204,7 +211,7 @@ export function NewTaskForm({
           <Field
             label="Suggest for"
             htmlFor="task-suggested"
-            hint="A nudge, not a claim — anyone can still pick it up."
+            hint="A nudge, not a claim; anyone can still pick it up."
           >
             <Dropdown
               id="task-suggested"
@@ -222,13 +229,13 @@ export function NewTaskForm({
       <Field
         label="Details"
         htmlFor="task-description"
-        hint="Steps to reproduce, links, context — whatever helps the person who claims it."
+        hint="Steps to reproduce, links, context: whatever helps the person who claims it."
       >
         <Textarea id="task-description" name="description" rows={6} />
       </Field>
       <Field
         label="Screenshots"
-        hint="Optional — a picture of the bug says more than the description will."
+        hint="Optional. A picture of the bug says more than the description will."
       >
         <div
           // Ctrl+V a screenshot straight into the form. Same contract as
@@ -258,7 +265,7 @@ export function NewTaskForm({
                     type="button"
                     onClick={() => unstage(i)}
                     aria-label="Remove image"
-                    className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100"
+                    className="chrome pressable absolute -end-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:size-7 touch:opacity-100 focus-visible:opacity-100 touch:after:absolute touch:after:-inset-2 touch:after:content-['']"
                   >
                     <X className="size-3" aria-hidden />
                   </button>
@@ -285,12 +292,13 @@ export function NewTaskForm({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted"
+                className="chrome pressable inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted touch:min-h-11"
               >
                 <ImagePlus className="size-3.5" aria-hidden />
                 {staged.length > 0 ? "Add another" : "Attach image"}
               </button>
-              <span className="ml-2 text-[calc(11px*var(--text-scale,1))] text-faint">
+              {/* Pasting a screenshot is a desktop move (Ctrl+V into the form). */}
+              <span className="ms-2 text-[calc(11px*var(--text-scale,1))] text-faint touch:hidden">
                 or paste a screenshot
               </span>
             </>

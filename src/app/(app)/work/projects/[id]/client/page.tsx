@@ -132,9 +132,10 @@ export default async function ProjectClientViewPage({
         ]}
       />
 
+      {/* Desktop only: on a phone `back` puts the chevron in the nav bar. */}
       <Link
         href={`/work/projects/${id}`}
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         {project.name}
@@ -142,14 +143,15 @@ export default async function ProjectClientViewPage({
 
       <PageHeader
         title="Client view"
-        description="What this project's client sees in their portal — the plan, the things they can go and open, and the statement. Everything here is written for them, not for us."
+        back={`/work/projects/${id}`}
+        description="What this project's client sees in their portal: the plan, the things they can go and open, and the statement. Everything here is written for them, not for us."
       />
 
       <p className="mb-6 flex flex-wrap items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
         <UserRound className="size-3.5" aria-hidden />
         {people.length === 0 ? (
           <>
-            Nobody has a login for this yet — create a client account in{" "}
+            Nobody has a login for this yet. Create a client account in{" "}
             <Link
               href="/admin"
               className="text-muted underline-offset-2 hover:text-ink hover:underline"
@@ -160,7 +162,7 @@ export default async function ProjectClientViewPage({
             written for an audience of nobody.
           </>
         ) : (
-          <>Seen by {people.join(", ")}</>
+          <span className="min-w-0 break-words">Seen by {people.join(", ")}</span>
         )}
       </p>
 

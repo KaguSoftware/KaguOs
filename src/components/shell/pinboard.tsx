@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Pencil, Pin, Plus, X } from "lucide-react";
 import { pinNote, unpinNote, updateNote } from "@/lib/actions/pinboard";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Dropdown, MultiDropdown } from "@/components/ui/dropdown";
+import { isTouchDevice } from "@/lib/use-touch";
 import { useAction } from "@/lib/use-action";
 import {
   AUDIENCE_OPTIONS,
@@ -74,6 +75,14 @@ export function Pinboard({
   const [color, setColor] = useState(DEFAULT_NOTE_COLOR);
   const [audience, setAudience] = useState<AudienceToken>(DEFAULT_AUDIENCE);
   const [picked, setPicked] = useState<string[]>([]);
+
+  // Focus the composer on desktop only: on a phone it would raise the keyboard
+  // over the note before the person has chosen to type. An effect (not the
+  // autoFocus attribute) so the touch check can't cause a hydration mismatch.
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (composing && !isTouchDevice()) bodyRef.current?.focus();
+  }, [composing]);
 
   function openComposer(target: PinboardNote | null) {
     setEditingId(target?.id ?? null);
@@ -183,7 +192,7 @@ export function Pinboard({
           <button
             type="button"
             onClick={() => openComposer(null)}
-            className="inline-flex items-center gap-1 text-[calc(12px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-ink"
+            className="pressable chrome inline-flex items-center gap-1 text-[calc(12px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-ink touch:min-h-11"
           >
             <Plus className="size-3.5" aria-hidden />
             Pin a note
@@ -194,7 +203,7 @@ export function Pinboard({
       {composing && (
         <div className="border-b border-line px-4 py-3">
           <Textarea
-            autoFocus
+            ref={bodyRef}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Something to keep in mind…"
@@ -226,7 +235,7 @@ export function Pinboard({
                       onClick={() => setColor(c.key)}
                       style={{ backgroundColor: c.css }}
                       className={cn(
-                        "flex size-5 items-center justify-center rounded-full transition-transform duration-150 ease-mac hover:scale-110",
+                        "relative flex size-5 items-center justify-center rounded-full transition-transform duration-150 ease-mac hover:scale-110 touch:after:absolute touch:after:-inset-3 touch:after:content-['']",
                         selected &&
                           "ring-2 ring-ink ring-offset-2 ring-offset-surface"
                       )}
@@ -359,7 +368,7 @@ export function Pinboard({
           <button
             type="button"
             onClick={() => openComposer(null)}
-            className="flex w-full items-center justify-center gap-2 px-4 py-6 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted"
+            className="pressable chrome flex w-full items-center justify-center gap-2 px-4 py-6 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted"
           >
             <Plus className="size-3.5" aria-hidden />
             Pin a note the team shouldn’t forget
@@ -416,26 +425,26 @@ export function Pinboard({
 
                 {isAdmin && (
                   // Controls sit in the corner and fade in on hover — on touch,
-                  // where there is no hover, focus-within still reveals them and
-                  // they are always in the tab order.
-                  <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
+                  // where there is no hover, they are always visible and sit on
+                  // their own line under the note, so they never cover its text.
+                  <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 opacity-0 touch:static touch:-mb-1 touch:-me-1 touch:self-end transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
                     <button
                       type="button"
                       onClick={() => openComposer(note)}
                       title="Edit note"
                       aria-label="Edit note"
-                      className="rounded p-1 text-faint transition-colors hover:text-ink"
+                      className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-ink touch:size-11"
                     >
-                      <Pencil className="size-3" aria-hidden />
+                      <Pencil className="size-3 touch:size-4" aria-hidden />
                     </button>
                     <button
                       type="button"
                       onClick={() => unpin(note)}
                       title="Unpin note"
                       aria-label="Unpin note"
-                      className="rounded p-1 text-faint transition-colors hover:text-danger"
+                      className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-danger touch:size-11"
                     >
-                      <X className="size-3" aria-hidden />
+                      <X className="size-3 touch:size-4" aria-hidden />
                     </button>
                   </div>
                 )}

@@ -1,22 +1,8 @@
-import { PageHeaderSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { RouteProgress } from "@/components/shell/route-progress";
 
-// Mirrors the testing board: header, project tabs, progress bar, filter row,
-// then the checklist.
+// The board's phone layout (header in the nav bar, a scrolling tab rail, a
+// chip strip) differs enough from the desktop one that no single skeleton
+// matches both, so this is the thin progress bar rather than a wrong shape.
 export default function TestingLoading() {
-  return (
-    <div>
-      <PageHeaderSkeleton width="w-40" />
-      <Skeleton className="mb-4 h-9 w-80" />
-      <Skeleton className="mb-4 h-14 w-full" />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Skeleton className="h-8 w-72" />
-        <Skeleton className="h-9 min-w-36 flex-1" />
-      </div>
-      <div className="space-y-px overflow-hidden rounded-lg border border-line">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <Skeleton key={i} className="h-[52px] w-full rounded-none" />
-        ))}
-      </div>
-    </div>
-  );
+  return <RouteProgress />;
 }

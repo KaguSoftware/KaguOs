@@ -56,7 +56,7 @@ export default async function NewMilestonePage({
   return (
     <CreatePage
       title="New phase"
-      hint={`A phase of ${project.name} as its client will read it — their words, not the board's.`}
+      hint={`A phase of ${project.name} as its client will read it: their words, not the board's.`}
     >
       <NewMilestoneForm
         projectId={id}

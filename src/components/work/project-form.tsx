@@ -84,7 +84,7 @@ export function EditProjectForm({ project }: { project: Project }) {
         <Field
           label="Deadline"
           htmlFor="project-due"
-          hint="Optional — target date for this project."
+          hint="Optional. Target date for this project."
         >
           <DatePicker
             id="project-due"

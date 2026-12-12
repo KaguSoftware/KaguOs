@@ -80,7 +80,7 @@ export function ActivityFeed({
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
         <h2 className="text-[calc(18px*var(--text-scale,1))] font-semibold tracking-tight">Recent activity</h2>
         {kinds.length > 1 && (
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Filter activity">
+          <div className="flex gap-1 max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:overflow-x-auto max-md:px-4 max-md:scrollbar-none md:flex-wrap" role="group" aria-label="Filter activity">
             <FilterChip on={kind === null} onClick={() => pick(null)}>
               All
             </FilterChip>
@@ -102,7 +102,7 @@ export function ActivityFeed({
         <p className="px-4 py-6 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
           {kind
             ? "Nothing of that kind yet."
-            : "Nothing yet — as the team claims tasks, posts ideas, and logs work, it shows up here."}
+            : "Nothing yet. As the team claims tasks, posts ideas, and logs work, it shows up here."}
         </p>
       ) : (
         <>
@@ -115,7 +115,7 @@ export function ActivityFeed({
                 <li key={item.id}>
                   <Link
                     href={item.href}
-                    className="flex items-start gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-raised/60"
+                    className="pressable flex items-start gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-raised/60 touch:min-h-11"
                   >
                     <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-line">
                       <Icon
@@ -125,7 +125,7 @@ export function ActivityFeed({
                       />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[calc(13px*var(--text-scale,1))] text-ink">
+                      <span className="block truncate text-[calc(13px*var(--text-scale,1))] text-ink touch:line-clamp-2 touch:whitespace-normal touch:break-words">
                         {item.title}
                       </span>
                       <span className="mt-0.5 block text-xs text-faint">
@@ -146,7 +146,7 @@ export function ActivityFeed({
             <button
               type="button"
               onClick={() => setShown((n) => n + PAGE)}
-              className="w-full border-t border-line px-4 py-2 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
+              className="pressable chrome w-full border-t border-line px-4 py-2 touch:min-h-11 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
             >
               Show more ({filtered.length - visible.length} older)
             </button>
@@ -177,7 +177,7 @@ function FilterChip({
       onClick={onClick}
       style={on && accent ? { backgroundColor: accentMix(accent, 16) } : undefined}
       className={cn(
-        "rounded-md px-2 py-0.5 text-[calc(11px*var(--text-scale,1))] transition-colors duration-150",
+        "pressable chrome rounded-md px-2 py-0.5 text-[calc(11px*var(--text-scale,1))] transition-colors duration-150 touch:min-h-11 touch:px-3",
         on
           ? cn("text-ink", !accent && "bg-raised")
           : "text-faint hover:bg-raised/60 hover:text-muted"

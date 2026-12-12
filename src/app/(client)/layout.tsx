@@ -1,10 +1,12 @@
 import { cookies } from "next/headers";
 import { loadPortal, portalCounts } from "@/lib/data/portal";
+import { hasPack } from "@/lib/intake";
 import { PortalSidebar } from "@/components/portal/portal-sidebar";
 import { ToastProvider } from "@/components/ui/toast";
 import { NativeSession } from "@/components/shell/native-session";
 import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import { LanguageToggle } from "@/components/portal/language-toggle";
+import { phoneCopy } from "@/components/portal/phone-copy";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { dict } from "@/lib/i18n";
 import { TEXT_SIZE_COOKIE, parseTextSize, textScaleCss } from "@/lib/text-size";
@@ -40,7 +42,8 @@ import { todayInIstanbul } from "@/lib/utils";
  *
  * ── Language ───────────────────────────────────────────────────────────────
  *
- * One toggle, in the rail's header row, and everything below it answers — the
+ * One toggle, above the page on desktop and at the trailing edge of the phone
+ * nav bar, and everything below it answers — the
  * chrome from `lib/i18n.ts`, the questions from the pack's own `*Ar` halves.
  * `dir` is set on `<html>` by the root layout rather than here, because toasts
  * and popovers portal into `document.body` and would otherwise stay
@@ -59,7 +62,33 @@ import { todayInIstanbul } from "@/lib/utils";
  * teammate with a 27" monitor could; the business owner filling in a nine
  * section form on a tablet could not. Same cookie, same server-side read, so
  * the first paint is already the right size.
+ *
+ * ── The phone shell ────────────────────────────────────────────────────────
+ *
+ * On a phone the portal is an app, not a site: a fixed nav bar on top and a
+ * four-tab bar at the bottom (both drawn by PortalSidebar), and no footer. The
+ * team shell's geometry variables live in the (app) layout and don't reach
+ * this group, so the same names are defined here for the portal's own bars:
+ *
+ * - `--navbar-h`  44px row + 1px hairline + the top inset; 0px on md+.
+ * - `--tabbar-h`  48px row + 1px hairline + the home-indicator inset; 0px on
+ *                 md+ and while the keyboard is open (`html[data-kb-open]`,
+ *                 written by the tab bar's useGlobalKeyboardInset), when the
+ *                 bar is hidden.
+ * - `--header-h`  the older name globals.css gives the phone's top bar, still
+ *                 read by the intake form's sticky status; kept equal to
+ *                 --navbar-h.
+ *
+ * Plain CSS on markup the server already rendered, so the first paint is
+ * right. scroll-padding keeps focus and anchor scrolling clear of both bars.
  */
+const PORTAL_SHELL_CSS = `
+:root{--navbar-h:0px;--switcher-h:0px;--tabbar-h:0px;--header-h:var(--navbar-h)}
+@media (width < 48rem){
+:root{--navbar-h:calc(45px + env(safe-area-inset-top));--tabbar-h:calc(49px + env(safe-area-inset-bottom));scroll-padding-top:var(--navbar-h);scroll-padding-bottom:var(--tabbar-h)}
+:root[data-kb-open]{--tabbar-h:0px}
+}`;
+
 export default async function ClientLayout({
   children,
 }: {
@@ -73,10 +102,13 @@ export default async function ClientLayout({
   const locale = parseLocale(jar.get(LOCALE_COOKIE)?.value);
   const textSize = parseTextSize(jar.get(TEXT_SIZE_COOKIE)?.value);
   const t = dict(locale);
+  const phone = phoneCopy(locale);
+  const packed = portal.projects.filter((project) => hasPack(project.intake_pack));
 
   return (
     <ToastProvider dismissLabel={t.toastDismiss}>
       <style>{textScaleCss(textSize)}</style>
+      <style>{PORTAL_SHELL_CSS}</style>
 
       <a
         href="#main"
@@ -95,12 +127,13 @@ export default async function ClientLayout({
           labels={{
             dashboardAria: t.dashboardAria,
             portalNav: t.portalNav,
-            menu: t.menu,
-            openMenu: t.openMenu,
-            closeMenu: t.closeMenu,
             yourAccount: t.yourAccount,
             accountAria: t.accountAria(profile.full_name || profile.email),
             signOut: t.signOut,
+            back: t.accountBack,
+            language: t.language,
+            packsBadge: phone.packsToFinish(counts.packsOpen),
+            overdueBadge: t.pastDueCount(counts.overdue),
             navDashboard: t.navDashboard,
             navDashboardHint: t.navDashboardHint,
             navInputs: t.navInputs,
@@ -112,27 +145,42 @@ export default async function ClientLayout({
           }}
           name={profile.full_name}
           email={profile.email}
+          locale={locale}
+          inputsHref={packed.length === 1 ? `/portal/inputs/${packed[0].id}` : "/portal/inputs"}
           packsOpen={counts.packsOpen}
           overdue={counts.overdue}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* The toggle sits above the page rather than in the rail's body: it
-              has to be visible at every width, and on mobile the rail collapses
-              into a menu button. A client who cannot read the interface cannot
-              find a language switch hidden behind a menu — it is the one
-              control that has to work before any of the others can. */}
-          <div className="flex justify-end px-4 pt-4 md:px-8 md:pt-6">
+              has to be visible at every width. A client who cannot read the
+              interface cannot find a language switch hidden behind a menu — it
+              is the one control that has to work before any of the others
+              can. On a phone it is the nav bar's trailing button instead, so
+              this row (and the gap it left above the page) is desktop only. */}
+          <div className="hidden justify-end px-8 pt-6 md:flex">
             <LanguageToggle current={locale} label={t.language} />
           </div>
 
-          <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+          {/* On a phone the bars are fixed and translucent, so the column pads
+              for them and for the side insets in landscape: nothing sits under
+              the nav bar, the tab bar or the home indicator. When the tab bar
+              hides for the keyboard, --tabbar-h is 0px and its padding goes
+              with it, leaving only the home-indicator inset. One 16px phone
+              gutter inside; desktop is untouched. */}
+          <main
+            id="main"
+            tabIndex={-1}
+            className="min-w-0 flex-1 focus:outline-none max-md:pb-[max(var(--tabbar-h),env(safe-area-inset-bottom))] max-md:pl-[env(safe-area-inset-left)] max-md:pr-[env(safe-area-inset-right)] max-md:pt-[var(--navbar-h)]"
+          >
             <div className="mx-auto w-full max-w-5xl px-4 pb-6 pt-4 md:px-8 md:pb-10">
               {children}
             </div>
           </main>
 
-          <footer className="border-t border-line px-4 py-5 md:px-8">
+          {/* The owner / tagline line is a website's footer; the phone app
+              doesn't carry one. */}
+          <footer className="hidden border-t border-line px-8 py-5 md:block">
             <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
               <span>{t.footerOwner}</span>
               <span>{t.footerWhat}</span>

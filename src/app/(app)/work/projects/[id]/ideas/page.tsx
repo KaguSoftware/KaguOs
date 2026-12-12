@@ -5,8 +5,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
-import { PageHeader } from "@/components/shell/page-header";
-import { LinkButton } from "@/components/ui/link-button";
+import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { ProjectIdeas } from "@/components/work/project-ideas";
 import type { ProjectIdeaRow } from "@/lib/types";
@@ -52,21 +51,24 @@ export default async function ProjectIdeasPage({
   return (
     <>
       <LiveRefresh tables={["ideas", "idea_votes"]} />
+      {/* Desktop only: on a phone `back` puts the chevron in the nav bar. */}
       <Link
         href={`/work/projects/${id}`}
-        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink"
+        className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         {project.name}
       </Link>
       <PageHeader
         title="Ideas"
-        description={`Suggestions for ${project.name} — features, names, anything worth changing.`}
-        action={
-          <LinkButton href={`/work/projects/${id}/ideas/new`}>
-            <Plus className="size-3.5" aria-hidden />
-            New idea
-          </LinkButton>
+        back={`/work/projects/${id}`}
+        description={`Suggestions for ${project.name}: features, names, anything worth changing.`}
+        actions={
+          <NavAction
+            href={`/work/projects/${id}/ideas/new`}
+            label="New idea"
+            icon={<Plus aria-hidden />}
+          />
         }
       />
 

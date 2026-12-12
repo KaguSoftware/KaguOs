@@ -101,11 +101,15 @@ function ErrorCard({
   className: string;
 }) {
   return (
+    // The layout's content column already carries the 16px phone gutter, so
+    // on a phone the card adds nothing outside and 16px inside: one gutter,
+    // not the three (px-4 + px-4 + p-6) it used to stack. Desktop keeps its
+    // spacing.
     <div
       lang={lang}
-      className={`flex min-h-[60vh] items-center justify-center px-4 ${className}`}
+      className={`flex min-h-[60vh] items-center justify-center md:px-4 ${className}`}
     >
-      <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6">
+      <div className="w-full max-w-md rounded-lg border border-line bg-surface p-4 md:p-6">
         <div className="min-w-0">
           <AlertTriangle className="mb-3 size-5 text-danger" aria-hidden />
           <h1 className="text-[calc(28px*var(--text-scale,1))] leading-[1.02] font-semibold uppercase tracking-[-0.04em] text-ink md:text-[calc(34px*var(--text-scale,1))]">

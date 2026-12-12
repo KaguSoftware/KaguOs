@@ -72,7 +72,7 @@ export function ResourceRow({
   // py-3 on a phone, dense from sm up — same reasoning as the goal row: watching
   // a resource is a tap you make over and over, on a row of 13px text.
   const linkClass =
-    "flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-3 transition-colors duration-150 hover:bg-raised/60 sm:py-1.5";
+    "pressable flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-3 hover:bg-raised/60 sm:py-1.5";
 
   return (
     // min-w-0: these rows are grid items (ul.grid), and a grid item's automatic
@@ -94,10 +94,10 @@ export function ResourceRow({
           type="button"
           aria-pressed={watched}
           aria-label={`${resource.title}: ${
-            watched ? "done — click to unmark" : "mark as done"
+            watched ? "done, press to unmark" : "mark as done"
           }`}
           onClick={() => onToggle(resource.id, !watched)}
-          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 hover:bg-raised/60 sm:size-9"
+          className="chrome pressable flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-raised/60 sm:size-9 touch:size-11"
         >
           <Mark watched={watched} />
         </button>

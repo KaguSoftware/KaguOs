@@ -243,7 +243,7 @@ export function AssistantChat({
           )}
         </div>
         {messages.length > 0 && !busy && (
-          <button type="button" onClick={newChat} className="mt-2 text-xs text-faint hover:text-muted">
+          <button type="button" onClick={newChat} className="relative mt-2 text-xs text-faint hover:text-muted touch:mt-3 touch:py-1 touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-2.5">
             New conversation
           </button>
         )}
@@ -288,6 +288,7 @@ function AssistantTurn({ message, isOwner, streaming }: { message: AssistantUIMe
         {interrupted && (
           <span className="text-xs text-faint" title="Cut off mid-answer; this is the part that was said.">
             interrupted
+            <span className="hidden touch:inline">: cut off mid-answer</span>
           </span>
         )}
         {tools.length > 0 && (
@@ -309,6 +310,8 @@ function AssistantTurn({ message, isOwner, streaming }: { message: AssistantUIMe
                 title={t.data.ok ? `${t.data.durationMs} ms` : (t.data.errorCode ?? "failed")}
               >
                 {t.data.tool}
+                {/* The reason lives in the tooltip on a desktop; a phone has no hover, so it shows. */}
+                {!t.data.ok && <span className="hidden touch:inline"> · {t.data.errorCode ?? "failed"}</span>}
               </span>
             </li>
           ))}
@@ -349,7 +352,7 @@ function Rating({ turnId }: { turnId: string }) {
   }
 
   return (
-    <div className="mt-1.5 flex gap-1">
+    <div className="mt-1.5 flex gap-1 touch:gap-4">
       {(["up", "down"] as const).map((r) => {
         const Icon = r === "up" ? ThumbsUp : ThumbsDown;
         return (
@@ -361,7 +364,7 @@ function Rating({ turnId }: { turnId: string }) {
             aria-label={r === "up" ? "Good answer" : "Bad answer"}
             aria-pressed={rated === r}
             className={cn(
-              "rounded-md p-1.5 text-faint hover:bg-raised hover:text-muted disabled:hover:bg-transparent",
+              "relative rounded-md p-1.5 text-faint touch:after:absolute touch:after:-inset-2 hover:bg-raised hover:text-muted disabled:hover:bg-transparent",
               rated === r && "text-primary-dim",
             )}
           >

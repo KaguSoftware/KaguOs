@@ -12,8 +12,10 @@ import { useAction } from "@/lib/use-action";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Dropdown } from "@/components/ui/dropdown";
+import { ConfirmSheet } from "@/components/ui/sheet";
+import { isTouchDevice } from "@/lib/use-touch";
 import { Badge } from "@/components/ui/badge";
-import { cn, formatRelative } from "@/lib/utils";
+import { cn, formatRelative, iconButtonSize } from "@/lib/utils";
 import type {
   QuestionAudience,
   SprintQuestion,
@@ -26,6 +28,57 @@ const AUDIENCES = [
   { value: "everyone", label: "Everyone", hint: "all learn members see it" },
   { value: "admins", label: "Admins only", hint: "just you and the admins" },
 ];
+
+/**
+ * The little trash can on a question or reply. Desktop deletes on click (it
+ * only shows on hover); on a phone, where it is always visible and sits under a
+ * thumb, it asks first through the native-style confirm sheet.
+ */
+function DeleteIconButton({
+  what,
+  disabled,
+  onDelete,
+  className,
+}: {
+  what: "question" | "reply";
+  disabled: boolean;
+  onDelete: () => void;
+  className?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => (isTouchDevice() ? setAsking(true) : onDelete())}
+        title={`Delete ${what}`}
+        aria-label={`Delete ${what}`}
+        className={cn(
+          "chrome pressable ml-auto inline-flex items-center justify-center rounded-md text-faint hover:text-danger",
+          iconButtonSize,
+          // The row is a text baseline; the 44px box would stretch it, so on
+          // touch the box hangs into the row's own padding.
+          "touch:-my-3",
+          className
+        )}
+      >
+        <Trash2 className="size-3.5" aria-hidden />
+      </button>
+      <ConfirmSheet
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={`Delete this ${what}?`}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          setAsking(false);
+          onDelete();
+        }}
+      />
+    </>
+  );
+}
 
 function Author({
   userId,
@@ -109,6 +162,7 @@ export function SprintQuestions({
           onChange={(e) => setBody(e.target.value)}
           rows={2}
           maxLength={2000}
+          enterKeyHint="enter"
           placeholder="Ask the team something about this sprint…"
           aria-label="Your question"
           onKeyDown={(e) => {
@@ -123,7 +177,7 @@ export function SprintQuestions({
             options={AUDIENCES}
             value={audience}
             onChange={(v) => setAudience(v === "admins" ? "admins" : "everyone")}
-            className="w-44"
+            className="w-44 max-md:w-full"
           />
           <Button
             variant="primary"
@@ -138,7 +192,7 @@ export function SprintQuestions({
 
       {questions.length === 0 ? (
         <p className="pt-4 text-[calc(13px*var(--text-scale,1))] text-faint">
-          No questions yet — ask the first one.
+          No questions yet. Ask the first one.
         </p>
       ) : (
         <ul className="divide-y divide-line">
@@ -163,20 +217,16 @@ export function SprintQuestions({
                     </Badge>
                   )}
                   {canDelete && (
-                    <button
-                      type="button"
+                    <DeleteIconButton
+                      what="question"
                       disabled={pending}
-                      onClick={() =>
+                      onDelete={() =>
                         run(() => deleteQuestion(question.id, sprintId), {
                           success: "Question removed.",
                         })
                       }
-                      title="Delete question"
-                      aria-label="Delete question"
-                      className="ml-auto text-faint opacity-0 transition-opacity duration-150 hover:text-danger focus-visible:opacity-100 group-hover/q:opacity-100 touch:opacity-100"
-                    >
-                      <Trash2 className="size-3.5" aria-hidden />
-                    </button>
+                      className="opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover/q:opacity-100 touch:opacity-100"
+                    />
                   )}
                 </div>
                 <p className="mt-1 max-w-[70ch] whitespace-pre-wrap text-sm leading-relaxed text-ink">
@@ -197,20 +247,16 @@ export function SprintQuestions({
                             {formatRelative(reply.created_at)}
                           </span>
                           {(reply.created_by === meId || isAdmin) && (
-                            <button
-                              type="button"
+                            <DeleteIconButton
+                              what="reply"
                               disabled={pending}
-                              onClick={() =>
+                              onDelete={() =>
                                 run(() => deleteReply(reply.id, sprintId), {
                                   success: "Reply removed.",
                                 })
                               }
-                              title="Delete reply"
-                              aria-label="Delete reply"
-                              className="ml-auto text-faint opacity-0 transition-opacity duration-150 hover:text-danger focus-visible:opacity-100 group-hover/r:opacity-100 touch:opacity-100"
-                            >
-                              <Trash2 className="size-3.5" aria-hidden />
-                            </button>
+                              className="opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover/r:opacity-100 touch:opacity-100"
+                            />
                           )}
                         </div>
                         <p className="mt-0.5 max-w-[70ch] whitespace-pre-wrap text-sm leading-relaxed text-muted">
@@ -229,6 +275,7 @@ export function SprintQuestions({
                       rows={2}
                       maxLength={2000}
                       autoFocus
+                      enterKeyHint="enter"
                       placeholder="Your reply…"
                       aria-label="Your reply"
                       onKeyDown={(e) => {
@@ -269,7 +316,7 @@ export function SprintQuestions({
                       setReplyingTo(question.id);
                       setReplyBody("");
                     }}
-                    className="mt-2 inline-flex items-center gap-1.5 text-xs text-faint transition-colors duration-150 hover:text-ink"
+                    className="chrome pressable mt-2 inline-flex items-center gap-1.5 text-xs text-faint hover:text-ink touch:min-h-11"
                   >
                     <CornerDownRight className="size-3" aria-hidden />
                     Reply

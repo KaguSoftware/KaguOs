@@ -617,6 +617,16 @@ h3 {
   }
 }
 
+/* Long-pressing a link or image on iOS opens a raw-URL preview sheet, which
+ * inside the app reads as a browser leaking through. Touch-only; this removes
+ * just the callout, so text selection in prose is unaffected. */
+@media (hover: none) {
+  a,
+  img {
+    -webkit-touch-callout: none;
+  }
+}
+
 /* App chrome (nav links, tab labels, buttons, titles): not selectable, no iOS
  * long-press callout. Content (messages, notes, table cells) stays selectable. */
 @utility chrome {

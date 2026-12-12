@@ -38,7 +38,7 @@ export function MarkUrgentButton({ entity, entityId, markId: initial, className 
         })
       }
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium disabled:opacity-60",
+        "chrome pressable inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium disabled:opacity-60 touch:h-11 touch:px-3.5",
         marked ? "border-danger/30 bg-danger/10 text-danger" : "border-line text-muted hover:bg-raised hover:text-ink",
         className,
       )}

@@ -154,7 +154,7 @@ export function TaskImages({
 		const picked = Array.from(files);
 		if (picked.length > room) {
 			toastError(
-				`Only ${room} more image${room === 1 ? "" : "s"} fit — the rest were skipped.`,
+				`Only ${room} more image${room === 1 ? "" : "s"} fit. The rest were skipped.`,
 			);
 		}
 
@@ -285,7 +285,7 @@ export function TaskImages({
 							<button
 								type="button"
 								onClick={() => setLightbox(image)}
-								className="block overflow-hidden rounded-md border border-line transition-colors duration-150 hover:border-line-strong"
+								className="chrome pressable block overflow-hidden rounded-md border border-line transition-colors duration-150 hover:border-line-strong"
 								aria-label="View image full size"
 							>
 								{/* `thumbUrl`, never `url` — the box is 80px tall and the
@@ -306,7 +306,9 @@ export function TaskImages({
 									onClick={() => remove(image)}
 									aria-label="Remove image"
 									className={cn(
-										"absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full",
+										"chrome pressable absolute -end-1.5 -top-1.5 grid size-5 place-items-center rounded-full",
+										// 28px on touch with an invisible ring out to 44px.
+										"touch:size-7 touch:after:absolute touch:after:-inset-2 touch:after:content-['']",
 										"border border-line bg-surface text-faint opacity-0 transition-opacity duration-150",
 										"hover:text-danger group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100",
 									)}
@@ -338,7 +340,7 @@ export function TaskImages({
 						disabled={busy}
 						onClick={() => fileRef.current?.click()}
 						className={cn(
-							"mt-2 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint",
+							"chrome pressable mt-2 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint touch:min-h-11",
 							"transition-colors duration-150 hover:text-muted disabled:opacity-50",
 						)}
 					>
@@ -353,8 +355,9 @@ export function TaskImages({
 						{busy ? "Uploading…" : "Attach image"}
 					</button>
 					{/* Paste is invisible unless it's named. The hint sits on the same
-              line as the button so the two read as one affordance. */}
-					<span className="ml-2 text-[calc(11px*var(--text-scale,1))] text-faint">
+              line as the button so the two read as one affordance. Pointer
+              devices only: pasting a screenshot onto a task is a desktop move. */}
+					<span className="ms-2 text-[calc(11px*var(--text-scale,1))] text-faint touch:hidden">
 						or paste a screenshot
 					</span>
 				</>
