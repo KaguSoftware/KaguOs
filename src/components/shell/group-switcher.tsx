@@ -16,11 +16,13 @@ import { isActive, type NavItem } from "@/lib/nav-groups";
  * - the selection moves on the tap, before the route has arrived (`pending`),
  *   and Segmented fires the haptic;
  * - every sibling is prefetched on mount, so the switch is usually a cache hit;
- * - nothing fades or blanks: the team app has no generic loading.tsx, so the
- *   shell AND the previous screen (its nav-bar title included) stay up until
- *   the next one is ready. The push runs in a transition whose pending state
- *   lights the shell's one progress bar (route-progress.tsx) if it takes
- *   longer than a blink.
+ * - nothing fades or blanks: the switcher lives in the shell, so it stays put
+ *   while the content under it changes. A cache hit swaps the screen
+ *   directly; otherwise the app-wide loading boundary draws the destination's
+ *   skeleton at once (components/skeletons/route-skeleton.tsx), with the same
+ *   nav-bar title and the same switcher height as the real screen. The push
+ *   runs in a transition whose pending state lights the shell's one progress
+ *   bar (route-progress.tsx) if even that takes longer than a blink.
  *
  * Its height is fixed (52px, `--switcher-h` in the (app) layout's shell CSS)
  * and accounted for in the content's top padding from the first paint, so the

@@ -27,7 +27,7 @@ import { buttonClasses, cn, type ButtonVariant } from "@/lib/utils";
  * other is display:none, so neither assistive tech nor `document.title`
  * tooling ever sees two.
  */
-const IN_SHELL_PHONE_HIDDEN = "max-md:in-data-[shell=app]:hidden";
+export const IN_SHELL_PHONE_HIDDEN = "max-md:in-data-[shell=app]:hidden";
 
 export function PageHeader({
   title,
@@ -86,67 +86,14 @@ export function PageHeader({
         phoneEmpty ? "max-md:in-data-[shell=app]:mb-0" : "max-md:in-data-[shell=app]:mb-5"
       )}
     >
-      {/* The nav-bar slot (phone, team shell only). Pointer-transparent except
-          for its buttons, so whatever the shell keeps in the bar underneath
-          stays tappable. */}
-      <div
-        data-nav-slot
-        className="chrome pointer-events-none fixed inset-x-0 top-0 z-[21] hidden h-[calc(2.75rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] max-md:in-data-[shell=app]:flex"
-      >
-        {back && (
-          <Link
-            href={back}
-            data-nav-back
-            aria-label="Back"
-            className="pressable pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full text-ink"
-          >
-            <ChevronLeft className="size-5 rtl:-scale-x-100" aria-hidden />
-            <LinkPending />
-          </Link>
-        )}
-        {/* Centred on the screen, clear of two 44px buttons on either side. */}
-        <div className="absolute inset-x-[5.75rem] bottom-0 flex h-11 items-center justify-center">
-          {subtitle || titleLeading ? (
-            // Leading element beside a (possibly two-line) title, centred as
-            // one group, inside the same 44px row.
-            <div className="flex min-w-0 items-center gap-2">
-              {titleLeading && <span className="flex shrink-0 items-center">{titleLeading}</span>}
-              <div className="min-w-0 text-center">
-                <h1
-                  className={cn(
-                    "truncate font-semibold text-ink",
-                    subtitle
-                      ? "text-[calc(15px*var(--text-scale,1))] leading-tight"
-                      : "text-[calc(16px*var(--text-scale,1))]",
-                    text ? "tracking-tight" : "uppercase tracking-[0.03em]"
-                  )}
-                >
-                  {phoneTitle ?? title}
-                </h1>
-                {subtitle && (
-                  <p className="truncate text-[calc(11px*var(--text-scale,1))] leading-tight text-muted">
-                    {subtitle}
-                  </p>
-                )}
-              </div>
-            </div>
-          ) : (
-            <h1
-              className={cn(
-                "truncate text-[calc(16px*var(--text-scale,1))] font-semibold text-ink",
-                text ? "tracking-tight" : "uppercase tracking-[0.03em]"
-              )}
-            >
-              {phoneTitle ?? title}
-            </h1>
-          )}
-        </div>
-        {actions && (
-          <div className="pointer-events-auto ms-auto flex shrink-0 items-center">
-            {actions}
-          </div>
-        )}
-      </div>
+      <NavSlot
+        title={phoneTitle ?? title}
+        back={back}
+        text={text}
+        subtitle={subtitle}
+        titleLeading={titleLeading}
+        actions={actions}
+      />
 
       {/* Display type, StaggeredMenu-style: the title sits in its own
           mask and the section's colour shows beneath it as a short rule. It
@@ -208,6 +155,104 @@ export function PageHeader({
         action && <div className="shrink-0">{action}</div>
       )}
     </header>
+  );
+}
+
+/**
+ * The nav-bar slot (phone, team shell only): the screen's title, back chevron
+ * and verbs, fixed over the shell's nav bar. PageHeader renders it; the
+ * loading skeletons (components/ui/skeletons.tsx) render it too, so the bar
+ * reads exactly the same while a screen loads as once it has arrived, and the
+ * `data-nav-back` marker (which hides the section switcher, see the (app)
+ * layout's SHELL_CSS) is on the page from the first frame.
+ *
+ * Pointer-transparent except for its buttons, so whatever the shell keeps in
+ * the bar underneath stays tappable.
+ */
+export function NavSlot({
+  title,
+  back,
+  onBack,
+  text,
+  subtitle,
+  titleLeading,
+  actions,
+}: {
+  /** Usually a string; a loading skeleton may pass a placeholder bar. */
+  title: React.ReactNode;
+  /** Href of the parent screen: the back chevron. */
+  back?: string;
+  /** A back chevron that calls this instead of linking (client callers only,
+      e.g. a skeleton that can't know the parent's href). Ignored with `back`. */
+  onBack?: () => void;
+  text?: boolean;
+  subtitle?: React.ReactNode;
+  titleLeading?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  const chevron = <ChevronLeft className="size-5 rtl:-scale-x-100" aria-hidden />;
+  const backClasses =
+    "pressable pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full text-ink";
+  return (
+    <div
+      data-nav-slot
+      className="chrome pointer-events-none fixed inset-x-0 top-0 z-[21] hidden h-[calc(2.75rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] max-md:in-data-[shell=app]:flex"
+    >
+      {back ? (
+        <Link href={back} data-nav-back aria-label="Back" className={backClasses}>
+          {chevron}
+          <LinkPending />
+        </Link>
+      ) : (
+        onBack && (
+          <button type="button" data-nav-back aria-label="Back" onClick={onBack} className={backClasses}>
+            {chevron}
+          </button>
+        )
+      )}
+      {/* Centred on the screen, clear of two 44px buttons on either side. */}
+      <div className="absolute inset-x-[5.75rem] bottom-0 flex h-11 items-center justify-center">
+        {subtitle || titleLeading ? (
+          // Leading element beside a (possibly two-line) title, centred as
+          // one group, inside the same 44px row.
+          <div className="flex min-w-0 items-center gap-2">
+            {titleLeading && <span className="flex shrink-0 items-center">{titleLeading}</span>}
+            <div className="min-w-0 text-center">
+              <h1
+                className={cn(
+                  "truncate font-semibold text-ink",
+                  subtitle
+                    ? "text-[calc(15px*var(--text-scale,1))] leading-tight"
+                    : "text-[calc(16px*var(--text-scale,1))]",
+                  text ? "tracking-tight" : "uppercase tracking-[0.03em]"
+                )}
+              >
+                {title}
+              </h1>
+              {subtitle && (
+                <p className="truncate text-[calc(11px*var(--text-scale,1))] leading-tight text-muted">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <h1
+            className={cn(
+              "truncate text-[calc(16px*var(--text-scale,1))] font-semibold text-ink",
+              text ? "tracking-tight" : "uppercase tracking-[0.03em]"
+            )}
+          >
+            {title}
+          </h1>
+        )}
+      </div>
+      {actions && (
+        <div className="pointer-events-auto ms-auto flex shrink-0 items-center">
+          {actions}
+        </div>
+      )}
+    </div>
   );
 }
 

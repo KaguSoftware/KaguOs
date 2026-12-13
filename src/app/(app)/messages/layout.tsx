@@ -32,7 +32,8 @@ function preview(m: Message, meId: string) {
  * page to a thread page and back via a arrow, so every switch tore down the
  * thread, re-authorized a websocket, replayed the route fade, and flashed the
  * app's generic loading skeleton (a silhouette shaped like the dashboard, not
- * a chat; that app-wide loading file has since been removed). A layout is rendered by the parent segment's
+ * a chat; today's app-wide fallback draws Messages' own shape instead, see
+ * components/messages/skeleton.tsx). A layout is rendered by the parent segment's
  * router slot and is NOT inside the node keyed on `[userId]`, so it survives
  * thread-to-thread navigation untouched. Only the right pane changes.
  */

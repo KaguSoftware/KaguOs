@@ -6,13 +6,21 @@ import { useRouter } from "next/navigation";
 import { CURRENT_ACCENT } from "@/lib/section-accent";
 
 /*
- * Navigation feedback without blanking the screen (spec §8).
+ * Navigation feedback for the waits a skeleton doesn't cover (spec §8).
  *
- * The team app has no generic loading.tsx: a segment's loading boundary swaps
- * the page for its fallback, which took the page-owned nav-bar slot (title,
- * back chevron) and the section switcher with it. Instead the previous screen
- * stays up until the next one is ready, and this ONE bar, mounted once in the
- * shell (shell/sidebar.tsx), says "working" while a navigation is pending.
+ * Most navigations now change the screen at once: every team route sits under
+ * a loading boundary ((app)/loading.tsx and the per-route ones) whose fallback
+ * is the destination's skeleton (components/skeletons/route-skeleton.tsx). The
+ * skeleton keeps the page-owned nav-bar slot (title, back chevron) and so the
+ * section switcher exactly as the real screen will have them, which is what
+ * the old generic fallback got wrong and why it was removed for a while.
+ *
+ * A navigation with a boundary commits as soon as its skeleton can show, so it
+ * goes pending only while that skeleton itself is being fetched (a slow or
+ * cold prefetch). What stays pending until the next screen is ready: a
+ * navigation inside a folder with no boundary of its own (the old screen stays
+ * up), and a router.push to a route that wasn't prefetched. For all of those,
+ * this ONE bar, mounted once in the shell (shell/sidebar.tsx), says "working".
  *
  * Pending comes from the controls that navigate, through a tiny store:
  * - <LinkPending /> inside a <Link> (useLinkStatus): the tab bar, ListCell
