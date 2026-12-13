@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
+    agentUpgrade: "security",
     // Keep visited pages warm in the client router cache — section switches
     // feel instant while realtime/actions still refresh what matters.
     staleTimes: {
