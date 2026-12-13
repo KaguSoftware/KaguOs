@@ -74,6 +74,10 @@ export function TabBar({
             <li key={tab.key} className="min-w-0 flex-1">
               <Link
                 href={tab.href}
+                // Full prefetch: these pages are dynamic and have no loading
+                // boundary, so the default prefetch fetches nothing and a tap
+                // would wait on the server render.
+                prefetch
                 aria-current={selected ? "page" : undefined}
                 onClick={(e) => {
                   haptic("light");

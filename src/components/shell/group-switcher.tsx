@@ -52,7 +52,7 @@ export function GroupSwitcher({
 
   const hrefs = items.map((item) => item.href).join(" ");
   useEffect(() => {
-    for (const href of hrefs.split(" ")) router.prefetch(href);
+    for (const href of hrefs.split(" ")) router.prefetch(href, { kind: "full" });
   }, [hrefs, router]);
 
   return (

@@ -16,7 +16,7 @@ export function PrefetchHeavy({ routes }: { routes: string[] }) {
 
   useEffect(() => {
     if (routes.length === 0) return;
-    const warm = () => routes.forEach((r) => router.prefetch(r));
+    const warm = () => routes.forEach((r) => router.prefetch(r, { kind: "full" }));
     // Defer to idle; fall back to a short timeout where requestIdleCallback
     // isn't available (Safari).
     const ric = (
