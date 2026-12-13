@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 import { Volume2 } from "lucide-react";
 import { playChime, primeChime, useAlertPrefs } from "@/lib/chat-alerts";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ListCell, ListGroup } from "@/components/ui/list-cell";
+import { ToggleCell } from "@/components/account/toggle-cell";
 import { isNativeApp } from "@/lib/native-bridge";
 import { buttonClasses, cn } from "@/lib/utils";
 
@@ -106,8 +108,73 @@ export function ChatAlertsForm() {
       >
         {native
           ? "This setting applies to this device only."
-          : "Both settings apply to this browser only, each device you sign in on has its own."}
+          : "Both settings apply to this browser only. Each device you sign in on has its own."}
       </p>
     </div>
+  );
+}
+
+/**
+ * The same two settings as ChatAlertsForm, as the phone's grouped-list rows:
+ * the sound as a toggle row with a row to hear it, and (on the website only)
+ * the notification permission with its one action at the row's end. Same
+ * store, same per-device rule, said in the group's footer.
+ *
+ * The notification row is left out where the browser has no notifications at
+ * all (iPhone Safari outside a home-screen app): a row that can only say "not
+ * here" is noise on a phone.
+ */
+export function ChatAlertsCells() {
+  const { sound, permission, setSound, ask } = useAlertPrefs();
+  const native = useNativeApp();
+
+  return (
+    <ListGroup
+      header="Message alerts"
+      footer={
+        native
+          ? "Applies to this device only."
+          : "Applies to this browser only. Each device has its own."
+      }
+    >
+      <ToggleCell
+        title="Message sound"
+        note="Plays unless that conversation is already open."
+        checked={sound}
+        onChange={setSound}
+      />
+      <ListCell
+        title="Play the sound"
+        leading={<Volume2 className="size-[18px]" aria-hidden />}
+        disabled={!sound}
+        onClick={() => {
+          primeChime();
+          playChime();
+        }}
+      />
+      {!native && permission !== "unsupported" && (
+        <ListCell
+          title="Notifications"
+          subtitle={
+            permission === "granted"
+              ? "On. New messages show as a banner when KaguOs isn't open."
+              : permission === "denied"
+                ? "Blocked for this site. Only your browser's settings can undo that."
+                : "Off. A banner when a message arrives while KaguOs is in the background."
+          }
+          trailing={
+            permission === "default" ? (
+              <button
+                type="button"
+                onClick={() => void ask()}
+                className={buttonClasses("outline", "sm")}
+              >
+                Turn on
+              </button>
+            ) : undefined
+          }
+        />
+      )}
+    </ListGroup>
   );
 }

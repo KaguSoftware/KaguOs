@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Noto_Sans_Arabic } from "next/font/google";
 import { cookies } from "next/headers";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ServiceWorker } from "@/components/shell/service-worker";
+import { ZoomLock } from "@/components/shell/zoom-lock";
 import { dict } from "@/lib/i18n";
 import { LOCALE_COOKIE, dirFor, parseLocale } from "@/lib/locale";
 import "./globals.css";
@@ -83,10 +84,16 @@ export async function generateMetadata(): Promise<Metadata> {
  * `resizes-content` shrinks the layout viewport with the keyboard, which makes
  * every existing `100dvh` calculation correct for free.
  *
- * Pinch-zoom is deliberately disabled (`maximumScale: 1`, `userScalable:
- * false`) so the installed app feels native rather than like a web page. The
- * accessibility path for larger type is Account → Text size, the
- * `--text-scale` multiplier (see lib/text-size.ts), not browser zoom.
+ * Page zoom is deliberately off so the app feels native rather than like a web
+ * page. `maximumScale: 1` / `userScalable: false` below do it in the native
+ * app's WebView and most Android browsers, but iOS Safari and home-screen web
+ * apps ignore them (WCAG reflow), so zoom is actually stopped by
+ * `touch-action: pan-x pan-y` on <html> (globals.css) plus ZoomLock
+ * (shell/zoom-lock.tsx), which cancels Safari's pinch gesture events and
+ * two-finger touchmoves on touch devices only. Desktop browser zoom still
+ * works, and so does iOS's system accessibility Zoom, which sits below the
+ * page. The in-app path for larger type is Account → Text size, the
+ * `--text-scale` multiplier (see lib/text-size.ts).
  */
 export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
@@ -133,6 +140,7 @@ export default async function RootLayout({
         {/* Real-user Core Web Vitals, reported to the Vercel dashboard. */}
         <SpeedInsights />
         <ServiceWorker />
+        <ZoomLock />
       </body>
     </html>
   );

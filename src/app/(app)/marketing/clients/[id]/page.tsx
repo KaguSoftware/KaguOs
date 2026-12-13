@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Megaphone, Plus, Receipt } from "lucide-react";
+import { Megaphone, Plus, Receipt, type LucideIcon } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { TabbedPanels } from "@/components/shell/tabbed-panels";
+import { NavAction } from "@/components/shell/page-header";
 import { LinkButton } from "@/components/ui/link-button";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -25,6 +26,26 @@ import type {
 } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Client" };
+
+/**
+ * A tab's "New …" verb in both shapes. Desktop keeps the button it has always
+ * had (a 16px icon, so not a NavAction's 14px); a phone gets the 44px icon in
+ * the nav bar. Each shape is hidden on the other's breakpoint, so it shows
+ * once on each.
+ */
+function headerVerb(href: string, label: string, Icon: LucideIcon) {
+  return (
+    <>
+      <span className="contents md:hidden">
+        <NavAction href={href} label={label} icon={<Icon />} />
+      </span>
+      <LinkButton href={href} variant="primary" className="max-md:hidden">
+        <Icon className="size-4" aria-hidden />
+        {label}
+      </LinkButton>
+    </>
+  );
+}
 
 /**
  * ONE CLIENT, everything about them — this is the workspace the section's
@@ -97,6 +118,9 @@ export default async function ClientWorkspacePage({
       New post
     </LinkButton>
   );
+  // The header's copy of it: the same button on desktop, the nav bar's "+"
+  // on a phone. (The empty state keeps `newPost` itself.)
+  const newPostVerb = writable && headerVerb(`/marketing/new-post?client=${id}`, "New post", Plus);
 
   return (
     <>
@@ -106,6 +130,7 @@ export default async function ClientWorkspacePage({
       <TabbedPanels
         title={row.name}
         text
+        back="/marketing"
         description={
           row.monthly_deliverables !== null
             ? `${row.monthly_deliverables} posts a month · ${posted} posted so far`
@@ -116,7 +141,7 @@ export default async function ClientWorkspacePage({
           {
             key: "posts",
             label: "Posts",
-            action: newPost,
+            actions: newPostVerb,
             content:
               clientPosts.length === 0 ? (
                 <Panel>
@@ -134,7 +159,7 @@ export default async function ClientWorkspacePage({
           {
             key: "schedule",
             label: "Schedule",
-            action: newPost,
+            actions: newPostVerb,
             content: (
               <Schedule posts={clientPosts} members={members} canWrite={writable} />
             ),
@@ -142,12 +167,8 @@ export default async function ClientWorkspacePage({
           {
             key: "campaigns",
             label: "Campaigns",
-            action: writable && (
-              <LinkButton href={`/marketing/new-campaign?client=${id}`} variant="primary">
-                <Plus className="size-4" aria-hidden />
-                New campaign
-              </LinkButton>
-            ),
+            actions:
+              writable && headerVerb(`/marketing/new-campaign?client=${id}`, "New campaign", Plus),
             content: (
               <CampaignList
                 campaigns={campaigns as MarketingCampaign[]}
@@ -158,12 +179,8 @@ export default async function ClientWorkspacePage({
           {
             key: "budget",
             label: "Budget",
-            action: writable && (
-              <LinkButton href={`/marketing/new-expense?client=${id}`} variant="primary">
-                <Receipt className="size-4" aria-hidden />
-                Log expense
-              </LinkButton>
-            ),
+            actions:
+              writable && headerVerb(`/marketing/new-expense?client=${id}`, "Log expense", Receipt),
             content: (
               <BudgetPanel
                 transactions={transactions as Transaction[]}

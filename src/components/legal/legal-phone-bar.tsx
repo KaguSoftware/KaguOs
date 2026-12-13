@@ -21,6 +21,31 @@ function useScrolled() {
 }
 
 /**
+ * Is the previous history entry one of ours? Then the back chevron can
+ * simply go back, to wherever the page was opened from (the team's More tab,
+ * the portal's Account), instead of always landing on `/`.
+ *
+ * The Navigation API answers exactly that: its history only lists this
+ * origin's entries, so `canGoBack` is false when the page was opened from a
+ * search result or a store listing. Where it doesn't exist yet, a same-origin
+ * referrer is the fallback; it misses a client-side arrival in those
+ * browsers, which then falls back to `/`, the old behaviour.
+ */
+function canGoBackInApp(): boolean {
+  const nav = (window as { navigation?: { canGoBack?: boolean } }).navigation;
+  if (typeof nav?.canGoBack === "boolean") return nav.canGoBack;
+  try {
+    return (
+      window.history.length > 1 &&
+      document.referrer !== "" &&
+      new URL(document.referrer).origin === window.location.origin
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The legal pages' phone top bar. These pages are outside both app shells
  * (the store reviewer and a signed-out visitor see them too), so neither
  * shell's nav bar exists here; this is the same object drawn the same way:
@@ -39,6 +64,7 @@ export function LegalPhoneBar({
   title,
   trailing,
 }: {
+  /** Where the chevron goes when there is no in-app history to go back to. */
   backHref: string;
   /** "Back to KaguOs", in the page's language. The button's accessible name. */
   backLabel: string;
@@ -55,6 +81,11 @@ export function LegalPhoneBar({
         <Link
           href={backHref}
           aria-label={backLabel}
+          onClick={(event) => {
+            if (!canGoBackInApp()) return;
+            event.preventDefault();
+            window.history.back();
+          }}
           className="pressable grid size-11 shrink-0 place-items-center rounded-full text-ink"
         >
           <ChevronLeft className="size-5 rtl:-scale-x-100" aria-hidden />

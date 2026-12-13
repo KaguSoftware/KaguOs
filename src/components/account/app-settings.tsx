@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ListCell, ListGroup } from "@/components/ui/list-cell";
+import { ToggleCell } from "@/components/account/toggle-cell";
 import { buttonClasses } from "@/lib/utils";
 import {
   isNativeApp,
@@ -28,15 +30,10 @@ export type AppSettingsLabels = {
 };
 
 /**
- * Settings that belong to the iOS/Android app shell, not to the account: the
- * biometric lock, notification permission and the app version. The app owns
- * all three; this panel only asks (`getSettings`) and relays changes, and the
- * app answers every change with a fresh `settings` message.
- *
- * Renders NOTHING on the plain website — until the app has answered, there is
- * nothing true to show, so the panel appears only once `settings` arrives.
+ * The app's answer to `getSettings`, kept fresh. Null on the website and until
+ * the app has answered.
  */
-export function AppSettingsPanel({ labels }: { labels: AppSettingsLabels }) {
+function useAppSettings() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
 
   useEffect(() => {
@@ -56,16 +53,34 @@ export function AppSettingsPanel({ labels }: { labels: AppSettingsLabels }) {
     };
   }, []);
 
+  return settings;
+}
+
+function lockLabelFor(settings: AppSettings, labels: AppSettingsLabels) {
+  return settings.biometrics === "faceId"
+    ? labels.lockFaceId
+    : settings.biometrics === "fingerprint"
+      ? labels.lockFingerprint
+      : settings.biometrics === "iris"
+        ? labels.lockIris
+        : null;
+}
+
+/**
+ * Settings that belong to the iOS/Android app shell, not to the account: the
+ * biometric lock, notification permission and the app version. The app owns
+ * all three; this panel only asks (`getSettings`) and relays changes, and the
+ * app answers every change with a fresh `settings` message.
+ *
+ * Renders NOTHING on the plain website — until the app has answered, there is
+ * nothing true to show, so the panel appears only once `settings` arrives.
+ */
+export function AppSettingsPanel({ labels }: { labels: AppSettingsLabels }) {
+  const settings = useAppSettings();
+
   if (!settings) return null;
 
-  const lockLabel =
-    settings.biometrics === "faceId"
-      ? labels.lockFaceId
-      : settings.biometrics === "fingerprint"
-        ? labels.lockFingerprint
-        : settings.biometrics === "iris"
-          ? labels.lockIris
-          : null;
+  const lockLabel = lockLabelFor(settings, labels);
 
   return (
     <Panel>
@@ -116,5 +131,49 @@ export function AppSettingsPanel({ labels }: { labels: AppSettingsLabels }) {
         </p>
       </div>
     </Panel>
+  );
+}
+
+/**
+ * The same three facts as AppSettingsPanel, as the phone's grouped-list rows:
+ * the lock as a toggle row, notifications with their one action at the row's
+ * end, and the version as a plain value row. Also renders nothing until the
+ * app answers.
+ */
+export function AppSettingsCells({ labels }: { labels: AppSettingsLabels }) {
+  const settings = useAppSettings();
+  if (!settings) return null;
+  const lockLabel = lockLabelFor(settings, labels);
+
+  return (
+    <ListGroup header={labels.title}>
+      {lockLabel && (
+        <ToggleCell
+          title={lockLabel}
+          note={labels.lockNote}
+          checked={settings.appLock}
+          onChange={(enabled) => toNative({ type: "setAppLock", enabled })}
+        />
+      )}
+      <ListCell
+        title={labels.pushTitle}
+        subtitle={settings.push === "granted" ? labels.pushOn : labels.pushOff}
+        trailing={
+          settings.push !== "granted" ? (
+            <button
+              type="button"
+              onClick={() => toNative({ type: "requestPush" })}
+              className={buttonClasses("outline", "sm")}
+            >
+              {labels.pushTurnOn}
+            </button>
+          ) : undefined
+        }
+      />
+      <ListCell
+        title={labels.version}
+        trailing={<span dir="ltr">{settings.version}</span>}
+      />
+    </ListGroup>
   );
 }

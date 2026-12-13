@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { GraduationCap, Plus, Users } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
 import { rowsOrThrow } from "@/lib/data/query";
@@ -154,26 +155,29 @@ export default async function LearnPage() {
       />
       <PageHeader
         title="Kagu Learn"
+        phoneTitle="Learn"
+        // Reached from the More tab, like Account and Admin.
+        back="/more"
         description="Learning sprints, planned for the people who need them."
         actions={
           ctx.isAdmin ? (
-            // Phone only: the nav bar's New sprint. Desktop keeps the original
-            // LinkButton (default size) via `action`.
-            <span className="md:hidden">
-              <NavAction
-                href="/learn/new"
-                label="New sprint"
-                icon={<Plus className="size-3.5" aria-hidden />}
-              />
-            </span>
-          ) : undefined
-        }
-        action={
-          ctx.isAdmin ? (
-            <LinkButton href="/learn/new" className="max-md:hidden">
-              <Plus className="size-3.5" aria-hidden />
-              New sprint
-            </LinkButton>
+            // Each shape hidden on the other's breakpoint (as marketing's
+            // headerVerb): the nav bar's "+" on a phone, the original
+            // default-size LinkButton on desktop. Nothing is left in the
+            // in-page slot on a phone, so no empty item beside the description.
+            <>
+              <span className="contents md:hidden">
+                <NavAction
+                  href="/learn/new"
+                  label="New sprint"
+                  icon={<Plus className="size-3.5" aria-hidden />}
+                />
+              </span>
+              <LinkButton href="/learn/new" className="max-md:hidden">
+                <Plus className="size-3.5" aria-hidden />
+                New sprint
+              </LinkButton>
+            </>
           ) : undefined
         }
       />
@@ -241,7 +245,7 @@ export default async function LearnPage() {
                     <li key={sprint.id}>
                       <Link
                         href={`/learn/${sprint.id}`}
-                        className="pressable block rounded-lg border border-line bg-surface p-4 hover:border-line-strong hover:bg-raised/30"
+                        className="pressable block rounded-lg border border-line bg-surface p-4 transition-colors duration-150 hover:border-line-strong hover:bg-raised/30"
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                           <p className="min-w-0 text-sm font-medium text-ink">
@@ -288,6 +292,7 @@ export default async function LearnPage() {
                             </span>
                           </p>
                         </div>
+                        <LinkPending />
                       </Link>
                     </li>
                   );
@@ -342,6 +347,7 @@ export default async function LearnPage() {
                             className="pressable text-sm font-medium text-ink underline-offset-4 hover:underline"
                           >
                             {sprint.title}
+                            <LinkPending />
                           </Link>
                           <p className="mt-0.5 font-mono text-xs text-faint">
                             {meta.join(" · ")}
@@ -396,7 +402,7 @@ export default async function LearnPage() {
                     <li key={sprint.id}>
                       <Link
                         href={`/learn/${sprint.id}`}
-                        className="pressable flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 hover:bg-raised/40 touch:min-h-11"
+                        className="pressable flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 transition-colors duration-150 hover:bg-raised/40 touch:min-h-11"
                       >
                         <span className="min-w-0 flex-1 truncate text-[calc(13px*var(--text-scale,1))] text-muted">
                           {sprint.title}
@@ -409,6 +415,7 @@ export default async function LearnPage() {
                             {myDone}/{goals.length}
                           </Badge>
                         )}
+                        <LinkPending />
                       </Link>
                     </li>
                   );

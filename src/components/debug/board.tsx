@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Archive,
   ArrowUpDown,
@@ -65,6 +65,7 @@ import type {
   DebugTaskNote,
   MembersMap,
 } from "@/lib/types";
+import { isPlainClick, usePendingPush } from "@/components/shell/route-progress";
 
 /** Stable identity for tasks with no screenshots — a fresh `[]` per render
  *  would re-sign URLs in TaskImages on every parent update. */
@@ -901,7 +902,7 @@ export function DebugBoard({
           // State is locked until someone holds the task — the same rule as
           // the row's pills and the server action.
           if (!current.assignee_id) {
-            toastError("Claim the task first — state tracks whoever holds it.");
+            toastError("Claim the task first: state tracks whoever holds it.");
             break;
           }
           const next = (["open", "in_progress", "done"] as DebugState[])[
@@ -982,11 +983,11 @@ export function DebugBoard({
         );
         toastSuccess(
           saved > 0
-            ? `Copied ${n} task${n === 1 ? "" : "s"} — ${saved} image${saved === 1 ? "" : "s"} saved to Downloads.`
+            ? `Copied ${n} task${n === 1 ? "" : "s"}; ${saved} image${saved === 1 ? "" : "s"} saved to Downloads.`
             : `Copied ${n} task${n === 1 ? "" : "s"}.`
         );
       },
-      () => toastError("Couldn't copy — clipboard blocked.")
+      () => toastError("Couldn't copy: the clipboard is blocked.")
     );
   }
 
@@ -2085,7 +2086,7 @@ function FiltersPopover({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Filters and sort — ${count} filter${count === 1 ? "" : "s"} active, sorted by ${
+        aria-label={`Filters and sort: ${count} filter${count === 1 ? "" : "s"} active, sorted by ${
           SORT_OPTIONS.find((o) => o.value === sort)?.label ?? sort
         }`}
         className={cn(
@@ -2176,7 +2177,7 @@ function BoardMenu({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
+  const push = usePendingPush();
 
   // Same dismissal contract as every popover in the app. Not on touch: the
   // ActionSheet is portalled outside rootRef and dismisses itself.
@@ -2209,7 +2210,8 @@ function BoardMenu({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-haspopup="menu"
+        // A sheet (dialog) on touch, the popover menu with a pointer.
+        aria-haspopup={touch ? "dialog" : "menu"}
         aria-label="Board actions"
         title={touch ? undefined : "Board actions"}
         className={cn(
@@ -2236,7 +2238,7 @@ function BoardMenu({
             {
               label: "Brainstorm",
               icon: <ListPlus />,
-              onSelect: () => router.push("/debug/brainstorm"),
+              onSelect: () => push("/debug/brainstorm"),
             },
           ]}
         />
@@ -2262,7 +2264,15 @@ function BoardMenu({
             href="/debug/brainstorm"
             role="menuitem"
             className={itemClass}
-            onClick={() => setOpen(false)}
+            // Closing the menu unmounts this link, so the menu's owner runs
+            // the pending push that lights the progress bar.
+            onClick={(event) => {
+              if (isPlainClick(event)) {
+                event.preventDefault();
+                push("/debug/brainstorm");
+              }
+              setOpen(false);
+            }}
           >
             <ListPlus className="size-3.5" aria-hidden />
             Brainstorm
@@ -2270,7 +2280,7 @@ function BoardMenu({
           <button
             type="button"
             role="menuitem"
-            className={cn(itemClass, "hidden md:flex")}
+            className={cn(itemClass, "hidden md:flex touch:hidden")}
             onClick={() => {
               onShortcuts();
               setOpen(false);
@@ -2429,6 +2439,8 @@ function ArchivedSection({
                 size="sm"
                 disabled={pending}
                 confirmLabel={`Delete ${selected.size}?`}
+                sheetTitle={`Delete ${selected.size} task${selected.size === 1 ? "" : "s"}?`}
+                sheetMessage="They come off the board for everyone, with their notes."
                 onConfirm={() => {
                   const ids = [...selected];
                   run(() => deleteTasks(ids), {

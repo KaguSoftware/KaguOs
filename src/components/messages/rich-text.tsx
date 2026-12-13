@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { cn } from "@/lib/utils";
 
 /**
@@ -146,6 +147,7 @@ function renderInline(
             {internal ? (
               <Link href={href} className={cls.link}>
                 {target}
+                <LinkPending />
               </Link>
             ) : (
               <a

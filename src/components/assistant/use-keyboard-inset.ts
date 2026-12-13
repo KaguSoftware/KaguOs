@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type RefObject } from "react";
+import { isNativeApp } from "@/lib/native-bridge";
 
 /**
  * Keeps bottom-pinned composers attached to the phone's software keyboard.
@@ -207,15 +208,32 @@ function counts(el: Element | null): boolean {
 }
 
 function onFocus(e: FocusEvent) {
-  if (!counts(e.target as Element | null)) return;
+  const target = e.target as Element | null;
+  if (!counts(target)) return;
   // Focus moved from one field to the next: the keyboard never went down.
   window.clearTimeout(blurCheck);
-  const guess = remembered() || iphoneKeyboardGuess(navigator.userAgent, window.screen.width, window.screen.height, window.innerWidth > window.innerHeight);
-  // No guess: a browser where the keyboard resizes the page itself, or an
-  // unknown device's first time. Leave it to the measurement.
-  if (!guess || current > 0) return;
-  expect("open");
-  apply(guess);
+  // Safari and the home-screen app only raise the keyboard for a focus that
+  // comes from the person's own gesture, so there a script focus outside one
+  // (no transient user activation) gets no instant guess; if a keyboard does
+  // come, the measurement shows it. The native app's WebView is set to raise
+  // it for any focus (keyboardDisplayRequiresUserAction={false} in
+  // mobile/App.tsx), so inside the app every focus gets the guess.
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+  if (activation?.isActive === false && !isNativeApp()) return;
+  // Decided a microtask later, still before the frame paints: an autoFocus
+  // that a surface takes straight back on touch (create.tsx's
+  // useNoAutoFocusOnTouch blurs it in the same commit) has lost focus by
+  // then, so the composer never jumps up and back down for a frame. A real
+  // tap's focus is still there and gets the guess in the same frame as before.
+  queueMicrotask(() => {
+    if (document.activeElement !== target || current > 0) return;
+    const guess = remembered() || iphoneKeyboardGuess(navigator.userAgent, window.screen.width, window.screen.height, window.innerWidth > window.innerHeight);
+    // No guess: a browser where the keyboard resizes the page itself, or an
+    // unknown device's first time. Leave it to the measurement.
+    if (!guess) return;
+    expect("open");
+    apply(guess);
+  });
 }
 
 function onBlur(e: FocusEvent) {

@@ -18,6 +18,7 @@ function Tile({
   label,
   value,
   sub,
+  subClassName,
   tone,
   className,
   children,
@@ -25,6 +26,7 @@ function Tile({
   label: string;
   value: string;
   sub?: string;
+  subClassName?: string;
   tone?: "green" | "red";
   className?: string;
   children?: ReactNode;
@@ -44,7 +46,7 @@ function Tile({
       >
         {value}
       </p>
-      {sub && <p className="mt-0.5 text-xs text-faint">{sub}</p>}
+      {sub && <p className={cn("mt-0.5 text-xs text-faint", subClassName)}>{sub}</p>}
       {children && <div className="mt-1.5">{children}</div>}
     </div>
   );
@@ -205,6 +207,9 @@ export function RangeSummary({
               ? "Nothing recorded in this range"
               : `${formatTRY(totals.income)} in · ${formatTRY(totals.expense)} out`
           }
+          // The In and Out tiles sit right beside it on a phone, so the same two
+          // figures a third time is noise there. The empty-range note stays.
+          subClassName={totals.count === 0 ? undefined : "max-md:hidden"}
         />
         <Tile
           label="Recurring billed"
@@ -222,7 +227,10 @@ export function RangeSummary({
         />
       </div>
 
-      <div className="grid gap-2 rounded-lg border border-line bg-surface p-4">
+      {/* Phone: hidden. In and Out are already the two tiles above, and on a
+          phone this block pushed Transactions further down for a third look
+          at the same pair. Desktop keeps the length comparison. */}
+      <div className="grid gap-2 rounded-lg border border-line bg-surface p-4 max-md:hidden">
         <Bar label="In" value={totals.income} max={max} hue={INCOME} />
         <Bar label="Out" value={totals.expense} max={max} hue={EXPENSE} />
       </div>

@@ -40,18 +40,24 @@ function useScrolled() {
  * the business), so there the title shows from the start.
  *
  * - Leading: the account (where sign-out and the legal links live on a
- *   phone), or a back chevron on the account page itself. The chevron
- *   mirrors in Arabic.
+ *   phone), or a back chevron on a sub-page: the account page (back to the
+ *   dashboard), and one business's pack when there are several (back to the
+ *   list of packs; with one pack the list doesn't exist, the Inputs tab goes
+ *   straight to the pack, so the account icon stays). The chevron mirrors in
+ *   Arabic.
  * - Trailing: the language switch, so it is reachable from every screen
  *   before anything else has to be read.
  */
 export function PortalNavBar({
   pathname,
   locale,
+  severalPacks,
   labels,
 }: {
   pathname: string;
   locale: Locale;
+  /** More than one input pack, so /portal/inputs is a list with packs below it. */
+  severalPacks: boolean;
   labels: {
     navDashboard: string;
     navInputs: string;
@@ -66,6 +72,7 @@ export function PortalNavBar({
   const account = pathname === "/portal/account" || pathname.startsWith("/portal/account/");
   // The pack itself has no large title on the page to scroll away.
   const noLargeTitle = pathname.startsWith("/portal/inputs/");
+  const backHref = account ? "/portal" : severalPacks && noLargeTitle ? "/portal/inputs" : null;
 
   const title = account
     ? labels.yourAccount
@@ -83,9 +90,9 @@ export function PortalNavBar({
       className="chrome fixed inset-x-0 top-0 z-20 border-b border-transparent bg-surface/80 pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150 transition-[border-color] duration-150 data-[scrolled]:border-line md:hidden"
     >
       <div className="relative flex h-11 items-center">
-        {account ? (
+        {backHref ? (
           <Link
-            href="/portal"
+            href={backHref}
             aria-label={labels.back}
             className="pressable grid size-11 shrink-0 place-items-center rounded-full text-ink"
           >

@@ -15,6 +15,9 @@ export function deleteAccountLabels(t: Dict): DeleteAccountLabels {
     password: t.accountDeletePassword,
     button: t.accountDeleteButton,
     confirm: t.accountDeleteConfirm,
+    consequence: t.accountDeleteConsequence,
+    cancel: t.cancel,
+    close: t.close,
   };
 }
 

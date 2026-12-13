@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/field";
 import { Dropdown } from "@/components/ui/dropdown";
 import { PROJECT_TYPE_OPTIONS, SECTOR_OPTIONS } from "@/lib/options";
 import { useDesktopFocus } from "@/components/work/desktop-focus";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 /**
  * One form, two registers.
@@ -25,6 +26,7 @@ export function NewIdeaForm({
   project?: { id: string; name: string };
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const titleRef = useDesktopFocus<HTMLInputElement>();
   const done = project ? `/work/projects/${project.id}/ideas` : "/work?tab=ideas";
 
@@ -38,7 +40,7 @@ export function NewIdeaForm({
       }
       submitLabel="Post idea"
       onCancel={() => router.back()}
-      onDone={() => router.push(done)}
+      onDone={() => push(done)}
     >
       {project && <input type="hidden" name="project_id" value={project.id} />}
       <Field label="Idea" htmlFor="idea-title">

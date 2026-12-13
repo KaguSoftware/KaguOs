@@ -119,7 +119,9 @@ export function MeetingList({
                     </LinkButton>
                     <ConfirmButton
                       size="sm"
-                      confirmLabel="Really delete?"
+                      confirmLabel="Delete?"
+                      sheetTitle={`Delete “${m.title}”?`}
+                      sheetMessage="The meeting and its notes go for everyone."
                       onConfirm={() => {
                         const before = items;
                         setItems((prev) => prev.filter((i) => i.id !== m.id));

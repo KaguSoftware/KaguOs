@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireSection } from "@/lib/data/session";
@@ -92,6 +93,7 @@ export default async function IdeaPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All ideas
+        <LinkPending />
       </Link>
       <PageHeader
         text
@@ -123,6 +125,7 @@ export default async function IdeaPage({
               className="pressable text-[calc(13px*var(--text-scale,1))] text-primary-dim underline-offset-2 hover:underline touch:inline-flex touch:min-h-11 touch:items-center"
             >
               View the project it became
+              <LinkPending />
             </Link>
           )}
         </div>
@@ -145,6 +148,7 @@ export default async function IdeaPage({
 
         <IdeaActions
           ideaId={idea.id}
+          title={idea.title}
           status={idea.status as IdeaStatus}
           canDelete={ctx.isAdmin || idea.created_by === ctx.userId}
         />

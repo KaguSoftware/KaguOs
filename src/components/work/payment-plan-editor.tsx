@@ -104,7 +104,7 @@ const CURRENCY_OPTIONS = INVOICE_CURRENCIES.map((currency) => ({
 }));
 
 const LABEL =
-  "mb-1.5 block font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint";
+  "mb-1.5 block font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint";
 
 /** "$1,200 / month", or "12 payments" when they aren't all the same. */
 export function planHeadline(plan: ProjectPaymentPlan, count: number): string {
@@ -145,7 +145,7 @@ function PaymentRow({
   return (
     <li className="border-b border-line/60 last:border-b-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-        <span className="w-6 shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+        <span className="w-6 shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint">
           {payment.seq}
         </span>
 
@@ -309,6 +309,8 @@ function PaymentRow({
               size="sm"
               className="ml-auto"
               disabled={pending}
+              sheetTitle={`Delete “${payment.label || `Payment ${payment.seq}`}”?`}
+              sheetMessage="It comes off the plan, and the client stops seeing it straight away."
               onConfirm={() =>
                 run(() => deleteInstallment(projectId, payment.id), {
                   success: "Payment removed.",
@@ -530,7 +532,7 @@ function PlanBlock({
           </Button>
         </div>
 
-        <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+        <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint">
           <span>
             {formatMoney(summary.paid, plan.currency)} of{" "}
             {formatMoney(summary.total, plan.currency)} paid
@@ -699,6 +701,8 @@ function PlanBlock({
               size="sm"
               className="ml-auto"
               disabled={pending}
+              sheetTitle={`Delete “${plan.title}”?`}
+              sheetMessage={`Its ${summary.payments.length} payments go with it, and the client stops seeing them straight away.`}
               onConfirm={() =>
                 run(() => deletePaymentPlan(projectId, plan.id), {
                   success: "Payment plan removed.",
@@ -749,7 +753,7 @@ function PlanBlock({
             sm it becomes its own full-width line: label above, count and
             button side by side. */}
         <div className="contents max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:pt-1">
-          <span className="font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint max-sm:basis-full">
+          <span className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint max-sm:basis-full">
             Schedule more
           </span>
           <NumberInput

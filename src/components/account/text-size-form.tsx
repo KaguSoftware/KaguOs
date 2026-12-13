@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import {
   TEXT_SIZES,
   TEXT_SIZE_COOKIE,
@@ -34,13 +34,34 @@ export type TextSizeFormLabels = {
  */
 const TEXT_SIZE_LABELS_EN: TextSizeFormLabels = {
   group: "Text size",
-  note: "Applies everywhere in KaguOs, on this browser only — each device you sign in on has its own. For bigger than this, your browser's zoom scales the layout too.",
+  note: "Applies everywhere in KaguOs, on this browser only. For bigger than this, your browser's zoom scales the layout too.",
   touchNote:
     "Pinch-zoom is off in KaguOs, so this is how you make text bigger. Applies everywhere, on this device only.",
   sizes: Object.fromEntries(
     TEXT_SIZES.map((s) => [s.key, s.label])
   ) as Record<TextSizeKey, string>,
 };
+
+/*
+ * The choice made on this page, shared by every TextSizeForm mounted at once.
+ * The team account page renders two (the phone list and the desktop panels,
+ * one hidden by CSS), and a phone turned to landscape crosses md and shows the
+ * other one: with a useState each, it would show the size from before the
+ * pick. Until a pick, every copy shows `current` (the cookie the server read),
+ * on the server and in hydration alike, so there is no mismatch.
+ */
+let picked: TextSizeKey | null = null;
+const pickListeners = new Set<() => void>();
+function subscribePick(listener: () => void) {
+  pickListeners.add(listener);
+  return () => {
+    pickListeners.delete(listener);
+  };
+}
+function setPicked(key: TextSizeKey) {
+  picked = key;
+  for (const listener of pickListeners) listener();
+}
 
 /**
  * How big the interface reads. See lib/text-size.ts for why this is a cookie
@@ -62,23 +83,30 @@ const TEXT_SIZE_LABELS_EN: TextSizeFormLabels = {
 export function TextSizeForm({
   current,
   labels = TEXT_SIZE_LABELS_EN,
+  className,
 }: {
   current: TextSizeKey;
   labels?: TextSizeFormLabels;
+  /** Replaces the default padding, e.g. inside a phone list group. */
+  className?: string;
 }) {
-  const [value, setValue] = useState(current);
+  const value = useSyncExternalStore(
+    subscribePick,
+    () => picked ?? current,
+    () => current
+  );
 
   // useCallback, like the sidebar's setRail: writing document.cookie from a
   // bare function body is what the compiler's immutability rule is there to
   // catch, and an event handler is the one place it's the right thing to do.
   const choose = useCallback((key: TextSizeKey) => {
-    setValue(key);
+    setPicked(key);
     document.documentElement.style.setProperty("--text-scale", `${textScale(key)}`);
     document.cookie = `${TEXT_SIZE_COOKIE}=${key}; path=/; max-age=${TEXT_SIZE_COOKIE_MAX_AGE}; SameSite=Lax`;
   }, []);
 
   return (
-    <div className="space-y-3 p-4">
+    <div className={cn("space-y-3 p-4", className)}>
       <div
         role="radiogroup"
         aria-label={labels.group}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { RiseText } from "@/components/ui/rise-text";
+import { useNavPending } from "@/components/shell/route-progress";
 import {
   accentForPath,
   accentMix,
@@ -116,6 +117,10 @@ export function CommandPalette({
 }) {
   const router = useRouter();
   const touch = useIsTouch();
+  // The palette closes on a pick and the old screen stays up until the new
+  // one is ready; the shell's progress bar covers the wait.
+  const [navigating, startNavigation] = useTransition();
+  useNavPending(navigating);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -286,7 +291,7 @@ export function CommandPalette({
   function choose(item: Item | undefined) {
     if (!item) return;
     setOpen(false);
-    router.push(item.href);
+    startNavigation(() => router.push(item.href));
   }
 
   // Dragging the results puts the keyboard away, as in any iOS search: you've
@@ -382,6 +387,12 @@ export function CommandPalette({
               // Commands are fixed words (DESIGN.md's casing rule); content
               // hits — a task, a contact — are user-written and keep case.
               const command = item.key.startsWith("cmd:");
+              const labelClass = cn(
+                "truncate text-ink",
+                command
+                  ? "text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide max-md:text-[calc(13px*var(--text-scale,1))]"
+                  : "text-sm max-md:text-[calc(15px*var(--text-scale,1))]"
+              );
               return (
                 <li key={item.key}>
                   {/* Only the HIGHLIGHTED row takes a colour, and it takes the
@@ -400,12 +411,15 @@ export function CommandPalette({
                   >
                     {/* The highlight draws in from the left as the selection
                         moves — the rails' selected-row gesture. Mounting it
-                        on the active row is the trigger. */}
+                        on the active row is the trigger. On touch it is a
+                        static fill: there the first row is "active" on every
+                        open and keystroke, so it would replay constantly. */}
                     {i === active && (
                       <span
                         aria-hidden
                         className={cn(
-                          "pointer-events-none absolute inset-0 origin-left motion-safe:animate-[wipe-x_220ms_var(--ease-mac)_both]",
+                          "pointer-events-none absolute inset-0 origin-left",
+                          !touch && "motion-safe:animate-[wipe-x_220ms_var(--ease-mac)_both]",
                           !item.accent && "bg-primary/10"
                         )}
                         style={
@@ -429,20 +443,23 @@ export function CommandPalette({
                       aria-hidden
                     />
                     {/* Rows rise in turn as the palette opens (and as new
-                        matches arrive while typing — rows that stay, keep). */}
-                    <RiseText
-                      delay={Math.min(i, 8) * 25}
-                      duration={450}
-                      className="relative min-w-0"
-                      innerClassName={cn(
-                        "truncate text-ink",
-                        command
-                          ? "text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide max-md:text-[calc(13px*var(--text-scale,1))]"
-                          : "text-sm max-md:text-[calc(15px*var(--text-scale,1))]"
-                      )}
-                    >
-                      {item.label}
-                    </RiseText>
+                        matches arrive while typing — rows that stay, keep).
+                        Desktop only: on a phone the list re-renders under
+                        every keystroke, and type replaying there is noise. */}
+                    {touch ? (
+                      <span className={cn("relative block min-w-0", labelClass)}>
+                        {item.label}
+                      </span>
+                    ) : (
+                      <RiseText
+                        delay={Math.min(i, 8) * 25}
+                        duration={450}
+                        className="relative min-w-0"
+                        innerClassName={labelClass}
+                      >
+                        {item.label}
+                      </RiseText>
+                    )}
                     {item.sub && (
                       <span className="relative truncate text-xs text-faint">· {item.sub}</span>
                     )}

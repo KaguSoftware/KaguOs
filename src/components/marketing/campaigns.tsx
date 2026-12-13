@@ -166,7 +166,9 @@ function CampaignRow({
             <ConfirmButton
               size="sm"
               disabled={pending}
-              confirmLabel="Really delete?"
+              confirmLabel="Delete?"
+              sheetTitle={`Delete “${campaign.name}”?`}
+              sheetMessage="Its posts and expenses stay, no longer tied to a campaign."
               onConfirm={() =>
                 run(() => deleteCampaign(campaign.id), { success: "Campaign deleted." })
               }

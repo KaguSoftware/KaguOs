@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus } from "lucide-react";
 import { requireSection } from "@/lib/data/session";
@@ -58,6 +59,7 @@ export default async function ProjectIdeasPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         {project.name}
+        <LinkPending />
       </Link>
       <PageHeader
         title="Ideas"

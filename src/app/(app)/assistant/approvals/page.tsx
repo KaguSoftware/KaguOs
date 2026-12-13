@@ -11,14 +11,14 @@ export const dynamic = "force-dynamic";
 export default async function ApprovalsPage() {
   await requireAssistantPage();
   const state = await getBrainState();
-  if (!state.online) return <p className="text-[13px] text-amber">{state.message}</p>;
-  if (state.status.role !== "owner") return <p className="text-[15px] text-muted">Only Majed can see and decide on drafts.</p>;
+  if (!state.online) return <p className="text-[calc(13px*var(--text-scale,1))] text-amber">{state.message}</p>;
+  if (state.status.role !== "owner") return <p className="text-[calc(15px*var(--text-scale,1))] text-muted">Only Majed can see and decide on drafts.</p>;
 
   let drafts: Draft[];
   try {
     drafts = await state.brain.drafts();
   } catch {
-    return <p className="text-[13px] text-amber">Couldn&rsquo;t load the drafts. Try again.</p>;
+    return <p className="text-[calc(13px*var(--text-scale,1))] text-amber">Couldn&rsquo;t load the drafts. Try again.</p>;
   }
   const newestFirst = (a: Draft, b: Draft) => b.createdAt.localeCompare(a.createdAt);
   const pending = drafts.filter((d) => d.status === "pending").sort(newestFirst);
@@ -27,7 +27,7 @@ export default async function ApprovalsPage() {
   return (
     <div className="space-y-8">
       <section aria-labelledby="waiting">
-        <h2 id="waiting" className="mb-3 text-[18px] font-semibold text-ink">
+        <h2 id="waiting" className="mb-3 text-[calc(18px*var(--text-scale,1))] font-semibold text-ink">
           Waiting for you
         </h2>
         {pending.length === 0 ? (
@@ -42,7 +42,7 @@ export default async function ApprovalsPage() {
       </section>
       {decided.length > 0 && (
         <section aria-labelledby="decided">
-          <h2 id="decided" className="mb-3 text-[18px] font-semibold text-ink">
+          <h2 id="decided" className="mb-3 text-[calc(18px*var(--text-scale,1))] font-semibold text-ink">
             Recently decided
           </h2>
           <div className="space-y-3">

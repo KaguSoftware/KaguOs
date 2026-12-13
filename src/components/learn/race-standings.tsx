@@ -108,7 +108,7 @@ export function RaceStandings({
               // so every status truncated to "on · Chat vs …" while the lane
               // beside it had 250px doing nothing. Stacking gives the sentence
               // the full width and the lane its own line.
-              className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-2 py-2.5 text-start hover:bg-raised/60 sm:flex-nowrap touch:min-h-11 chrome pressable"
+              className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-2 py-2.5 text-start transition-colors duration-150 hover:bg-raised/60 sm:flex-nowrap touch:min-h-11 chrome pressable"
             >
               <span className="w-4 shrink-0 text-right font-mono text-xs text-faint">
                 {rank.get(person.id)}

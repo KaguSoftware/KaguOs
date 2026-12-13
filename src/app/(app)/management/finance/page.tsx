@@ -95,6 +95,9 @@ export default async function ManagementPage() {
       <LiveRefresh tables={["transactions", "recurring_items", "contracts"]} />
       <TabbedPanels
         title="Kagu Management"
+        // The phone nav bar reads the plain section name, not "KAGU MANAGEMENT";
+        // the tab strip under it already says Finance or Contracts.
+        phoneTitle="Management"
         description="The company ledger, everything in TL."
         ariaLabel="Management subsections"
         panels={[
@@ -102,10 +105,8 @@ export default async function ManagementPage() {
             key: "finance",
             label: "Finance",
             // NavActions: identical small buttons on desktop, one 44px "+"
-            // on a phone (an ActionSheet picks which "New …"). They ride in
-            // `action` because TabbedPanels has no `actions` slot yet; once it
-            // does, these move there and the "+" lands in the nav bar.
-            action: <FinanceHeaderActions />,
+            // in the phone's nav bar (an ActionSheet picks which "New …").
+            actions: <FinanceHeaderActions />,
             content: (
               <FinancePanel
                 transactions={transactions as Transaction[]}
@@ -119,7 +120,7 @@ export default async function ManagementPage() {
           {
             key: "contracts",
             label: "Contracts",
-            action: (
+            actions: (
               <NavAction
                 href="/management/contracts/new"
                 label="New contract"

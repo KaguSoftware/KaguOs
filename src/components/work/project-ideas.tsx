@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { Lightbulb, MessageSquare, Plus } from "lucide-react";
 import { VoteControl } from "@/components/work/idea-bits";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -131,6 +132,7 @@ export function ProjectIdeas({
                       className="pressable break-words text-sm font-medium text-ink hover:text-primary-dim touch:after:absolute touch:after:inset-0 touch:after:content-['']"
                     >
                       {idea.title}
+                      <LinkPending />
                     </Link>
                     <p className="mt-0.5 text-xs text-faint">
                       {formatDate(idea.created_at)}

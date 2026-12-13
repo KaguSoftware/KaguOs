@@ -19,6 +19,9 @@ import { useLayoutEffect } from "react";
  *   and width, so it keeps exactly the box it had. `html` already reserves the
  *   scrollbar gutter (`scrollbar-gutter: stable` in globals.css), so the
  *   gutter stays where it was when the document stops overflowing.
+ * - It follows the viewport. Rotating a phone (or resizing a window) with a
+ *   sheet open re-measures the width against <html>, so the page behind
+ *   doesn't stay at the old width.
  * - `position: fixed` chrome keeps working: a fixed body creates no containing
  *   block (no transform, no filter), so a fixed tab bar or toast still
  *   positions against the viewport.
@@ -39,6 +42,8 @@ let locks = 0;
 let saved: {
   scrollX: number;
   scrollY: number;
+  /** <html>'s client width minus the body's, at lock time (normally 0). */
+  inset: number;
   style: Pick<
     CSSStyleDeclaration,
     "position" | "top" | "left" | "width" | "overflow"
@@ -55,6 +60,7 @@ function lock() {
   saved = {
     scrollX,
     scrollY,
+    inset: document.documentElement.clientWidth - rect.width,
     style: {
       position: body.style.position,
       top: body.style.top,
@@ -72,6 +78,15 @@ function lock() {
   body.style.left = `${rect.left}px`;
   body.style.width = `${rect.width}px`;
   body.style.overflow = "hidden";
+  window.addEventListener("resize", refit);
+}
+
+/** Keep the pinned body as wide as the viewport (minus any gutter) after a
+    rotation or resize. <html> has no in-flow content while the body is
+    fixed, so its client width is the viewport less the reserved gutter. */
+function refit() {
+  if (!saved) return;
+  document.body.style.width = `${document.documentElement.clientWidth - saved.inset}px`;
 }
 
 function unlock() {
@@ -81,6 +96,7 @@ function unlock() {
   const body = document.body;
   const { scrollX, scrollY, style } = saved;
   saved = null;
+  window.removeEventListener("resize", refit);
   body.style.position = style.position;
   body.style.top = style.top;
   body.style.left = style.left;

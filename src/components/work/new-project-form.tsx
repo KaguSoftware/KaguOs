@@ -10,6 +10,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { UrlInput } from "@/components/ui/typed-inputs";
 import { PROJECT_TYPE_OPTIONS, SECTOR_OPTIONS } from "@/lib/options";
 import { useDesktopFocus } from "@/components/work/desktop-focus";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 export const PROJECT_STATUS_OPTIONS = [
   { value: "planning", label: "Planning", hint: "Not started yet" },
@@ -20,6 +21,7 @@ export const PROJECT_STATUS_OPTIONS = [
 
 export function NewProjectForm() {
   const router = useRouter();
+  const push = usePendingPush();
   const nameRef = useDesktopFocus<HTMLInputElement>();
 
   return (
@@ -36,7 +38,7 @@ export function NewProjectForm() {
       }}
       submitLabel="Create project"
       onCancel={() => router.back()}
-      onDone={() => router.push("/work")}
+      onDone={() => push("/work")}
     >
       <Field label="Name" htmlFor="project-name">
         <Input ref={nameRef} id="project-name" name="name" maxLength={120} placeholder="Project name" />

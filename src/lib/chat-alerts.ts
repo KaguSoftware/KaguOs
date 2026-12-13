@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useRef, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { GROUP_LABEL, GROUP_THREAD } from "@/lib/messages-shared";
 import type { ChangePayload } from "@/lib/use-realtime-refresh";
 import type { MembersMap, Message } from "@/lib/types";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 /**
  * The two signals that reach a person who is NOT looking at KaguOs: a short
@@ -301,7 +301,7 @@ export function useChatAlerts({
   members: MembersMap;
   openThread: string;
 }) {
-  const router = useRouter();
+  const push = usePendingPush();
   // Realtime replays rows across a resubscribe, and an alert that fires twice
   // reads as two messages. Bounded, because this outlives the tab's day.
   const seen = useRef<string[]>([]);
@@ -330,11 +330,12 @@ export function useChatAlerts({
         title: row.recipient_id === null ? `${name} · ${GROUP_LABEL}` : name,
         body: preview(row),
         tag: `kagu:chat:${thread}`,
-        // router.push, not location — a click on a banner shouldn't cost a full
-        // reload of an app that is already loaded behind it.
-        onOpen: () => router.push(href),
+        // A client-side push, not location: a click on a banner shouldn't cost
+        // a full reload of an app that is already loaded behind it. The pending
+        // push lights the progress bar while the thread loads.
+        onOpen: () => push(href),
       });
     },
-    [meId, members, openThread, router]
+    [meId, members, openThread, push]
   );
 }

@@ -78,6 +78,12 @@ export type SheetProps = {
    */
   initialFocus?: RefObject<HTMLElement | null>;
   /**
+   * Where focus goes back to on close, when it isn't simply whatever was
+   * focused at open (an iPhone doesn't focus a tapped button). MoreButton
+   * passes its ⋯ button, ConfirmButton itself.
+   */
+  returnFocus?: RefObject<HTMLElement | null>;
+  /**
    * false = no swipe, no backdrop/Escape dismissal, no grabber (e.g. while a
    * save is pending). Default true.
    */
@@ -127,6 +133,7 @@ export function Sheet({
   size = "auto",
   footer,
   initialFocus,
+  returnFocus,
   dismissible = true,
   flush = false,
   className,
@@ -180,10 +187,23 @@ export function Sheet({
   }, [closing]);
 
   // Focus in on open, back out on unmount.
+  //
+  // The way back is resolved at close, not at open, because a sheet opened
+  // from another sheet often outlives it: ⋯ → ActionSheet → Delete →
+  // ConfirmSheet. The ConfirmSheet opens on a row of the ActionSheet, which
+  // then closes (and skips its own restore, focus being in the ConfirmSheet).
+  // So every open sheet registers how to find ITS way back (restoreTargets),
+  // and a sheet whose own opener is gone, or inside a closing sheet, falls
+  // back to its parent sheet's: focus lands on the ⋯ button again.
   useEffect(() => {
     if (!rendered || !client) return;
-    const previous = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const host = active?.closest<HTMLElement>("[data-sheet-panel]") ?? null;
+    const inherited = host ? restoreTargets.get(host) : undefined;
+    const opener = returnFocus?.current ?? active;
+    const resolve = () => (usableTarget(opener) ? opener : (inherited?.() ?? null));
+    if (panel) restoreTargets.set(panel, resolve);
     const target = initialFocus?.current ?? panel;
     target?.focus({ preventScroll: true });
     return () => {
@@ -193,11 +213,12 @@ export function Sheet({
       // field, which would raise the keyboard.
       const now = document.activeElement;
       const ours = !now || now === document.body || panel?.contains(now);
-      if (!ours || !previous?.isConnected) return;
-      if (isTouch() && isTextField(previous)) return;
-      previous.focus({ preventScroll: true });
+      if (!ours) return;
+      const back = resolve();
+      if (!back || (isTouch() && isTextField(back))) return;
+      back.focus({ preventScroll: true });
     };
-    // initialFocus is read once per open on purpose.
+    // initialFocus / returnFocus are read once per open on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rendered, client]);
 
@@ -422,6 +443,11 @@ export function Sheet({
       />
       <div
         ref={panelRef}
+        data-sheet-panel
+        // The panel is a programmatic focus target (focused on open so the
+        // keyboard never pops uninvited), not a control: no 2px ring around
+        // the whole sheet. Its buttons and fields keep theirs.
+        data-no-ring
         role="dialog"
         aria-modal="true"
         aria-labelledby={title != null ? titleId : undefined}
@@ -478,7 +504,10 @@ export function Sheet({
             !footer &&
               (flush
                 ? "pb-[env(safe-area-inset-bottom)] [[data-kb-open]_&]:pb-0"
-                : "pb-[max(1rem,env(safe-area-inset-bottom))] [[data-kb-open]_&]:pb-4")
+                : "pb-[max(1rem,env(safe-area-inset-bottom))] [[data-kb-open]_&]:pb-4"),
+            // With a footer, room between the last control and its hairline
+            // (none when there's no body content, e.g. a title-only confirm).
+            footer != null && !flush && "pb-4 empty:pb-0"
           )}
         >
           {children}
@@ -511,6 +540,10 @@ export type SheetAction = {
   /** Red label and icon. */
   destructive?: boolean;
   disabled?: boolean;
+  /** The current choice in a pick-one sheet (a status, a sort). Announced as
+      current (aria-current plus a screen-reader "(current)"), since the
+      visible mark is an icon. */
+  current?: boolean;
   /** Runs right after the sheet starts closing. */
   onSelect: () => void;
 };
@@ -523,6 +556,10 @@ export type ActionSheetProps = {
   actions: SheetAction[];
   /** Default "Cancel". */
   cancelLabel?: string;
+  /** See Sheet `returnFocus`. */
+  returnFocus?: RefObject<HTMLElement | null>;
+  /** Text of the screen-reader-only close control. Default "Close". */
+  closeLabel?: string;
 };
 
 /**
@@ -551,12 +588,16 @@ export function ActionSheet({
   title,
   actions,
   cancelLabel = "Cancel",
+  returnFocus,
+  closeLabel,
 }: ActionSheetProps) {
   return (
     <Sheet
       open={open}
       onClose={onClose}
       title={title}
+      returnFocus={returnFocus}
+      closeLabel={closeLabel}
       label="Actions"
       flush
       className="md:max-w-sm"
@@ -571,11 +612,14 @@ export function ActionSheet({
       }
     >
       <ul className="divide-y divide-line">
-        {actions.map((action) => (
-          <li key={action.label}>
+        {actions.map((action, i) => (
+          // Index first: two rows may share a label (two projects with the
+          // same name in "Move to…").
+          <li key={`${i}-${action.label}`}>
             <button
               type="button"
               disabled={action.disabled}
+              aria-current={action.current || undefined}
               onClick={() => {
                 haptic("light");
                 onClose();
@@ -594,7 +638,10 @@ export function ActionSheet({
                   {action.icon}
                 </span>
               )}
-              <span className="min-w-0 flex-1 truncate">{action.label}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {action.label}
+                {action.current && <span className="sr-only"> (current)</span>}
+              </span>
             </button>
           </li>
         ))}
@@ -626,6 +673,10 @@ export type ConfirmSheetProps = {
   pending?: boolean;
   /** Default "Cancel". */
   cancelLabel?: string;
+  /** See Sheet `returnFocus`. */
+  returnFocus?: RefObject<HTMLElement | null>;
+  /** Text of the screen-reader-only close control. Default "Close". */
+  closeLabel?: string;
 };
 
 /**
@@ -655,6 +706,8 @@ export function ConfirmSheet({
   onConfirm,
   pending,
   cancelLabel = "Cancel",
+  returnFocus,
+  closeLabel,
 }: ConfirmSheetProps) {
   const managed = pending !== undefined;
   return (
@@ -662,6 +715,8 @@ export function ConfirmSheet({
       open={open}
       onClose={onClose}
       title={title}
+      returnFocus={returnFocus}
+      closeLabel={closeLabel}
       dismissible={!pending}
       className="md:max-w-sm"
       footer={
@@ -739,9 +794,11 @@ export function MoreButton({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={label}
         aria-haspopup="dialog"
@@ -767,6 +824,7 @@ export function MoreButton({
         onClose={() => setOpen(false)}
         title={title}
         actions={actions}
+        returnFocus={buttonRef}
       />
     </>
   );
@@ -775,13 +833,14 @@ export function MoreButton({
 /* ───────────────────────────── Helpers ─────────────────────────────── */
 
 /**
- * The shared look of a tappable row inside a sheet: 50px, full width, pressed
- * state on touch, hover fill on desktop, not selectable. Pickers in this
+ * The shared look of a tappable row inside a sheet: 50px, full width, a
+ * background-only pressed state on touch (`pressable-row`: no scale, no dim),
+ * hover fill on desktop, not selectable. Pickers in this
  * folder and ActionSheet use it; use it for custom sheet lists too.
  */
 export const sheetRowClass = cn(
-  "chrome pressable flex min-h-[50px] w-full items-center gap-3 px-4 text-start text-base",
-  "transition-colors duration-150 hover:bg-surface active:bg-surface",
+  "chrome pressable-row flex min-h-[50px] w-full items-center gap-3 px-4 text-start text-base",
+  "transition-colors duration-150 hover:bg-surface [--row-pressed:var(--surface)]",
   "disabled:pointer-events-none disabled:opacity-40"
 );
 
@@ -799,6 +858,22 @@ export function labelTextFor(id: string | undefined): string | undefined {
 
 /** Open sheets in opening order; only the last one answers Escape. */
 const openSheets: object[] = [];
+
+/** Each mounted sheet panel → how to find the element focus returns to when
+    it closes. A sheet opened from inside another one inherits this as its
+    fallback (see the focus effect in Sheet). */
+const restoreTargets = new WeakMap<HTMLElement, () => HTMLElement | null>();
+
+/** Still on the page, focusable in principle, and not inside a sheet that is
+    on its way out (focus there would be lost again a moment later). */
+function usableTarget(el: HTMLElement | null): el is HTMLElement {
+  return (
+    !!el &&
+    el.isConnected &&
+    el !== document.body &&
+    !el.closest('[data-sheet-panel][data-state="closing"]')
+  );
+}
 
 const noopSubscribe = () => () => {};
 /** False on the server and during hydration, true after: portals need <body>. */

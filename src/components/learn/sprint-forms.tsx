@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Copy, FileText, Link2, Plus, Trash2 } from "lucide-react";
 import {
   addGoals,
@@ -25,11 +24,12 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { FileInput, UrlInput } from "@/components/ui/typed-inputs";
 import { CreateForm, CreateOverlay } from "@/components/ui/create";
 import { useToast } from "@/components/ui/toast";
-import { useIsTouch } from "@/lib/use-touch";
+import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { iconButtonSize } from "@/lib/utils";
 import { useAction } from "@/lib/use-action";
 import { GoalListEditor, type GoalItem } from "@/components/learn/goal-list-editor";
 import type { Sprint, SprintGoal, SprintResource } from "@/lib/types";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 export function EditSprintForm({ sprint }: { sprint: Sprint }) {
   const { pending, run } = useAction();
@@ -208,7 +208,9 @@ export function GoalsEditor({
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={5}
-            autoFocus
+            // Mounted by a click/tap (never server-rendered), so reading the
+            // device here can't mismatch hydration. No keyboard pop on touch.
+            autoFocus={!isTouchDevice()}
             placeholder={"One goal per line:\nFinish chapters 1–3\nBuild the demo project\nWrite up notes"}
             onKeyDown={(e) => {
               // ⌘/Ctrl+Enter to save quickly.
@@ -362,7 +364,7 @@ export function ResourcesEditor({
 }
 
 export function DuplicateSprintButton({ sprintId }: { sprintId: string }) {
-  const router = useRouter();
+  const push = usePendingPush();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
 
@@ -380,7 +382,7 @@ export function DuplicateSprintButton({ sprintId }: { sprintId: string }) {
           }
           if (result.ok) toast.success("Duplicated. Set the dates and go.");
           else toast.error(result.message);
-          router.push(`/learn/${result.id}/edit`);
+          push(`/learn/${result.id}/edit`);
         })
       }
     >
@@ -390,7 +392,13 @@ export function DuplicateSprintButton({ sprintId }: { sprintId: string }) {
   );
 }
 
-export function DeleteSprintButton({ sprintId }: { sprintId: string }) {
+export function DeleteSprintButton({
+  sprintId,
+  title,
+}: {
+  sprintId: string;
+  title: string;
+}) {
   const toast = useToast();
   const [pending, startTransition] = useTransition();
 
@@ -398,7 +406,9 @@ export function DeleteSprintButton({ sprintId }: { sprintId: string }) {
     <ConfirmButton
       size="sm"
       disabled={pending}
-      confirmLabel="Really delete?"
+      confirmLabel="Delete?"
+      sheetTitle={`Delete “${title}”?`}
+      sheetMessage="Its stages, goals, questions and everyone's progress go with it."
       onConfirm={() => {
         startTransition(async () => {
           const result = await deleteSprint(sprintId);

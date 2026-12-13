@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Check, Pause, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { LinkPending } from "@/components/shell/route-progress";
+import { Check, ChevronRight, Pause, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import {
   deleteRecurring,
   deleteTransaction,
@@ -25,6 +25,7 @@ import {
 } from "@/lib/finance";
 import { cn, formatDate, formatMoney } from "@/lib/utils";
 import type { RecurringItem, Transaction } from "@/lib/types";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 /*
  * Each transaction renders in one of two shapes, picked by breakpoint in
@@ -41,7 +42,7 @@ const EDIT_LINK =
 
 /** The verbs of one transaction, plus the phone's delete confirm sheet. */
 function useTransactionActions(transaction: Transaction) {
-  const router = useRouter();
+  const push = usePendingPush();
   const { pending, run } = useAction();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const paid = transaction.status === "paid";
@@ -61,7 +62,7 @@ function useTransactionActions(transaction: Transaction) {
       disabled: pending,
       onSelect: togglePaid,
     },
-    { label: "Edit", icon: <Pencil />, onSelect: () => router.push(editHref) },
+    { label: "Edit", icon: <Pencil />, onSelect: () => push(editHref) },
     {
       label: "Delete",
       icon: <Trash2 />,
@@ -71,19 +72,29 @@ function useTransactionActions(transaction: Transaction) {
     },
   ];
 
+  // Named, with the amount and date, so the sheet says which row goes. Shared
+  // by the ⋯ sheet and the touch tablet's ConfirmButton.
+  const deleteCopy = {
+    title: `Delete “${transactionTitle(transaction)}”?`,
+    message: `${transaction.type === "income" ? "+" : "−"}${formatMoney(
+      Number(transaction.amount),
+      transaction.currency
+    )} on ${formatDate(transaction.occurred_on)} leaves the ledger and every total. This can't be undone.`,
+  };
+
   const confirmSheet = (
     <ConfirmSheet
       open={confirmingDelete}
       onClose={() => setConfirmingDelete(false)}
-      title="Delete this transaction?"
-      message="It leaves the ledger and every total. This can't be undone."
+      title={deleteCopy.title}
+      message={deleteCopy.message}
       confirmLabel="Delete"
       destructive
       onConfirm={remove}
     />
   );
 
-  return { pending, paid, editHref, togglePaid, remove, actions, confirmSheet };
+  return { pending, paid, editHref, togglePaid, remove, actions, confirmSheet, deleteCopy };
 }
 
 /** Who the money came from or went to, for the phone cell's first line. */
@@ -106,7 +117,7 @@ function SignedAmount({ transaction }: { transaction: Transaction }) {
 }
 
 export function TransactionRow({ transaction }: { transaction: Transaction }) {
-  const { pending, paid, editHref, togglePaid, remove, actions, confirmSheet } =
+  const { pending, paid, editHref, togglePaid, remove, actions, confirmSheet, deleteCopy } =
     useTransactionActions(transaction);
   const income = transaction.type === "income";
 
@@ -154,11 +165,14 @@ export function TransactionRow({ transaction }: { transaction: Transaction }) {
           <Link href={editHref} title="Edit transaction" className={cn(EDIT_LINK, "touch:hidden")}>
             <Pencil className="size-3.5" aria-hidden />
             <span className="sr-only">Edit transaction</span>
+            <LinkPending />
           </Link>
           <ConfirmButton
             size="sm"
             disabled={pending}
             confirmLabel="Delete?"
+            sheetTitle={deleteCopy.title}
+            sheetMessage={deleteCopy.message}
             className="touch:hidden"
             onConfirm={remove}
           >
@@ -167,7 +181,7 @@ export function TransactionRow({ transaction }: { transaction: Transaction }) {
           </ConfirmButton>
           <MoreButton
             className="hidden touch:inline-flex"
-            label="Transaction actions"
+            label={`Actions for ${transactionTitle(transaction)}`}
             title={transactionTitle(transaction)}
             actions={actions}
           />
@@ -195,28 +209,32 @@ export function TransactionCell({ transaction }: { transaction: Transaction }) {
     <li className="flex items-center gap-1 pe-2">
       <Link
         href={editHref}
-        className="chrome pressable flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 py-2.5 ps-4 transition-colors duration-150 hover:bg-raised/60 active:bg-raised/60"
+        className="chrome pressable flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2.5 ps-4 transition-colors duration-150 hover:bg-raised/60 active:bg-raised/60"
       >
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate text-sm text-ink">{title}</span>
-          <span
-            className={cn(
-              "shrink-0 font-mono text-sm",
-              income ? "text-primary-dim" : "text-danger",
-              !paid && "opacity-60"
-            )}
-          >
-            <SignedAmount transaction={transaction} />
+        <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate text-sm text-ink">{title}</span>
+            <span
+              className={cn(
+                "shrink-0 font-mono text-sm",
+                income ? "text-primary-dim" : "text-danger",
+                !paid && "opacity-60"
+              )}
+            >
+              <SignedAmount transaction={transaction} />
+            </span>
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-faint">
+            <span className="shrink-0 font-mono">{formatDate(transaction.occurred_on)}</span>
+            {!paid && <Badge tone="amber">pending</Badge>}
+            {note && <span className="min-w-0 truncate">· {note}</span>}
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-faint">
-          <span className="shrink-0 font-mono">{formatDate(transaction.occurred_on)}</span>
-          {!paid && <Badge tone="amber">pending</Badge>}
-          {note && <span className="min-w-0 truncate">· {note}</span>}
-        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-faint rtl:-scale-x-100" />
+        <LinkPending />
       </Link>
       <MoreButton
-        label="Transaction actions"
+        label={`Actions for ${title}`}
         title={title}
         actions={actions}
         disabled={pending}
@@ -233,7 +251,7 @@ export function RecurringRow({
   item: RecurringItem;
   rates: FxRates;
 }) {
-  const router = useRouter();
+  const push = usePendingPush();
   const { pending, run } = useAction();
   const income = item.type === "income";
   const active = item.canceled_on === null;
@@ -247,9 +265,13 @@ export function RecurringRow({
     run(() => deleteRecurring(item.id), { success: "Recurring item deleted." });
 
   const deactivateCopy = {
-    title: "Deactivate this recurring item?",
-    message: "It drops out of the monthly totals until you reactivate it.",
+    title: `Deactivate “${item.name}”?`,
+    message: "It stops billing and drops out of the monthly totals until you reactivate it.",
     confirmLabel: "Deactivate",
+  };
+  const deleteCopy = {
+    title: `Delete “${item.name}”?`,
+    message: "It goes with its whole billing schedule and leaves every total. This can't be undone.",
   };
   // The pill's own confirm: click-again on desktop, a confirm sheet on touch.
   const { armed, trigger: confirmCancel, sheetProps } = useConfirm(
@@ -257,17 +279,20 @@ export function RecurringRow({
     3000,
     deactivateCopy
   );
-  // The ⋯ sheet's confirms (phone, touch tablet).
-  const [asking, setAsking] = useState<"deactivate" | "delete" | null>(null);
+  // The ⋯ sheet's confirms (phone, touch tablet). One sheet per verb, each with
+  // fixed copy: a single sheet whose words came from a nulled "which verb"
+  // state flipped its title mid-exit (Delete → Deactivate) as it slid away.
+  const [askingDeactivate, setAskingDeactivate] = useState(false);
+  const [askingDelete, setAskingDelete] = useState(false);
 
   const actions: SheetAction[] = [
-    { label: "Edit", icon: <Pencil />, onSelect: () => router.push(editHref) },
+    { label: "Edit", icon: <Pencil />, onSelect: () => push(editHref) },
     active
       ? {
           label: "Deactivate",
           icon: <Pause />,
           disabled: pending,
-          onSelect: () => setAsking("deactivate"),
+          onSelect: () => setAskingDeactivate(true),
         }
       : { label: "Reactivate", icon: <RotateCcw />, disabled: pending, onSelect: reactivate },
     {
@@ -275,7 +300,7 @@ export function RecurringRow({
       icon: <Trash2 />,
       destructive: true,
       disabled: pending,
-      onSelect: () => setAsking("delete"),
+      onSelect: () => setAskingDelete(true),
     },
   ];
 
@@ -291,7 +316,7 @@ export function RecurringRow({
   );
 
   return (
-    <li className={cn("px-4 py-3 max-md:py-2.5 max-md:pe-2", !active && "opacity-60")}>
+    <li className={cn("px-4 py-3 max-md:p-0 max-md:pe-2", !active && "opacity-60")}>
       {/* md+: the original single line. */}
       <div className="hidden flex-wrap items-center gap-x-4 gap-y-2 md:flex">
         <div className="min-w-0 flex-1">
@@ -332,11 +357,14 @@ export function RecurringRow({
         <Link href={editHref} title="Edit recurring item" className={cn(EDIT_LINK, "touch:hidden")}>
           <Pencil className="size-3.5" aria-hidden />
           <span className="sr-only">Edit recurring item</span>
+          <LinkPending />
         </Link>
         <ConfirmButton
           size="sm"
           disabled={pending}
           confirmLabel="Delete?"
+          sheetTitle={deleteCopy.title}
+          sheetMessage={deleteCopy.message}
           className="touch:hidden"
           onConfirm={remove}
         >
@@ -345,7 +373,7 @@ export function RecurringRow({
         </ConfirmButton>
         <MoreButton
           className="hidden touch:inline-flex"
-          label="Recurring item actions"
+          label={`Actions for ${item.name}`}
           title={item.name}
           actions={actions}
         />
@@ -354,46 +382,57 @@ export function RecurringRow({
       {/* Below md: a fixed two-line cell. Name and amount, then when it next
           bills (or when it was canceled) with the rest of the schedule, and
           the TL-per-month figure aligned under the amount. Nothing floats in
-          fixed-width spans, so there are no holes at phone width. */}
+          fixed-width spans, so there are no holes at phone width. Like
+          TransactionCell, the cell is a link to the edit page with a chevron,
+          and the ⋯ sits beside it as a sibling, never inside it. */}
       <div className="flex items-center gap-1 md:hidden">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="min-w-0 truncate text-sm font-medium text-ink">{item.name}</p>
-            <span className="shrink-0">{amount}</span>
+        <Link
+          href={editHref}
+          className="chrome pressable flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2.5 ps-4 transition-colors duration-150 hover:bg-raised/60 active:bg-raised/60"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="min-w-0 truncate text-sm font-medium text-ink">{item.name}</p>
+              <span className="shrink-0">{amount}</span>
+            </div>
+            <div className="mt-0.5 flex items-start justify-between gap-3 text-xs text-faint">
+              <p className="line-clamp-2 min-w-0">
+                {active ? (
+                  nextBill && (
+                    <>
+                      next <span className="text-muted">{formatDate(nextBill)}</span> ·{" "}
+                    </>
+                  )
+                ) : (
+                  <span className="text-muted">canceled {formatDate(item.canceled_on)} · </span>
+                )}
+                {item.counterparty && `${item.counterparty} · `}
+                {billingScheduleLabel(item)} · since {formatDate(item.started_on)}
+              </p>
+              <span className="shrink-0 font-mono text-muted">{monthlyLabel}</span>
+            </div>
           </div>
-          <div className="mt-0.5 flex items-start justify-between gap-3 text-xs text-faint">
-            <p className="line-clamp-2 min-w-0">
-              {active ? (
-                nextBill && (
-                  <>
-                    next <span className="text-muted">{formatDate(nextBill)}</span> ·{" "}
-                  </>
-                )
-              ) : (
-                <span className="text-muted">canceled {formatDate(item.canceled_on)} · </span>
-              )}
-              {item.counterparty && `${item.counterparty} · `}
-              {billingScheduleLabel(item)} · since {formatDate(item.started_on)}
-            </p>
-            <span className="shrink-0 font-mono text-muted">{monthlyLabel}</span>
-          </div>
-        </div>
-        <MoreButton label="Recurring item actions" title={item.name} actions={actions} />
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-faint rtl:-scale-x-100" />
+          <LinkPending />
+        </Link>
+        <MoreButton label={`Actions for ${item.name}`} title={item.name} actions={actions} />
       </div>
 
       <ConfirmSheet {...sheetProps} />
       <ConfirmSheet
-        open={asking !== null}
-        onClose={() => setAsking(null)}
+        open={askingDeactivate}
+        onClose={() => setAskingDeactivate(false)}
         destructive
-        {...(asking === "delete"
-          ? {
-              title: "Delete this recurring item?",
-              message: "It's removed with its whole schedule. This can't be undone.",
-              confirmLabel: "Delete",
-              onConfirm: remove,
-            }
-          : { ...deactivateCopy, onConfirm: deactivate })}
+        {...deactivateCopy}
+        onConfirm={deactivate}
+      />
+      <ConfirmSheet
+        open={askingDelete}
+        onClose={() => setAskingDelete(false)}
+        destructive
+        {...deleteCopy}
+        confirmLabel="Delete"
+        onConfirm={remove}
       />
     </li>
   );

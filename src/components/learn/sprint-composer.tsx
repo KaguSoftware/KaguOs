@@ -13,8 +13,9 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { UrlInput } from "@/components/ui/typed-inputs";
 import { useToast } from "@/components/ui/toast";
 import { useIsTouch } from "@/lib/use-touch";
-import { iconButtonSize } from "@/lib/utils";
+import { cn, iconButtonSize } from "@/lib/utils";
 import { GoalListEditor, type GoalItem } from "@/components/learn/goal-list-editor";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 type Member = { id: string; name: string };
 type StagedResource = { key: string; title: string; url: string; file: File | null };
@@ -46,6 +47,7 @@ function SectionHeading({ title, hint }: { title: string; hint?: string }) {
  */
 export function SprintComposer({ members }: { members: Member[] }) {
   const router = useRouter();
+  const push = usePendingPush();
   const toast = useToast();
   const isTouch = useIsTouch();
   const [pending, startTransition] = useTransition();
@@ -173,7 +175,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
       else if (uploadFailed)
         toast.error("Sprint created, but a file didn't upload. Retry from Edit.");
       else toast.success("Sprint created.");
-      router.push(!result.ok || uploadFailed ? `/learn/${id}/edit` : `/learn/${id}`);
+      push(!result.ok || uploadFailed ? `/learn/${id}/edit` : `/learn/${id}`);
     });
   }
 
@@ -439,18 +441,30 @@ export function SprintComposer({ members }: { members: Member[] }) {
         </div>
       </div>
 
-      {/* Submit */}
-      <div className="border-t border-line pt-6">
+      {/* Submit. On a phone the row pins above the tab bar in the tab bar's
+          own material, with a full-width 50px button, like CreateForm's
+          (ui/create.tsx): sticky, so at the end of the form it sits in its
+          own place, and back in the flow while the keyboard is up so it
+          never covers the field being typed into. The page's nav bar has
+          Cancel there, so the row's own Cancel is desktop only. */}
+      <div
+        className={cn(
+          "border-t border-line pt-6",
+          "max-md:sticky max-md:bottom-[var(--tabbar-h)] max-md:z-10 max-md:-mx-4 max-md:border-line/70 max-md:bg-surface/80 max-md:px-4 max-md:py-3 max-md:backdrop-blur-xl max-md:backdrop-saturate-150",
+          "[[data-kb-open]_&]:static [[data-kb-open]_&]:bg-transparent [[data-kb-open]_&]:backdrop-blur-none"
+        )}
+      >
         {warningText ? (
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber/30 bg-amber/10 px-3 py-2.5">
             <p className="text-[calc(13px*var(--text-scale,1))] text-amber">{warningText}</p>
-            <div className="flex gap-2">
+            <div className="flex gap-2 max-md:w-full">
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
                 disabled={pending}
                 onClick={() => submit(true)}
+                className="max-md:min-h-11 max-md:flex-1 max-md:text-base"
               >
                 Create anyway
               </Button>
@@ -459,6 +473,7 @@ export function SprintComposer({ members }: { members: Member[] }) {
                 variant="ghost"
                 size="sm"
                 onClick={() => setEmptyWarning(null)}
+                className="max-md:min-h-11 max-md:flex-1 max-md:text-base"
               >
                 Keep editing
               </Button>
@@ -466,10 +481,18 @@ export function SprintComposer({ members }: { members: Member[] }) {
           </div>
         ) : (
           <div className="flex items-center gap-3">
-            <SubmitButton disabled={pending}>
+            <SubmitButton
+              disabled={pending}
+              className="max-md:min-h-[50px] max-md:flex-1 max-md:text-base"
+            >
               {pending ? "Creating…" : "Create sprint"}
             </SubmitButton>
-            <Button type="button" variant="ghost" onClick={() => router.back()}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => router.back()}
+              className="max-md:hidden"
+            >
               Cancel
             </Button>
           </div>

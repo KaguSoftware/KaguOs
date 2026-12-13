@@ -130,7 +130,7 @@ export function AssistantChat({
   return (
     <div ref={rootRef} className="flex min-h-[calc(100dvh-16rem)] flex-col pb-[var(--kb,0px)]">
       {offline && (
-        <p className="mb-4 rounded-md border border-amber/25 bg-amber/10 px-3 py-2 text-[13px] text-amber" role="status">
+        <p className="mb-4 rounded-md border border-amber/25 bg-amber/10 px-3 py-2 text-[calc(13px*var(--text-scale,1))] text-amber" role="status">
           {offline}
         </p>
       )}
@@ -148,14 +148,14 @@ export function AssistantChat({
       >
         {messages.length === 0 && liveLines.length === 0 && (
           <div className="py-10 text-center text-muted">
-            <p className="text-[15px]">Ask about your day, your projects or your mail.</p>
-            <p className="mt-1 text-[13px] text-faint">
+            <p className="text-[calc(15px*var(--text-scale,1))]">Ask about your day, your projects or your mail.</p>
+            <p className="mt-1 text-[calc(13px*var(--text-scale,1))] text-faint">
               Qwen answers by default. Start with &ldquo;ask Claude&rdquo; for harder jobs.
             </p>
           </div>
         )}
         {messages.map((m) => (m.role === "user" ? <UserBubble key={m.id} text={textOf(m)} /> : <AssistantTurn key={m.id} message={m} isOwner={isOwner} streaming={busy && m.id === messages[messages.length - 1]?.id} />))}
-        {status === "submitted" && <p className="text-[13px] text-faint motion-safe:animate-pulse">Thinking…</p>}
+        {status === "submitted" && <p className="text-[calc(13px*var(--text-scale,1))] text-faint motion-safe:animate-pulse">Thinking…</p>}
         {liveLines.map((line) =>
           line.from === "user" ? (
             <UserBubble key={line.id} text={line.text} />
@@ -164,13 +164,13 @@ export function AssistantChat({
               <div className="mb-1">
                 <Badge tone="neutral">Live</Badge>
               </div>
-              <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{line.text}</p>
+              <p className="text-[calc(15px*var(--text-scale,1))] leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{line.text}</p>
             </div>
           ),
         )}
-        {liveNote && <p className="text-[13px] text-faint">{liveNote}</p>}
+        {liveNote && <p className="text-[calc(13px*var(--text-scale,1))] text-faint">{liveNote}</p>}
         {error && (
-          <p className="text-[13px] text-danger" role="alert">
+          <p className="text-[calc(13px*var(--text-scale,1))] text-danger" role="alert">
             {friendlyError(error)}
           </p>
         )}
@@ -184,7 +184,11 @@ export function AssistantChat({
         // composer rides on top of. The tab bar already covers the home indicator, so the safe-area
         // padding only counts for whatever of it the tab bar doesn't: max() leaves 0.75rem when the
         // bar is there, and the full inset when it isn't.
-        className="sticky bottom-[calc(var(--kb,0px)+var(--tabbar-h,0px))] mt-6 border-t border-line bg-bg pt-3 pb-[max(0.75rem,calc(var(--kb-safe,env(safe-area-inset-bottom))-var(--tabbar-h,0px)))] motion-safe:transition-[bottom] motion-safe:duration-[250ms] motion-safe:ease-[cubic-bezier(0.38,0.7,0.125,1)]"
+        // z-16: above live talk's particle field (z-15, live-field.tsx) and below the phone bars
+        // (z-20), so the opaque composer keeps the typed text, the status label and End readable
+        // and the particles rise from behind it. While the field is up, a short bg-coloured lip
+        // above the border lets them fade out before they reach it instead of being cut off.
+        className="sticky z-[16] bottom-[calc(var(--kb,0px)+var(--tabbar-h,0px))] mt-6 border-t border-line bg-bg pt-3 [body:has([data-live-field])_&]:before:pointer-events-none [body:has([data-live-field])_&]:before:absolute [body:has([data-live-field])_&]:before:inset-x-0 [body:has([data-live-field])_&]:before:bottom-full [body:has([data-live-field])_&]:before:h-6 [body:has([data-live-field])_&]:before:bg-linear-to-t [body:has([data-live-field])_&]:before:from-bg [body:has([data-live-field])_&]:before:to-transparent pb-[max(0.75rem,calc(var(--kb-safe,env(safe-area-inset-bottom))-var(--tabbar-h,0px)))] motion-safe:transition-[bottom] motion-safe:duration-[250ms] motion-safe:ease-[cubic-bezier(0.38,0.7,0.125,1)]"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -219,7 +223,7 @@ export function AssistantChat({
             rows={Math.min(6, Math.max(1, input.split("\n").length))}
             maxLength={20_000}
             placeholder="Message the assistant"
-            className="min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-line bg-raised px-3 py-2.5 text-[16px] text-ink placeholder:text-faint focus:border-primary-dim focus:outline-none"
+            className="min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-line bg-raised px-3 py-2.5 text-[calc(16px*var(--text-scale,1))] text-ink placeholder:text-faint focus:border-primary-dim focus:outline-none"
           />
           {busy ? (
             <Button type="button" variant="outline" onClick={() => stop()} aria-label="Stop" className="h-11 w-11 shrink-0 p-0">
@@ -266,7 +270,7 @@ function friendlyError(error: Error): string {
 function UserBubble({ text }: { text: string }) {
   return (
     <div className="flex justify-end">
-      <p className="max-w-[85%] rounded-lg bg-raised px-3 py-2 text-[15px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+      <p className="max-w-[85%] rounded-lg bg-raised px-3 py-2 text-[calc(15px*var(--text-scale,1))] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
         {text}
       </p>
     </div>
@@ -304,7 +308,7 @@ function AssistantTurn({ message, isOwner, streaming }: { message: AssistantUIMe
             <li key={i}>
               <span
                 className={cn(
-                  "inline-flex rounded-full border px-2 py-px font-mono text-[12px]",
+                  "inline-flex rounded-full border px-2 py-px font-mono text-[calc(12px*var(--text-scale,1))]",
                   t.data.ok ? "border-line text-muted" : "border-danger/30 text-danger",
                 )}
                 title={t.data.ok ? `${t.data.durationMs} ms` : (t.data.errorCode ?? "failed")}
@@ -318,8 +322,8 @@ function AssistantTurn({ message, isOwner, streaming }: { message: AssistantUIMe
         </ul>
       )}
 
-      {text && <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{text}</p>}
-      {streaming && !text && tools.length === 0 && <p className="text-[13px] text-faint motion-safe:animate-pulse">Working…</p>}
+      {text && <p className="text-[calc(15px*var(--text-scale,1))] leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{text}</p>}
+      {streaming && !text && tools.length === 0 && <p className="text-[calc(13px*var(--text-scale,1))] text-faint motion-safe:animate-pulse">Working…</p>}
 
       {drafts.length > 0 && (
         <div className="mt-3 space-y-2">
@@ -352,7 +356,9 @@ function Rating({ turnId }: { turnId: string }) {
   }
 
   return (
-    <div className="mt-1.5 flex gap-1 touch:gap-4">
+    // Touch: a 26px button (14px icon + 12px padding) grown by 9px each side = a 44px hit area;
+    // the 20px gap keeps the two areas from overlapping.
+    <div className="mt-1.5 flex gap-1 touch:gap-5">
       {(["up", "down"] as const).map((r) => {
         const Icon = r === "up" ? ThumbsUp : ThumbsDown;
         return (
@@ -364,7 +370,7 @@ function Rating({ turnId }: { turnId: string }) {
             aria-label={r === "up" ? "Good answer" : "Bad answer"}
             aria-pressed={rated === r}
             className={cn(
-              "relative rounded-md p-1.5 text-faint touch:after:absolute touch:after:-inset-2 hover:bg-raised hover:text-muted disabled:hover:bg-transparent",
+              "relative rounded-md p-1.5 text-faint touch:after:absolute touch:after:-inset-[9px] hover:bg-raised hover:text-muted disabled:hover:bg-transparent",
               rated === r && "text-primary-dim",
             )}
           >

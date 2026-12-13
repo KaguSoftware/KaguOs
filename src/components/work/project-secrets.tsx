@@ -196,6 +196,8 @@ function SecretRow({
       <ConfirmButton
         size="sm"
         confirmLabel="Delete?"
+        sheetTitle={`Delete “${secret.label}”?`}
+        sheetMessage="The saved login goes for everyone on the project. This can't be undone."
         disabled={pending}
         onConfirm={() =>
           run(() => deleteSecret(secret.id, projectId), {

@@ -419,9 +419,11 @@ const KEYBOARD_CURVE = "250ms cubic-bezier(0.38, 0.7, 0.125, 1)";
  *   rail (0px on a phone), following collapse/expand with the rail's own 300ms.
  * - bottom at --kb (the keyboard, absent = 0px), height half of what is visible
  *   above it, so the top edge is always the visible midpoint.
- * - z 15: above the page and its sticky composer, below the phone tab bar and
- *   nav bar (z-20), so on a phone the particles rise from the true screen
- *   bottom through the translucent, blurred tab bar. Sheets and toasts sit above.
+ * - z 15: above the page, below the assistant's sticky composer (z-16, opaque,
+ *   so typed text, the status label and End stay readable and the particles
+ *   rise from behind it) and below the phone tab bar and nav bar (z-20), so on
+ *   a phone the particles rise from the true screen bottom through the
+ *   translucent, blurred tab bar. Sheets and toasts sit above.
  */
 const FIELD_STYLE: CSSProperties = {
   position: "fixed",

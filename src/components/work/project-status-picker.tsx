@@ -12,14 +12,78 @@ import { cn } from "@/lib/utils";
 import type { ProjectStatus } from "@/lib/types";
 
 /**
+ * A project's status with an optimistic write: `shown` flips on `select` and
+ * rolls back if the server refuses (read-only mode, RLS), which `useAction`
+ * surfaces as an error toast. Shared by the pill below and the phone list's
+ * ⋯ menu (panels.tsx), so both change status the same way.
+ */
+export function useProjectStatus(projectId: string, status: ProjectStatus) {
+  // What the UI shows. Tracks the prop until a pick, then leads it until the
+  // revalidated row arrives (or a failure rolls it back).
+  const [shown, setShown] = useState(status);
+  const { pending, run } = useAction();
+
+  // The server row is the truth: once revalidation lands, drop the optimistic
+  // value. Done during render (no effect) so the pill never paints stale.
+  const [seen, setSeen] = useState(status);
+  if (seen !== status) {
+    setSeen(status);
+    setShown(status);
+  }
+
+  function select(next: ProjectStatus) {
+    if (next === shown) return;
+    const previous = shown;
+    run(() => setProjectStatus(projectId, next), {
+      optimistic: () => setShown(next),
+      rollback: () => setShown(previous),
+    });
+  }
+
+  return { shown, pending, select };
+}
+
+/**
+ * The touch status picker: the statuses in an ActionSheet, a check on the
+ * current one.
+ */
+export function ProjectStatusSheet({
+  open,
+  onClose,
+  statuses,
+  shown,
+  onSelect,
+}: {
+  open: boolean;
+  onClose: () => void;
+  statuses: ProjectStatus[];
+  shown: ProjectStatus;
+  onSelect: (next: ProjectStatus) => void;
+}) {
+  return (
+    <ActionSheet
+      open={open}
+      onClose={onClose}
+      title="Project status"
+      actions={statuses.map((option) => ({
+        label: option.charAt(0).toUpperCase() + option.slice(1),
+        // Every row keeps the icon column so the labels line up.
+        icon: option === shown ? <Check className="text-primary-dim" /> : <span />,
+        current: option === shown,
+        onSelect: () => onSelect(option),
+      }))}
+    />
+  );
+}
+
+/**
  * The status pill IS the control (see Badge): clicking the word opens a short
  * listbox of the four statuses. A project's status is the one field the team
  * changes most and the only one worth a trip to the edit form on its own, so
  * the table edits it in place — the pill you read and the pill you press are
  * the same pixel.
  *
- * Optimistic: the pill flips on click and rolls back if the server refuses
- * (read-only mode, RLS), which `useAction` surfaces as an error toast.
+ * Optimistic (see useProjectStatus above).
  *
  * On touch the four statuses open in an ActionSheet instead of the popover
  * (a check marks the current one); the pill gets a 44px hit area.
@@ -36,24 +100,13 @@ export function ProjectStatusPicker({
   tones: Record<ProjectStatus, BadgeTone>;
 }) {
   const [open, setOpen] = useState(false);
-  // What the pill shows. Tracks the prop until a click, then leads it until the
-  // revalidated row arrives (or a failure rolls it back).
-  const [shown, setShown] = useState(status);
+  const { shown, pending, select: write } = useProjectStatus(projectId, status);
   const [active, setActive] = useState(() => statuses.indexOf(status));
   const rootRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
   const side = usePopoverSide(rootRef, open, 160);
-  const { pending, run } = useAction();
   const touch = useIsTouch();
   const [sheetOpen, setSheetOpen] = useState(false);
-
-  // The server row is the truth: once revalidation lands, drop the optimistic
-  // value. Done during render (no effect) so the pill never paints stale.
-  const [seen, setSeen] = useState(status);
-  if (seen !== status) {
-    setSeen(status);
-    setShown(status);
-  }
 
   useEffect(() => {
     if (!open) return;
@@ -77,12 +130,7 @@ export function ProjectStatusPicker({
 
   function select(next: ProjectStatus) {
     setOpen(false);
-    if (next === shown) return;
-    const previous = shown;
-    run(() => setProjectStatus(projectId, next), {
-      optimistic: () => setShown(next),
-      rollback: () => setShown(previous),
-    });
+    write(next);
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
@@ -133,16 +181,12 @@ export function ProjectStatusPicker({
         {shown}
       </Badge>
 
-      <ActionSheet
+      <ProjectStatusSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title="Project status"
-        actions={statuses.map((option) => ({
-          label: option.charAt(0).toUpperCase() + option.slice(1),
-          // Every row keeps the icon column so the labels line up.
-          icon: option === shown ? <Check className="text-primary-dim" /> : <span />,
-          onSelect: () => select(option),
-        }))}
+        statuses={statuses}
+        shown={shown}
+        onSelect={select}
       />
 
       {open && (

@@ -19,6 +19,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { useToast } from "@/components/ui/toast";
 import { isTouchDevice } from "@/lib/use-touch";
 import type { ActionResult } from "@/lib/actions/account";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 const PRIORITY_OPTIONS = [
   { value: "low", label: "Low", hint: "Whenever someone gets to it" },
@@ -46,6 +47,7 @@ export function NewTaskForm({
   memberOptions: { value: string; label: string }[];
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -157,7 +159,7 @@ export function NewTaskForm({
       fieldLabels={{ title: "Title", description: "Details" }}
       submitLabel="Post task"
       onCancel={() => router.back()}
-      onDone={() => router.push("/debug")}
+      onDone={() => push("/debug")}
     >
       <Field label="Title" htmlFor="task-title">
         <Input

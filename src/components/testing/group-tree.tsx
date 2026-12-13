@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Pencil, Plus, RotateCcw } from "lucide-react";
 import { renameGroup, resetGroup } from "@/lib/actions/testing";
 import { formatGroup, GROUP_SEP, groupSegments } from "@/lib/testing";
@@ -169,6 +169,7 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
   // Opening rename focuses the field on desktop only; on a phone that would
   // raise the keyboard before the person has chosen to type.
   const renameRef = useRef<HTMLInputElement>(null);
+  const hintId = useId();
   useEffect(() => {
     if (renaming && !isTouchDevice()) renameRef.current?.focus();
   }, [renaming]);
@@ -197,7 +198,7 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
                 if (e.key === "Escape") setRenaming(false);
               }}
               aria-label="Group path"
-              title="A full path — change the part before > to move it"
+              aria-describedby={hintId}
               className="h-8 min-w-0 flex-1 max-md:basis-full touch:h-11"
             />
             <Button size="sm" variant="primary" type="submit" disabled={busy}>
@@ -206,6 +207,10 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
             <Button size="sm" variant="ghost" type="button" onClick={() => setRenaming(false)}>
               Cancel
             </Button>
+            {/* Field's hint style; visible, not a tooltip, so a phone reads it too. */}
+            <p id={hintId} className="basis-full text-[calc(13px*var(--text-scale,1))] text-faint">
+              This is the full path. Change the part before &gt; to move the group.
+            </p>
           </form>
         ) : (
           <button

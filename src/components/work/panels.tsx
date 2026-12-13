@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { ShareButton } from "@/components/ui/share-button";
 import {
   ExternalLink,
@@ -11,14 +12,22 @@ import {
   MessageSquare,
   MonitorSmartphone,
   Plus,
+  Share2,
+  CircleDot,
 } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListCell } from "@/components/ui/list-cell";
+import { MoreButton, type SheetAction } from "@/components/ui/sheet";
 import { LinkButton } from "@/components/ui/link-button";
 import { PromoteProgress, VoteControl } from "@/components/work/idea-bits";
-import { ProjectStatusPicker } from "@/components/work/project-status-picker";
+import {
+  ProjectStatusPicker,
+  ProjectStatusSheet,
+  useProjectStatus,
+} from "@/components/work/project-status-picker";
 import { FilterBar, useWorkFilters } from "@/components/work/work-filters";
+import { canShare, haptic, shareLink } from "@/lib/native-bridge";
 import { cn, formatDate, todayInIstanbul } from "@/lib/utils";
 import { optionLabel, PROJECT_TYPE_OPTIONS, SECTOR_OPTIONS } from "@/lib/options";
 import type { IdeaStatus, MembersMap, Project, ProjectStatus } from "@/lib/types";
@@ -130,6 +139,84 @@ function ProjectMeta({ project }: { project: Project }) {
   );
 }
 
+/**
+ * A project below md: a two-line cell (name + status, then client / deadline /
+ * updated) that opens the project, and a ⋯ beside it with what the desktop
+ * row offers in place: open production, open the repository, share, and the
+ * status picker. The project page shows the URLs as links but edits status
+ * only through its form, so the one-tap status change lives here.
+ */
+function ProjectCell({
+  project,
+  shareable,
+}: {
+  project: Project;
+  /** The device has a share sheet (decided after mount; see ShareButton). */
+  shareable: boolean;
+}) {
+  const { shown, pending, select } = useProjectStatus(project.id, project.status);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const { prod_url: prodUrl, repo_url: repoUrl } = project;
+
+  const actions: SheetAction[] = [];
+  if (prodUrl) {
+    actions.push({
+      label: "Open production",
+      icon: <ExternalLink />,
+      onSelect: () => window.open(prodUrl, "_blank", "noopener,noreferrer"),
+    });
+  }
+  if (repoUrl) {
+    actions.push({
+      label: "Open repository",
+      icon: <GitBranch />,
+      onSelect: () => window.open(repoUrl, "_blank", "noopener,noreferrer"),
+    });
+  }
+  // The desktop row's ShareButton shares the production URL; same here.
+  if (prodUrl && shareable) {
+    actions.push({
+      label: "Share",
+      icon: <Share2 />,
+      onSelect: async () => {
+        if (await shareLink({ url: prodUrl, title: project.name })) haptic("light");
+      },
+    });
+  }
+  actions.push({
+    label: "Status…",
+    icon: <CircleDot />,
+    disabled: pending,
+    onSelect: () => setStatusOpen(true),
+  });
+
+  return (
+    <li className="flex items-center pe-2">
+      <ListCell
+        href={`/work/projects/${project.id}`}
+        className="min-w-0 flex-1 py-3"
+        title={
+          <span className="flex items-start justify-between gap-3">
+            <span className="min-w-0 font-medium">{project.name}</span>
+            <Badge tone={PROJECT_TONE[shown]} className="mt-px shrink-0">
+              {shown}
+            </Badge>
+          </span>
+        }
+        subtitle={<ProjectMeta project={project} />}
+      />
+      <MoreButton label={`Actions for ${project.name}`} title={project.name} actions={actions} />
+      <ProjectStatusSheet
+        open={statusOpen}
+        onClose={() => setStatusOpen(false)}
+        statuses={PROJECT_STATUSES}
+        shown={shown}
+        onSelect={select}
+      />
+    </li>
+  );
+}
+
 // ========================================================================
 // Projects
 // ========================================================================
@@ -151,6 +238,10 @@ export function ProjectsPanel({
   const filters = useWorkFilters("p", "updated");
   const { state } = filters;
   const counts = useMemo(() => statusCounts(projects), [projects]);
+  // Share support is a client fact; decided once for every phone cell.
+  const [shareable, setShareable] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only capability check
+  useEffect(() => setShareable(canShare()), []);
 
   const filtered = useMemo(() => {
     const q = state.q.trim().toLowerCase();
@@ -235,27 +326,12 @@ export function ProjectsPanel({
           />
         ) : (
           <>
-          {/* Phone: two-line cells (name + status, then client / deadline /
-              updated) that tap through to the project. The status picker and
-              the link icons live on the project page there; a cell is one
-              target, so nothing else can sit inside it. */}
+          {/* Phone: two-line cells that tap through to the project, each
+              with a ⋯ for the desktop row's links, share and status (see
+              ProjectCell). */}
           <ul className="divide-y divide-line md:hidden">
             {filtered.map((project) => (
-              <li key={project.id}>
-                <ListCell
-                  href={`/work/projects/${project.id}`}
-                  className="py-3"
-                  title={
-                    <span className="flex items-start justify-between gap-3">
-                      <span className="min-w-0 font-medium">{project.name}</span>
-                      <Badge tone={PROJECT_TONE[project.status]} className="mt-px shrink-0">
-                        {project.status}
-                      </Badge>
-                    </span>
-                  }
-                  subtitle={<ProjectMeta project={project} />}
-                />
-              </li>
+              <ProjectCell key={project.id} project={project} shareable={shareable} />
             ))}
           </ul>
           <div className="overflow-x-auto max-md:hidden">
@@ -284,6 +360,7 @@ export function ProjectsPanel({
                         className="font-medium text-ink hover:text-primary-dim"
                       >
                         {project.name}
+                        <LinkPending />
                       </Link>
                       {(project.sector || project.type) && (
                         <p className="mt-0.5 text-xs text-faint">
@@ -324,6 +401,7 @@ export function ProjectsPanel({
                           >
                             <MonitorSmartphone className="size-4" aria-hidden />
                             <span className="sr-only">Client view</span>
+                            <LinkPending />
                           </Link>
                         )}
                         {project.repo_url && (
@@ -506,6 +584,7 @@ export function IdeasPanel({
                       className="pressable break-words text-sm font-medium text-ink hover:text-primary-dim touch:after:absolute touch:after:inset-0 touch:after:content-['']"
                     >
                       {idea.title}
+                      <LinkPending />
                     </Link>
                     <p className="mt-0.5 text-xs text-faint">
                       {/* Phone: status and comment count move onto this line

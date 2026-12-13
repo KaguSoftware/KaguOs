@@ -18,6 +18,7 @@ import { CURRENT_ACCENT } from "@/lib/section-accent";
 import { PageHeader } from "@/components/shell/page-header";
 import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import type { DebugPriority, DebugTask, DebugTaskImage } from "@/lib/types";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 const PRIORITY_OPTIONS = [
   { value: "low", label: "Low", hint: "Whenever someone gets to it" },
@@ -103,6 +104,7 @@ export function Brainstorm({
   suggestOptions: { value: string; label: string }[];
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const { error: toastError, success: toastSuccess } = useToast();
   const { pending, run } = useAction();
 
@@ -198,7 +200,7 @@ export function Brainstorm({
         saved > 0 ? `, ${saved} detailed` : ""
       }.`
     );
-    router.push("/debug");
+    push("/debug");
   }
 
   /**

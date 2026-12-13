@@ -126,9 +126,11 @@ export function SprintStages({
             key={id}
             id={`stage-${id}`}
             // The offset clears whatever sits over the top of the viewport, so a
-            // jump lands the stage underneath it: the phone nav bar and
-            // switcher below md, the sticky milestone bar from md up.
-            className="grid min-w-0 scroll-mt-[calc(var(--navbar-h)+var(--switcher-h)+0.5rem)] grid-cols-[1.75rem_1fr] gap-x-3 sm:grid-cols-[2rem_1fr] sm:gap-x-4 md:scroll-mt-32"
+            // jump lands the stage underneath it. Below md the root's
+            // scroll-padding-top already clears the phone nav bar and switcher,
+            // so this only adds a little air; from md up it clears the sticky
+            // milestone bar.
+            className="grid min-w-0 scroll-mt-2 grid-cols-[1.75rem_1fr] gap-x-3 sm:grid-cols-[2rem_1fr] sm:gap-x-4 md:scroll-mt-32"
           >
             {/* ---- The spine. Decoration would be banned; this is the progress
                 indicator itself, which is why it's drawn and not a border. */}
@@ -176,7 +178,7 @@ export function SprintStages({
                     aria-expanded={isOpen}
                     aria-controls={`stage-body-${id}`}
                     onClick={() => toggleOpen(id)}
-                    className="chrome pressable w-full cursor-pointer rounded-lg px-3.5 py-3 text-start hover:bg-raised/50 sm:px-4"
+                    className="chrome pressable w-full cursor-pointer rounded-lg px-3.5 py-3 text-start transition-colors duration-150 hover:bg-raised/50 sm:px-4"
                   >
                     <span className="flex items-center gap-2.5">
                       <span
@@ -608,7 +610,7 @@ function GoalRow({
             // Taller on a phone: this is the sprint's primary action, tapped
             // dozens of times over two weeks, and 33px is a thumb's-width guess.
             // Back to the dense row from sm up, where it's a mouse target.
-            className="chrome pressable flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-start hover:bg-raised/50 sm:py-1.5"
+            className="chrome pressable flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-start transition-colors duration-150 hover:bg-raised/50 sm:py-1.5"
           >
             {mark}
             {label}
@@ -623,7 +625,7 @@ function GoalRow({
             // Taller on a phone: this is the sprint's primary action, tapped
             // dozens of times over two weeks, and 33px is a thumb's-width guess.
             // Back to the dense row from sm up, where it's a mouse target.
-            className="chrome pressable flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-start hover:bg-raised/50 sm:py-1.5"
+            className="chrome pressable flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md px-0.5 py-3 text-start transition-colors duration-150 hover:bg-raised/50 sm:py-1.5"
           >
             {mark}
             {label}

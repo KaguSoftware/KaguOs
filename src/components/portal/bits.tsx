@@ -100,7 +100,7 @@ export function Stat({
           joining the script needs, and Geist Mono has no Arabic glyphs at all.
           Gating the reset on direction leaves the always-LTR `(app)` shell
           byte-identical. */}
-      <p className="font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+      <p className="font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
         {label}
       </p>
       <div className="mt-2">{children}</div>

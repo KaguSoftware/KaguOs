@@ -21,7 +21,7 @@ import { useScrollLock } from "@/lib/use-scroll-lock";
  *  - The dismiss handler sat on the same element as the image, so clicking the
  *    picture you had just opened closed it again.
  *
- * TOUCH. Page zoom is off app-wide (viewport + `touch-action`), so this is the
+ * TOUCH. Page zoom is off app-wide (`touch-action` + shell/zoom-lock.tsx), so this is the
  * one place a picture can be looked at closely, Photos-style:
  *  - pinch to zoom (1×–4×) around the fingers, and pan while zoomed;
  *  - double-tap the image to zoom in at that spot, or back out;
@@ -381,6 +381,9 @@ export function Lightbox({
   return createPortal(
     <div
       ref={stageRef}
+      // Its own pinch: the app-wide zoom lock (shell/zoom-lock.tsx) leaves
+      // gestures that start in here alone.
+      data-own-pinch
       role="dialog"
       aria-modal="true"
       aria-label="Image preview"

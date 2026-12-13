@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Check, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
-import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ListCell, ListGroup } from "@/components/ui/list-cell";
+import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
+import { haptic } from "@/lib/native-bridge";
 import { cn } from "@/lib/utils";
 
 /**
@@ -166,7 +168,7 @@ export function ChipRow({
             {opt.count !== undefined && (
               <span
                 className={cn(
-                  "font-mono tabular-nums text-[calc(11px*var(--text-scale,1))]",
+                  "font-mono tabular-nums text-[calc(11px*var(--text-scale,1))] touch:text-xs",
                   selected ? "text-primary-dim" : "text-faint"
                 )}
               >
@@ -187,9 +189,11 @@ export function ChipRow({
  *
  * Below md the four dropdowns would stack full width before any content, so
  * they move into a Sheet behind one "Filter" button next to the search (its
- * badge counts the sheet's filters that are on). Search and the status chips
- * stay inline; the chips scroll sideways on one line. Same state, same URL:
- * the sheet's controls call the same `set`.
+ * badge counts the sheet's filters that are on). Inside it the options are
+ * listed inline as grouped rows (a check on the chosen one) and Owner is a
+ * Segmented, so one choice is one tap, not a sheet on top of the sheet.
+ * Search and the status chips stay inline; the chips scroll sideways on one
+ * line. Same state, same URL: the sheet's rows call the same `set`.
  */
 export function FilterBar({
   filters,
@@ -234,7 +238,6 @@ export function FilterBar({
     Number(Boolean(state.sector)) +
     Number(Boolean(state.type)) +
     Number(showOwner && Boolean(state.owner));
-  const idBase = useId();
 
   return (
     <div className="mb-4 space-y-3">
@@ -308,7 +311,7 @@ export function FilterBar({
         />
         <div className="flex items-center gap-3">
           {active && (
-            <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+            <span className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint">
               {resultCount} / {totalCount}
             </span>
           )}
@@ -350,49 +353,88 @@ export function FilterBar({
           </div>
         }
       >
-        <div className="space-y-4 pb-2">
-          <Field label="Sort by" htmlFor={`${idBase}-sort`}>
-            <Dropdown
-              id={`${idBase}-sort`}
-              options={sortOptions}
-              value={state.sort}
-              onChange={(v) => set({ sort: v })}
-              className="w-full"
-            />
-          </Field>
-          <Field label="Sector" htmlFor={`${idBase}-sector`}>
-            <Dropdown
-              id={`${idBase}-sector`}
-              options={sectorWithAll}
-              value={state.sector}
-              onChange={(v) => set({ sector: v })}
-              placeholder="All sectors"
-              className="w-full"
-            />
-          </Field>
-          <Field label="Type" htmlFor={`${idBase}-type`}>
-            <Dropdown
-              id={`${idBase}-type`}
-              options={typeWithAll}
-              value={state.type}
-              onChange={(v) => set({ type: v })}
-              placeholder="All types"
-              className="w-full"
-            />
-          </Field>
+        <div className="space-y-5 pb-2">
           {showOwner && (
-            <Field label="Owner" htmlFor={`${idBase}-owner`}>
-              <Dropdown
-                id={`${idBase}-owner`}
-                options={ownerOptions}
+            <section>
+              {/* Same small header as the ListGroups below. */}
+              <h3 className="chrome px-4 pb-1.5 text-xs font-medium uppercase tracking-wide text-faint">
+                Owner
+              </h3>
+              <Segmented
+                options={ownerOptions.map((o) => ({ key: o.value, label: o.label }))}
                 value={state.owner}
                 onChange={(v) => set({ owner: v })}
-                className="w-full"
+                label="Owner"
+                className="w-full [&>button]:flex-1"
               />
-            </Field>
+            </section>
           )}
+          <OptionGroup
+            header="Sort by"
+            options={sortOptions}
+            value={state.sort}
+            onChange={(v) => set({ sort: v })}
+          />
+          <OptionGroup
+            header="Sector"
+            options={sectorWithAll}
+            value={state.sector}
+            onChange={(v) => set({ sector: v })}
+          />
+          <OptionGroup
+            header="Type"
+            options={typeWithAll}
+            value={state.type}
+            onChange={(v) => set({ type: v })}
+          />
         </div>
       </Sheet>
     </div>
+  );
+}
+
+/**
+ * One single-choice filter inside the phone's Filter sheet: every option as a
+ * row, the chosen one checked. Picking applies at once (the sheet's Done just
+ * closes it), the same as the desktop dropdowns.
+ */
+function OptionGroup({
+  header,
+  options,
+  value,
+  onChange,
+}: {
+  header: string;
+  options: DropdownOption[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <ListGroup header={header}>
+      <div role="group" aria-label={header} className="divide-y divide-line">
+        {options.map((opt) => {
+          const selected = opt.value === value;
+          return (
+            <ListCell
+              key={opt.value || "all"}
+              title={opt.label}
+              onClick={() => {
+                if (selected) return;
+                haptic("light");
+                onChange(opt.value);
+              }}
+              trailing={
+                selected ? (
+                  <>
+                    <Check className="size-4 text-primary-dim" aria-hidden />
+                    <span className="sr-only">Selected</span>
+                  </>
+                ) : null
+              }
+            />
+          );
+        })}
+      </div>
+    </ListGroup>
   );
 }

@@ -50,7 +50,10 @@ export function StagesEditor({
 }) {
   const { pending, run } = useAction();
   const [openId, setOpenId] = useState<string | null>(null);
+  // The stage the phone confirm sheet is about. Kept after the sheet closes
+  // (only `removeOpen` flips) so its copy doesn't change while it slides away.
   const [removing, setRemoving] = useState<SprintStage | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
 
   function remove(stage: SprintStage) {
     run(() => removeStage(stage.id, sprintId), { success: "Stage removed." });
@@ -122,6 +125,8 @@ export function StagesEditor({
                   variant="ghost"
                   aria-label={`Remove ${stage.title}`}
                   confirmLabel="Removes its goals too"
+                  sheetTitle={`Remove “${stage.title}”?`}
+                  sheetMessage="Its goals are removed with it."
                   onConfirm={() => remove(stage)}
                   className="touch:hidden"
                 >
@@ -149,7 +154,10 @@ export function StagesEditor({
                       label: "Remove stage",
                       icon: <Trash2 />,
                       destructive: true,
-                      onSelect: () => setRemoving(stage),
+                      onSelect: () => {
+                        setRemoving(stage);
+                        setRemoveOpen(true);
+                      },
                     },
                   ]}
                 />
@@ -178,15 +186,15 @@ export function StagesEditor({
       </ol>
 
       <ConfirmSheet
-        open={removing !== null}
-        onClose={() => setRemoving(null)}
-        title={removing ? `Remove ${removing.title}?` : "Remove stage?"}
-        message="Its goals are removed too."
+        open={removeOpen}
+        onClose={() => setRemoveOpen(false)}
+        title={removing ? `Remove “${removing.title}”?` : "Remove stage?"}
+        message="Its goals are removed with it."
         confirmLabel="Remove stage"
         destructive
         onConfirm={() => {
           if (removing) remove(removing);
-          setRemoving(null);
+          setRemoveOpen(false);
         }}
       />
 

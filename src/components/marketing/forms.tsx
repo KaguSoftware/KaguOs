@@ -17,7 +17,8 @@ import {
 } from "@/lib/actions/marketing";
 import { CAMPAIGN_STATUS_OPTIONS, CHANNEL_OPTIONS } from "@/lib/options";
 import { POST_STATUS_LABELS } from "@/lib/posts";
-import { isTouchDevice } from "@/lib/use-touch";
+import { useDesktopFocus } from "@/components/work/desktop-focus";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 const CURRENCY_OPTIONS = [
   { value: "TRY", label: "TRY, Turkish lira" },
@@ -33,10 +34,12 @@ const ENGAGEMENT_OPTIONS = [
 
 export function NewClientForm() {
   const router = useRouter();
+  const push = usePendingPush();
   // The deliverables field only means something on a retainer, so it appears
   // when it does. Showing it greyed out for a project would be a question with
   // no right answer.
   const [engagement, setEngagement] = useState("retainer");
+  const nameRef = useDesktopFocus<HTMLInputElement>();
 
   return (
     <CreateForm
@@ -44,10 +47,10 @@ export function NewClientForm() {
       fieldLabels={{ name: "Name", brand_notes: "Brand notes" }}
       submitLabel="Create client"
       onCancel={() => router.back()}
-      onDone={() => router.push("/marketing")}
+      onDone={() => push("/marketing")}
     >
       <Field label="Name" htmlFor="client-name">
-        <Input id="client-name" name="name" maxLength={120} autoFocus={!isTouchDevice()} />
+        <Input id="client-name" name="name" maxLength={120} ref={nameRef} />
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -130,7 +133,9 @@ export function NewPostForm({
   defaultClientId?: string;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const [clientId, setClientId] = useState(defaultClientId ?? clients[0]?.id ?? "");
+  const nameRef = useDesktopFocus<HTMLInputElement>();
 
   // Only this client's campaigns — offering another client's would tie the
   // post to money that isn't theirs.
@@ -142,7 +147,7 @@ export function NewPostForm({
       fieldLabels={{ title: "Title", notes: "Notes" }}
       submitLabel="Add post"
       onCancel={() => router.back()}
-      onDone={() => router.push(`/marketing/clients/${clientId}`)}
+      onDone={() => push(`/marketing/clients/${clientId}`)}
     >
       <Field label="Client" htmlFor="post-client">
         <Dropdown
@@ -156,7 +161,7 @@ export function NewPostForm({
       </Field>
 
       <Field label="Title" htmlFor="post-title">
-        <Input id="post-title" name="title" maxLength={200} autoFocus={!isTouchDevice()} />
+        <Input id="post-title" name="title" maxLength={200} ref={nameRef} />
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -232,6 +237,7 @@ export function NewExpenseForm({
   defaultClientId?: string;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const [clientId, setClientId] = useState(defaultClientId ?? "");
 
   // General spend has no client, so campaigns only narrow once one is picked.
@@ -244,7 +250,7 @@ export function NewExpenseForm({
       submitLabel="Log expense"
       onCancel={() => router.back()}
       onDone={() =>
-        router.push(clientId ? `/marketing/clients/${clientId}?tab=budget` : "/marketing?tab=budget")
+        push(clientId ? `/marketing/clients/${clientId}?tab=budget` : "/marketing?tab=budget")
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -325,7 +331,9 @@ export function NewCampaignForm({
   defaultClientId?: string;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const [clientId, setClientId] = useState(defaultClientId ?? clients[0]?.id ?? "");
+  const nameRef = useDesktopFocus<HTMLInputElement>();
 
   return (
     <CreateForm
@@ -339,7 +347,7 @@ export function NewCampaignForm({
       }}
       submitLabel="Create campaign"
       onCancel={() => router.back()}
-      onDone={() => router.push(`/marketing/clients/${clientId}?tab=campaigns`)}
+      onDone={() => push(`/marketing/clients/${clientId}?tab=campaigns`)}
     >
       <Field label="Client" htmlFor="campaign-client">
         <Dropdown
@@ -352,7 +360,7 @@ export function NewCampaignForm({
       </Field>
 
       <Field label="Name" htmlFor="campaign-name">
-        <Input id="campaign-name" name="name" maxLength={160} autoFocus={!isTouchDevice()} />
+        <Input id="campaign-name" name="name" maxLength={160} ref={nameRef} />
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">

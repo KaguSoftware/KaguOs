@@ -15,6 +15,7 @@ import { UrlInput } from "@/components/ui/typed-inputs";
 import { nextPostStatus, POST_ADVANCE_LABEL } from "@/lib/posts";
 import { CHANNEL_OPTIONS } from "@/lib/options";
 import type { MarketingPost, MembersMap } from "@/lib/types";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 /**
  * The editable body of a post. Everything saves on commit rather than behind a
@@ -34,6 +35,7 @@ export function PostFields({
   canWrite: boolean;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const { pending, run } = useAction();
   const [notes, setNotes] = useState(post.notes ?? "");
   const [url, setUrl] = useState(post.url ?? "");
@@ -173,11 +175,13 @@ export function PostFields({
         <ConfirmButton
           size="sm"
           disabled={pending}
-          confirmLabel="Really delete this post?"
+          confirmLabel="Delete this post?"
+          sheetTitle={`Delete “${post.title}”?`}
+          sheetMessage="It comes off the board and the schedule for everyone."
           onConfirm={() =>
             run(() => deletePost(post.id), {
               success: "Post deleted.",
-              onSuccess: () => router.push(`/marketing/clients/${post.client_id}`),
+              onSuccess: () => push(`/marketing/clients/${post.client_id}`),
             })
           }
         >

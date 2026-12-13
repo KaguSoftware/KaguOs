@@ -94,7 +94,7 @@ const CURRENCY_OPTIONS = INVOICE_CURRENCIES.map((currency) => ({
 }));
 
 const LABEL =
-  "mb-1.5 block font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint";
+  "mb-1.5 block font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint";
 
 /**
  * A percentage as this panel writes it: trailing zeroes dropped, sign always
@@ -180,6 +180,7 @@ function TouchRowActions({
   last,
   openUrl,
   deleteTitle,
+  deleteMessage,
   onDelete,
 }: {
   title: string;
@@ -188,8 +189,10 @@ function TouchRowActions({
   first?: boolean;
   last?: boolean;
   openUrl?: string;
-  /** The confirm sheet's question, e.g. "Delete this invoice?". */
+  /** The confirm sheet's question, naming the row: Delete “Design”?. */
   deleteTitle: string;
+  /** One line on what goes with it. */
+  deleteMessage: string;
   onDelete: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -217,7 +220,7 @@ function TouchRowActions({
     <>
       <MoreButton
         className="ms-auto hidden touch:inline-flex"
-        label="More actions"
+        label={`Actions for ${title}`}
         title={title}
         disabled={pending}
         actions={actions}
@@ -226,7 +229,7 @@ function TouchRowActions({
         open={confirming}
         onClose={() => setConfirming(false)}
         title={deleteTitle}
-        message="The client stops seeing it straight away."
+        message={deleteMessage}
         confirmLabel="Delete"
         destructive
         onConfirm={onDelete}
@@ -251,6 +254,10 @@ function MilestoneEditor({
   onDone: () => void;
 }) {
   const { run, pending } = useAction();
+  // A phase takes its sub-phases with it (`on delete cascade`, 0078).
+  const milestoneDeleteMessage = milestone.parent_id
+    ? "The client stops seeing it straight away."
+    : "Any sub-phases go with it, and the client stops seeing them straight away.";
   const [status, setStatus] = useState(milestone.status);
   const [visible, setVisible] = useState(milestone.visible_to_client);
   const [title, setTitle] = useState(milestone.title);
@@ -443,6 +450,8 @@ function MilestoneEditor({
           size="sm"
           className="ml-auto touch:hidden"
           disabled={pending}
+          sheetTitle={`Delete “${milestone.title}”?`}
+          sheetMessage={milestoneDeleteMessage}
           onConfirm={() =>
             run(() => deleteMilestone(projectId, milestone.id), {
               success: "Milestone removed.",
@@ -460,7 +469,8 @@ function MilestoneEditor({
           onMove={(direction) => run(() => moveMilestone(projectId, milestone.id, direction))}
           first={first}
           last={last}
-          deleteTitle="Delete this phase?"
+          deleteTitle={`Delete “${milestone.title}”?`}
+          deleteMessage={milestoneDeleteMessage}
           onDelete={() =>
             run(() => deleteMilestone(projectId, milestone.id), {
               success: "Milestone removed.",
@@ -589,18 +599,18 @@ export function MilestonesPanel({
                           {phase.title}
                         </span>
                         {Number(phase.weight) > 0 && (
-                          <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-muted">
+                          <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-muted">
                             {pct(phase.weight)} of the build
                           </span>
                         )}
                         {steps.length > 0 && (
-                          <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+                          <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint">
                             {steps.filter((s) => s.status === "done").length}/
                             {steps.length} steps
                           </span>
                         )}
                       </span>
-                      <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+                      <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
                         {MILESTONE_STATUS_LABELS[phase.status]}
                         {` · ${pct(phase.completion)} done`}
                         {steps.length > 0 && " · rolled up"}
@@ -640,12 +650,12 @@ export function MilestonesPanel({
                               {step.title}
                             </span>
                             {Number(step.weight) > 0 && (
-                              <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
+                              <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint">
                                 {pct(step.weight)} of this phase
                               </span>
                             )}
                           </span>
-                          <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+                          <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
                             {MILESTONE_STATUS_LABELS[step.status]}
                             {` · ${pct(step.completion)} done`}
                             {step.target_on && ` · target ${step.target_on}`}
@@ -829,6 +839,8 @@ function InvoiceEditor({
           size="sm"
           className="ml-auto"
           disabled={pending}
+          sheetTitle={`Delete invoice “${invoice.number}”?`}
+          sheetMessage="The client stops seeing it straight away."
           onConfirm={() =>
             run(() => deleteInvoice(projectId, invoice.id), {
               success: "Invoice removed.",
@@ -908,7 +920,7 @@ export function InvoicesPanel({
                       {invoice.title ?? "—"}
                     </span>
                   </span>
-                  <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+                  <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
                     {formatMoney(invoice.amount, invoice.currency)} ·{" "}
                     {INVOICE_STATUS_LABELS[invoice.status]}
                     {invoice.due_on && ` · due ${invoice.due_on}`}
@@ -944,7 +956,7 @@ const NO_PHASE = "";
 /**
  * The phases a link may be filed under, as dropdown options.
  *
- * Sub-phases are indented rather than excluded: a TestFlight build usually
+ * Sub-phases are listed (under their phase's name) rather than excluded: a TestFlight build usually
  * belongs to "Booking end to end" and not to the whole mobile app, and a list
  * that only offered the four systems would make the producer file it a level
  * too high. Built from the tree so the order matches the panel above.
@@ -954,7 +966,9 @@ function phaseOptions(milestones: ProjectMilestone[]) {
   for (const { phase, steps } of milestoneTree(milestones)) {
     options.push({ value: phase.id, label: phase.title });
     for (const step of steps) {
-      options.push({ value: step.id, label: `— ${step.title}` });
+      // "Phase › Step": an indent glyph reads as noise in a native select or
+      // sheet, and leading spaces collapse there.
+      options.push({ value: step.id, label: `${phase.title} › ${step.title}` });
     }
   }
   return options;
@@ -1117,6 +1131,8 @@ function LinkEditor({
           size="sm"
           className="ml-auto touch:hidden"
           disabled={pending}
+          sheetTitle={`Delete “${link.label}”?`}
+          sheetMessage="The client stops seeing it straight away."
           onConfirm={() =>
             run(() => deleteProjectLink(projectId, link.id), {
               success: "Link removed.",
@@ -1135,7 +1151,8 @@ function LinkEditor({
           onMove={(direction) => run(() => moveProjectLink(projectId, link.id, direction))}
           first={first}
           last={last}
-          deleteTitle="Delete this link?"
+          deleteTitle={`Delete “${link.label}”?`}
+          deleteMessage="The client stops seeing it straight away."
           onDelete={() =>
             run(() => deleteProjectLink(projectId, link.id), {
               success: "Link removed.",
@@ -1234,14 +1251,14 @@ export function LinksPanel({
                       <span className="min-w-0 truncate text-[calc(13px*var(--text-scale,1))] text-ink">
                         {link.label}
                       </span>
-                      <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] text-muted">
+                      <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs text-muted">
                         {PROJECT_LINK_KIND_LABELS[link.kind]}
                       </span>
                     </span>
                     {/* The address in full rather than the host: this is the
                         page where somebody checks whether it is the right one,
                         and `truncate` keeps a long one from widening the row. */}
-                    <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
+                    <span className="block truncate font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs text-faint">
                       {link.url}
                       {phaseTitle && ` · ${phaseTitle}`}
                     </span>

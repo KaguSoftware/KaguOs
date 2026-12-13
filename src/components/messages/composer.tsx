@@ -22,6 +22,7 @@ import {
   MAX_IMAGES_PER_MESSAGE,
   MAX_IMAGE_BYTES,
   MAX_MESSAGE_LEN,
+  PANE_FOOT_PB,
 } from "@/lib/messages-shared";
 import { haptic } from "@/lib/native-bridge";
 import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
@@ -63,19 +64,6 @@ function readStored<T>(key: string | null): T | null {
     return null;
   }
 }
-
-/**
- * Bottom padding for whatever sits at the foot of the Messages pane (this
- * composer, or the thread's closed/blocked notice in its place).
- *
- * The pane already stops above the tab bar and the keyboard (messages/layout.tsx),
- * so all that is left is the home indicator, and only when nothing else covers
- * it: `--kb-safe` is 0px while the keyboard is up, and the tab bar (`--tabbar-h`,
- * safe area included) already sits over it when it is showing. With neither, the
- * full inset applies. On desktop every term is 0, which leaves the old 1rem.
- */
-export const PANE_FOOT_PB =
-  "pb-[max(1rem,calc(var(--kb-safe,env(safe-area-inset-bottom))-var(--tabbar-h,0px)))]";
 
 /** Tallest the box grows before it starts scrolling instead. */
 const MAX_HEIGHT_PX = 160;

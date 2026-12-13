@@ -7,7 +7,8 @@ import { Bell, Check, Trash2 } from "lucide-react";
 import { clearAll, markAllRead } from "@/lib/actions/notifications";
 import { useAction } from "@/lib/use-action";
 import { useIsTouch } from "@/lib/use-touch";
-import { Sheet } from "@/components/ui/sheet";
+import { isPlainClick, usePendingPush } from "@/components/shell/route-progress";
+import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
 import { buttonClasses, cn, formatRelative } from "@/lib/utils";
 import type { MembersMap, Notification } from "@/lib/types";
 
@@ -30,9 +31,14 @@ export function NotificationBell({
   align?: "left" | "right";
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const { run } = useAction();
   const touch = useIsTouch();
   const [open, setOpen] = useState(false);
+  // Touch: "Clear all" sits next to Done in the thumb zone and deletes every
+  // notification, so it asks first. Desktop's small "Clear" in the tray's
+  // header corner stays a single click, as it always was.
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   const unread = notifications.filter((n) => !n.read_at).length;
@@ -62,6 +68,18 @@ export function NotificationBell({
     if (next && unread > 0) {
       run(() => markAllRead(), { onSuccess: () => router.refresh() });
     }
+  }
+
+  // Following a notification closes the sheet or tray, which unmounts the
+  // link, so a <LinkPending /> inside it would drop the progress bar after
+  // the close animation. The bell stays mounted: it owns the pending push.
+  // Modified clicks (new tab or window) are left to the browser.
+  function follow(event: React.MouseEvent, href: string) {
+    if (isPlainClick(event)) {
+      event.preventDefault();
+      push(href);
+    }
+    setOpen(false);
   }
 
   function clear() {
@@ -103,7 +121,7 @@ export function NotificationBell({
               {notifications.length > 0 && (
                 <button
                   type="button"
-                  onClick={clear}
+                  onClick={() => setConfirmingClear(true)}
                   className={buttonClasses("danger", "md", "w-full text-base")}
                 >
                   <Trash2 className="size-4" aria-hidden />
@@ -129,6 +147,7 @@ export function NotificationBell({
             <ul className="divide-y divide-line border-y border-line">
               {notifications.map((n) => {
                 const actor = n.actor_id ? members[n.actor_id] : null;
+                const href = n.href;
                 const body = (
                   <>
                     {/* Unread is a dot as well as the tint: the tint alone is
@@ -159,11 +178,11 @@ export function NotificationBell({
                 );
                 return (
                   <li key={n.id}>
-                    {n.href ? (
+                    {href ? (
                       <Link
-                        href={n.href}
-                        onClick={() => setOpen(false)}
-                        className={cn(row, "chrome pressable transition-colors duration-150 active:bg-surface")}
+                        href={href}
+                        onClick={(event) => follow(event, href)}
+                        className={cn(row, "chrome pressable-row transition-colors duration-150 [--row-pressed:var(--surface)]")}
                       >
                         {body}
                       </Link>
@@ -175,6 +194,15 @@ export function NotificationBell({
               })}
             </ul>
           )}
+          <ConfirmSheet
+            open={confirmingClear}
+            onClose={() => setConfirmingClear(false)}
+            title="Clear all notifications?"
+            message="Every notification here is deleted, read or not."
+            confirmLabel="Clear all"
+            destructive
+            onConfirm={clear}
+          />
         </Sheet>
       ) : (
         open && (
@@ -209,6 +237,7 @@ export function NotificationBell({
               <ul className="max-h-96 divide-y divide-line overflow-y-auto">
                 {notifications.map((n) => {
                   const actor = n.actor_id ? members[n.actor_id] : null;
+                  const href = n.href;
                   const body = (
                     <div
                       className={cn(
@@ -227,8 +256,8 @@ export function NotificationBell({
                   );
                   return (
                     <li key={n.id}>
-                      {n.href ? (
-                        <Link href={n.href} onClick={() => setOpen(false)}>
+                      {href ? (
+                        <Link href={href} onClick={(event) => follow(event, href)}>
                           {body}
                         </Link>
                       ) : (

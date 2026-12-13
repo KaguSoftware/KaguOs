@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { Building2 } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -138,7 +139,16 @@ export function Overview({
       <Panel>
         <PanelHeader
           title="Clients"
-          summary="Each one opens its workspace: posts, schedule, budget, links."
+          summary={
+            <span className="md:hidden">
+              Each one opens its workspace: posts, schedule, budget, links.
+            </span>
+          }
+          action={
+            <span className="text-xs text-faint max-md:hidden">
+              Each one opens its workspace: posts, schedule, budget, links.
+            </span>
+          }
         />
         {visibleClients.length === 0 ? (
           <EmptyState
@@ -187,6 +197,7 @@ export function Overview({
                     <Badge tone={CLIENT_STATUS_TONE[client.status]}>
                       {client.status}
                     </Badge>
+                    <LinkPending />
                   </Link>
                 </li>
               );
@@ -198,7 +209,16 @@ export function Overview({
       <Panel>
         <PanelHeader
           title="This week"
-          summary="Publishes in the next 7 days, across every client."
+          summary={
+            <span className="md:hidden">
+              Publishes in the next 7 days, across every client.
+            </span>
+          }
+          action={
+            <span className="text-xs text-faint max-md:hidden">
+              Publishes in the next 7 days, across every client.
+            </span>
+          }
         />
         {thisWeek.length === 0 ? (
           <p className="px-4 py-5 text-[calc(13px*var(--text-scale,1))] text-faint">

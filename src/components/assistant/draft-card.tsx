@@ -80,7 +80,7 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{draft.preview.title}</h3>
+          <h3 className="text-[calc(15px*var(--text-scale,1))] font-semibold text-ink [overflow-wrap:anywhere]">{draft.preview.title}</h3>
           <p className="mt-0.5 text-xs text-faint">
             {draft.tool} · by {draft.createdBy.model === "claude" ? "Claude" : "Qwen"} · {time(draft.createdAt)}
           </p>
@@ -89,7 +89,7 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
       </header>
 
       {draft.taintedBy.length > 0 && (
-        <p className="mt-3 rounded-md border border-amber/25 bg-amber/10 px-3 py-2 text-[13px] text-amber" role="note">
+        <p className="mt-3 rounded-md border border-amber/25 bg-amber/10 px-3 py-2 text-[calc(13px*var(--text-scale,1))] text-amber" role="note">
           Written after reading {[...new Set(draft.taintedBy.map(sourceLabel))].join(", ")}. Outside text can try to steer
           the assistant, so read this closely.
         </p>
@@ -106,16 +106,16 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
             onChange={(e) => setPayloadText(e.target.value)}
             rows={Math.min(16, payloadText.split("\n").length + 1)}
             spellCheck={false}
-            className="mt-1 w-full rounded-md border border-line bg-raised p-2 font-mono text-[13px] text-ink touch:text-base focus:border-primary-dim focus:outline-none"
+            className="mt-1 w-full rounded-md border border-line bg-raised p-2 font-mono text-[calc(13px*var(--text-scale,1))] text-ink touch:text-base focus:border-primary-dim focus:outline-none"
           />
         </div>
       ) : (
         <>
           {draft.preview.body && (
-            <p className="mt-3 text-[15px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{draft.preview.body}</p>
+            <p className="mt-3 text-[calc(15px*var(--text-scale,1))] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{draft.preview.body}</p>
           )}
           {draft.preview.fields && draft.preview.fields.length > 0 && (
-            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[calc(13px*var(--text-scale,1))]">
               {draft.preview.fields.map((f) => (
                 <div key={f.label} className="contents">
                   <dt className="text-muted">{f.label}</dt>
@@ -127,9 +127,9 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
         </>
       )}
 
-      {draft.status === "failed" && draft.error && <p className="mt-3 text-[13px] text-danger">{draft.error}</p>}
+      {draft.status === "failed" && draft.error && <p className="mt-3 text-[calc(13px*var(--text-scale,1))] text-danger">{draft.error}</p>}
       {draft.status === "cancelled" && draft.cancelReason && (
-        <p className="mt-3 text-[13px] text-faint">Reason: {draft.cancelReason}</p>
+        <p className="mt-3 text-[calc(13px*var(--text-scale,1))] text-faint">Reason: {draft.cancelReason}</p>
       )}
 
       {isPending && !expired && canDecide && (
@@ -165,7 +165,7 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
                 maxLength={500}
                 aria-label="Why cancel"
                 enterKeyHint="done"
-                className="h-8 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-[13px] text-ink focus:border-primary-dim focus:outline-none touch:h-11 touch:basis-full touch:text-base"
+                className="h-8 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-[calc(13px*var(--text-scale,1))] text-ink focus:border-primary-dim focus:outline-none touch:h-11 touch:basis-full touch:text-base"
               />
               <Button variant="danger" size="sm" disabled={pending} onClick={() => run(() => cancelDraft(draft.id, reason))}>
                 Cancel draft

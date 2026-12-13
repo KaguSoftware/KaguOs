@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { DatePicker, type DatePickerLabels } from "@/components/ui/date-picker";
 import { Panel } from "@/components/ui/panel";
+import { ConfirmSheet } from "@/components/ui/sheet";
 import { ProgressMeter } from "@/components/portal/progress-meter";
 import { useAction } from "@/lib/use-action";
 import {
@@ -316,41 +317,91 @@ function MultiChips({
   );
 }
 
-/** Two-step delete for one line of a table — quiet enough to sit on every row. */
+/**
+ * Two-step delete for one line of a table — quiet enough to sit on every row.
+ *
+ * Desktop arms on the first click and removes on the second. On touch the
+ * first tap opens a confirm sheet that names the line instead: an armed
+ * button is easy to miss under a thumb, and the second tap lands wherever the
+ * button has moved to.
+ */
 function RemoveLine({
   onConfirm,
   label,
   remove,
-  sure,
+  armedLabel,
+  sheet,
 }: {
   onConfirm: () => void;
+  /** "line 2 of Menu items": the button's accessible name after `remove`. */
   label: string;
   remove: string;
-  sure: string;
+  /** Desktop's armed text, e.g. "Remove line?". */
+  armedLabel: string;
+  /** The touch confirm sheet: the question naming the line, what goes with
+      it, and its localized Cancel and screen-reader Close. */
+  sheet: { title: string; message: string; cancel: string; close: string };
 }) {
   const [armed, setArmed] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+
+  // Confirming in the sheet removes this line, and the sheet goes with it, so
+  // focus would fall to <body>. Hand it to the line above's Remove, or to the
+  // table's "Add line" for the first line. Done before the removal, while
+  // both are in the DOM; the sheet keeps focus that moved on purpose.
+  function focusNeighbour() {
+    const line = ref.current?.closest("li");
+    const target =
+      line?.previousElementSibling?.querySelector<HTMLElement>("[data-remove-line]") ??
+      line?.closest("[data-intake-table]")?.querySelector<HTMLElement>("[data-add-line]");
+    target?.focus({ preventScroll: true });
+  }
+
   return (
-    <button
-      type="button"
-      aria-label={armed ? `${sure} — ${label}` : `${remove} ${label}`}
-      onBlur={() => setArmed(false)}
-      onClick={() => {
-        if (!armed) {
-          setArmed(true);
-          return;
-        }
-        setArmed(false);
-        onConfirm();
-      }}
-      className={cn(
-        "chrome pressable inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[calc(13px*var(--text-scale,1))] touch:min-h-11 touch:px-3",
-        "transition-colors duration-150",
-        armed ? "text-danger" : "text-faint hover:text-danger"
-      )}
-    >
-      <Trash2 className="size-3.5" aria-hidden />
-      {armed ? sure : remove}
-    </button>
+    <>
+      <button
+        ref={ref}
+        type="button"
+        data-remove-line
+        aria-label={armed ? sheet.title : `${remove} ${label}`}
+        onBlur={() => setArmed(false)}
+        onClick={() => {
+          if (isTouchDevice()) {
+            setConfirming(true);
+            return;
+          }
+          if (!armed) {
+            setArmed(true);
+            return;
+          }
+          setArmed(false);
+          onConfirm();
+        }}
+        className={cn(
+          "chrome pressable inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[calc(13px*var(--text-scale,1))] touch:min-h-11 touch:px-3",
+          "transition-colors duration-150",
+          armed ? "text-danger" : "text-faint hover:text-danger"
+        )}
+      >
+        <Trash2 className="size-3.5" aria-hidden />
+        {armed ? armedLabel : remove}
+      </button>
+      <ConfirmSheet
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title={sheet.title}
+        message={sheet.message}
+        confirmLabel={remove}
+        cancelLabel={sheet.cancel}
+        closeLabel={sheet.close}
+        destructive
+        onConfirm={() => {
+          focusNeighbour();
+          onConfirm();
+        }}
+      />
+    </>
   );
 }
 
@@ -767,7 +818,7 @@ export function IntakeForm({
             )}
           </div>
         ) : (
-          <div className="mt-5">
+          <div className="mt-5" data-intake-table>
             {mine.length === 0 ? (
               <p
                 lang={
@@ -795,7 +846,15 @@ export function IntakeForm({
                       <RemoveLine
                         label={t.removeLineAria(index + 1, title)}
                         remove={t.remove}
-                        sure={t.removeSure}
+                        armedLabel={t.removeArmed}
+                        sheet={{
+                          // Isolated: an English card title inside an
+                          // Arabic question keeps its own direction.
+                          title: t.removeLineTitle(index + 1, isolate(title)),
+                          message: t.removeLineMessage,
+                          cancel: t.cancel,
+                          close: t.close,
+                        }}
                         onConfirm={() => removeLine(row)}
                       />
                     </div>
@@ -809,6 +868,7 @@ export function IntakeForm({
 
             <button
               type="button"
+              data-add-line
               onClick={() => addLine(card)}
               className={cn(
                 "mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-dashed border-line-strong px-3 py-3",
@@ -848,7 +908,7 @@ export function IntakeForm({
       >
         <span
           className={cn(
-            "grid size-5 shrink-0 place-items-center rounded-full border text-[calc(10px*var(--text-scale,1))] font-mono",
+            "grid size-5 shrink-0 place-items-center rounded-full border text-[calc(10px*var(--text-scale,1))] font-mono touch:size-6 touch:text-xs",
             finished
               ? "border-primary bg-primary text-primary-ink"
               : active
@@ -866,7 +926,7 @@ export function IntakeForm({
         </span>
         <span
           className={cn(
-            "shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums",
+            "shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums touch:text-xs",
             finished ? "text-primary-dim" : "text-faint"
           )}
         >
@@ -882,7 +942,7 @@ export function IntakeForm({
       {/* ---- Sticky status. The meter, the save state and where you are, kept
           in view for the whole pack — the single biggest thing the old
           all-on-one-page layout lost the moment you scrolled. */}
-      <div className="sticky top-[var(--header-h)] z-20 -mx-4 mb-6 md:top-0 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur-md md:-mx-8 md:px-8">
+      <div className="sticky top-[var(--header-h)] z-20 -mx-4 mb-6 md:top-0 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur-md max-md:border-line/70 max-md:bg-surface/80 max-md:backdrop-blur-xl max-md:backdrop-saturate-150 md:-mx-8 md:px-8">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           {/* `dir="auto"`, like every other staff-typed string in the portal:
               the name has no Arabic column, so on an Arabic page it is a Latin
@@ -950,7 +1010,7 @@ export function IntakeForm({
                   t.reviewTitle
                 )}
               </span>
-              <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
+              <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] text-faint touch:text-xs">
                 {t.stepOf(step + 1, reviewStep + 1)}
               </span>
             </summary>
@@ -961,7 +1021,7 @@ export function IntakeForm({
           </details>
 
           <div className="hidden lg:grid lg:gap-0.5">
-            <p className="mb-1 px-2.5 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+            <p className="mb-1 px-2.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
               {t.sections}
             </p>
             {pack.sections.map((_, i) => railItem(i))}
@@ -984,7 +1044,7 @@ export function IntakeForm({
                   >
                     {pick(locale, section.title, section.titleAr)}
                   </h2>
-                  <span className="ms-auto shrink-0 rounded-full border border-line px-2.5 py-0.5 font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
+                  <span className="ms-auto shrink-0 rounded-full border border-line px-2.5 py-0.5 font-mono text-[calc(11px*var(--text-scale,1))] text-faint touch:text-xs">
                     {t.weekShort(WEEK_NUM[section.due])}
                   </span>
                 </div>
@@ -1019,11 +1079,13 @@ export function IntakeForm({
               of the tab bar (`--tabbar-h` includes the home-indicator inset),
               so Next is under the thumb on every screen of a long section
               rather than at the end of it. It bleeds through the 16px gutter
-              like the sticky status at the top. While the keyboard is open
+              like the sticky status at the top, and both are drawn in the
+              bars' own material (the tab bar's translucent surface and
+              hairline), so they read as chrome rather than as page. While the keyboard is open
               the tab bar is gone and the visible area is short, so the bar
               un-pins and goes back to the end of the section instead of
               covering the field being typed in. */}
-          <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5 max-md:sticky max-md:bottom-[var(--tabbar-h)] max-md:z-10 max-md:-mx-4 max-md:mt-6 max-md:bg-bg/95 max-md:px-4 max-md:py-2 max-md:backdrop-blur-md max-md:[html[data-kb-open]_&]:static">
+          <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5 max-md:sticky max-md:bottom-[var(--tabbar-h)] max-md:z-10 max-md:-mx-4 max-md:mt-6 max-md:border-line/70 max-md:bg-surface/80 max-md:px-4 max-md:py-2 max-md:backdrop-blur-xl max-md:backdrop-saturate-150 max-md:[html[data-kb-open]_&]:static">
             <Button
               size="md"
               disabled={step === 0}

@@ -75,15 +75,21 @@ export function TabStrip<K extends string>({
     return () => ro.disconnect();
   }, [active, tabs]);
 
+  // Two boxes: the outer one draws the hairline and takes the caller's
+  // margins; the inner one scrolls. A scroller clips at its padding box, so
+  // the inner one reaches 4px past the tabs on every side (padding, cancelled
+  // by a negative margin, so nothing moves) to leave room for the global 2px
+  // focus ring, and its bottom reaches over the hairline so the underline can
+  // sit ON it, as it did before the strip scrolled.
   return (
+    <div className={cn("mb-5 border-b border-line", className)}>
     <div
       ref={listRef}
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "scrollbar-none relative mb-5 flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-line",
-        "data-[overflow]:[mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]",
-        className
+        "scrollbar-none relative -mx-1 -mb-1 -mt-1 flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1 pb-1 pt-1",
+        "data-[overflow]:[mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]"
       )}
     >
       {tabs.map((tab) => {
@@ -111,9 +117,10 @@ export function TabStrip<K extends string>({
       <span
         ref={barRef}
         aria-hidden
-        className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-0 rounded-full opacity-0 data-[ready]:transition-[transform,width] data-[ready]:duration-300 data-[ready]:ease-mac motion-reduce:transition-none"
+        className="pointer-events-none absolute bottom-[3px] left-0 h-0.5 w-0 rounded-full opacity-0 data-[ready]:transition-[transform,width] data-[ready]:duration-300 data-[ready]:ease-mac motion-reduce:transition-none"
         style={{ backgroundColor: CURRENT_ACCENT }}
       />
+    </div>
     </div>
   );
 }

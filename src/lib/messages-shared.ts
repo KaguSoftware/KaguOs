@@ -75,3 +75,20 @@ export function isChatImagePath(path: string, senderId: string) {
 
 /** Bound on a stored image dimension — a sane pixel count, not a client claim. */
 export const MAX_IMAGE_DIMENSION = 20000;
+
+/**
+ * Bottom padding for whatever sits at the foot of the Messages pane (the
+ * composer, or the thread's closed/blocked notice in its place).
+ *
+ * The pane already stops above the tab bar and the keyboard (messages/layout.tsx),
+ * so all that is left is the home indicator, and only when nothing else covers
+ * it: `--kb-safe` is 0px while the keyboard is up, and the tab bar (`--tabbar-h`,
+ * safe area included) already sits over it when it is showing. With neither, the
+ * full inset applies. On desktop every term is 0, which leaves the old 1rem.
+ *
+ * Here rather than in composer.tsx: that module is "use client", and a Server
+ * Component (the thread's loading.tsx) importing a plain value from one gets a
+ * client reference, not the string.
+ */
+export const PANE_FOOT_PB =
+  "pb-[max(1rem,calc(var(--kb-safe,env(safe-area-inset-bottom))-var(--tabbar-h,0px)))]";

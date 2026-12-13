@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmailInput } from "@/components/ui/typed-inputs";
+import { Segmented } from "@/components/ui/segmented";
 import type { AdminProject } from "@/components/admin/user-row";
 import {
     PROFILE_KINDS,
@@ -63,7 +64,7 @@ export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
             <Field
                 label="Temp password"
                 htmlFor="new-password"
-                hint="Share it with them privately — they change it in Account after first sign-in."
+                hint="Share it with them privately. They change it in Account after first sign-in."
             >
                 <Input
                     id="new-password"
@@ -80,10 +81,23 @@ export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
                     Role
                 </legend>
                 <input type="hidden" name="kind" value={kind} />
+                {/* Desktop keeps its hand-built group (Segmented's active weight
+                    and padding differ by a hair); the phone gets the shared
+                    Segmented, full width. Both drive the one hidden input. */}
+                <Segmented
+                    label="Account role"
+                    options={PROFILE_KINDS.map((option) => ({
+                        key: option,
+                        label: PROFILE_KIND_LABELS[option],
+                    }))}
+                    value={kind}
+                    onChange={setKind}
+                    className="w-full md:hidden [&>button]:flex-1"
+                />
                 <div
                     role="group"
                     aria-label="Account role"
-                    className="flex w-fit overflow-hidden rounded-md border border-line"
+                    className="flex w-fit overflow-hidden rounded-md border border-line max-md:hidden"
                 >
                     {PROFILE_KINDS.map((option) => (
                         <button
@@ -104,7 +118,7 @@ export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
                 </div>
                 <p className="mt-1.5 max-w-[70ch] text-[calc(13px*var(--text-scale,1))] text-faint">
                     {kind === "client"
-                        ? "Someone at a business you're building for. They get their project's input pack and nothing else — no sections, no chat, no team roster."
+                        ? "Someone at a business you're building for. They get their project's input pack and nothing else: no sections, no chat, no team roster."
                         : "Someone at Kagu. They belong to sections."}
                 </p>
             </fieldset>
@@ -144,7 +158,7 @@ export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
                             ))}
                         </div>
                         <p className="mt-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
-                            Sections are independent — tick exactly what they
+                            Sections are independent: tick exactly what they
                             should see. &ldquo;View only&rdquo; lets them read
                             the section without changing anything in it.
                         </p>
@@ -162,8 +176,7 @@ export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
                     {projects.length === 0 ? (
                         <p className="text-[calc(13px*var(--text-scale,1))] text-faint">
                             No projects exist yet. Create the project in Work
-                            first, then come back — you can also share it later
-                            from the row above.
+                            first, or share it later from their row above.
                         </p>
                     ) : (
                         <div className="grid gap-1.5 sm:grid-cols-2">
@@ -190,9 +203,9 @@ export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
                         </div>
                     )}
                     <p className="mt-1.5 max-w-[70ch] text-[calc(13px*var(--text-scale,1))] text-faint">
-                        Leave them all unticked if you&rsquo;re setting the
-                        account up ahead of time — an unassigned client sees an
-                        empty portal, not somebody else&rsquo;s project.
+                        Leave them all unticked to set the account up ahead of
+                        time. An unassigned client sees an empty portal, not
+                        somebody else&rsquo;s project.
                     </p>
                 </fieldset>
             )}

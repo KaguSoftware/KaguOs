@@ -25,12 +25,12 @@ export default async function UrgentPage() {
     <div className="mx-auto w-full max-w-2xl">
       <PageHeader title="Urgent" description="For things that can't wait. It buzzes Majed's phone." />
       {owner === null ? (
-        <p className="text-[13px] text-amber">Urgent alerts aren&rsquo;t set up yet.</p>
+        <p className="text-[calc(13px*var(--text-scale,1))] text-amber">Urgent alerts aren&rsquo;t set up yet.</p>
       ) : (
         <div className="space-y-8">
           <SendUrgentForm />
           <section aria-labelledby="sent">
-            <h2 id="sent" className="mb-3 text-[18px] font-semibold text-ink">Alerts you sent</h2>
+            <h2 id="sent" className="mb-3 text-[calc(18px*var(--text-scale,1))] font-semibold text-ink">Alerts you sent</h2>
             <UrgentAlertsList alerts={alerts} names={{ [ctx.userId]: me }} />
           </section>
         </div>

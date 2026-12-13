@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { requireSection } from "@/lib/data/session";
@@ -78,6 +79,7 @@ export default async function ContactPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All contacts
+        <LinkPending />
       </Link>
       <PageHeader
         back="/comms"
@@ -129,7 +131,7 @@ export default async function ContactPage({
         </Panel>
 
         <div>
-          <DeleteContactButton contactId={c.id} />
+          <DeleteContactButton contactId={c.id} name={c.name} />
         </div>
       </div>
     </>

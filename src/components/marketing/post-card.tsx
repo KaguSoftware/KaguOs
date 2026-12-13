@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { advancePost } from "@/lib/actions/marketing";
 import { useAction } from "@/lib/use-action";
@@ -57,6 +58,7 @@ export function PostCard({
             className="pressable text-sm font-medium break-words text-ink underline-offset-2 hover:text-primary-dim hover:underline"
           >
             {post.title}
+            <LinkPending />
           </Link>
         </div>
         {showStatus && (

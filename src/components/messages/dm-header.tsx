@@ -39,10 +39,10 @@ const LABEL: Record<LiveState, string> = {
  * a second header, eating ~90px of a chat that is all about vertical room. On
  * a phone the name, the back chevron (to /messages) and the ⋯ now live in the
  * nav bar through PageHeader, and the display header is hidden. Presence and
- * status text can't go into the bar (its title is a plain string), so they
- * stay as one quiet centred line just under it; the pane's height already
- * assumes only the nav bar above it, and this line is inside the pane. The ⋯
- * opens an ActionSheet, then a ConfirmSheet, instead of the popover.
+ * status text ride in the bar too, as its small second line (PageHeader
+ * `subtitle`), so nothing sits between the bar and the first message: the
+ * pane's height assumes only the nav bar above it. The ⋯ opens an
+ * ActionSheet, then a ConfirmSheet, instead of the popover.
  *
  * DESKTOP is the header it always was. On a touch tablet (md+, no hover) its ⋯
  * opens the same sheets as the phone.
@@ -75,25 +75,34 @@ export function DmHeader({
   const [confirming, setConfirming] = useState(false);
   const { run, pending } = useBlockToggle(partnerId, first, blocked);
 
-  const dot = (
-    <span
-      aria-hidden
-      className={cn(
-        "size-2 shrink-0 rounded-full ring-2 ring-offset-2 ring-offset-bg transition-colors duration-300 ease-mac",
-        DOT[state]
-      )}
-      style={{ ["--tw-ring-color" as string]: color }}
-    />
-  );
-
   return (
     <>
-      {/* Phone: the nav bar's title, back chevron and ⋯. md:hidden keeps the
-          PageHeader's own desktop block out of the desktop layout, which has
-          the display header below instead. */}
+      {/* Phone: the nav bar's title, presence line, back chevron and ⋯.
+          md:hidden keeps the PageHeader's own desktop block out of the desktop
+          layout, which has the display header below instead. */}
       <div className="md:hidden">
         <PageHeader
           title={statusEmoji ? `${name} ${statusEmoji}` : name}
+          // A former member's thread says so at its foot ("This conversation
+          // is closed…"), so a presence line would only repeat it.
+          subtitle={
+            former ? undefined : (
+              <>
+                {/* The dot sits beside the word it qualifies, as on desktop;
+                    a lighter ring than the display header's, for an 11px line. */}
+                <span
+                  aria-hidden
+                  className={cn(
+                    "me-1.5 inline-block size-1.5 rounded-full align-middle ring-1 ring-offset-1 ring-offset-surface transition-colors duration-300 ease-mac",
+                    DOT[state]
+                  )}
+                  style={{ ["--tw-ring-color" as string]: color }}
+                />
+                {LABEL[state]}
+                {statusText && <span> · {statusText}</span>}
+              </>
+            )
+          }
           back="/messages"
           actions={
             <NavAction
@@ -104,17 +113,6 @@ export function DmHeader({
             />
           }
         />
-        {/* A former member's thread says so at its foot ("This conversation
-            is closed…"), so the line would only repeat it. */}
-        {!former && (
-          <p className="flex min-w-0 items-center justify-center gap-2 pb-1 pt-2 text-[calc(12px*var(--text-scale,1))] text-faint">
-            {dot}
-            <span className="truncate">
-              {LABEL[state]}
-              {statusText && <span> · {statusText}</span>}
-            </span>
-          </p>
-        )}
       </div>
 
       {/* Desktop (and touch tablets): the display header. */}
@@ -134,7 +132,16 @@ export function DmHeader({
               )}
             </h1>
             <p className="mt-1.5 flex min-w-0 items-center gap-2 text-[calc(12px*var(--text-scale,1))] text-faint">
-              {!former && dot}
+              {!former && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-2 shrink-0 rounded-full ring-2 ring-offset-2 ring-offset-bg transition-colors duration-300 ease-mac",
+                    DOT[state]
+                  )}
+                  style={{ ["--tw-ring-color" as string]: color }}
+                />
+              )}
               <span className="truncate">
                 {former ? (
                   "No longer on the work team. You can still read this."

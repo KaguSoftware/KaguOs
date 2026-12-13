@@ -245,7 +245,7 @@ function SystemColumn({
           label={system.progressAria}
         />
         {system.shareLabel && (
-          <p className="mt-1.5 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint rtl:font-sans">
+          <p className="mt-1.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint rtl:font-sans">
             {system.shareLabel}
           </p>
         )}
@@ -478,14 +478,14 @@ function StepBody({
           <Badge tone="amber">{labels.late}</Badge>
         )}
         {subject.shareLabel && (
-          <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint rtl:font-sans">
+          <span className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint rtl:font-sans">
             {subject.shareLabel}
           </span>
         )}
         {step?.dateLine && (
           <span
             className={cn(
-              "font-mono text-[calc(11px*var(--text-scale,1))] rtl:font-sans",
+              "font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs rtl:font-sans",
               step.status === "done"
                 ? "text-primary-dim"
                 : step.late

@@ -17,6 +17,7 @@ import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
 import { NumberInput } from "@/components/ui/number-input";
 import { isTouchDevice } from "@/lib/use-touch";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 const TYPE_OPTIONS = [
   { value: "income", label: "Incoming", hint: "Money coming in" },
@@ -64,6 +65,7 @@ export function NewTransactionForm({
   transaction?: Transaction;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   return (
     <CreateForm
       action={transaction ? updateTransaction : createTransaction}
@@ -75,7 +77,7 @@ export function NewTransactionForm({
       }}
       submitLabel={transaction ? "Save transaction" : "Record transaction"}
       onCancel={() => router.back()}
-      onDone={() => router.push("/management/finance")}
+      onDone={() => push("/management/finance")}
     >
       {transaction && <input type="hidden" name="id" value={transaction.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -156,6 +158,7 @@ export function NewTransactionForm({
 
 export function NewRecurringForm({ item }: { item?: RecurringItem }) {
   const router = useRouter();
+  const push = usePendingPush();
   // A new item starts in its name, on desktop only: on a phone a focused
   // field pops the keyboard over the form before anyone asked to type.
   const nameRef = useRef<HTMLInputElement>(null);
@@ -174,7 +177,7 @@ export function NewRecurringForm({ item }: { item?: RecurringItem }) {
       }}
       submitLabel={item ? "Save recurring item" : "Add recurring item"}
       onCancel={() => router.back()}
-      onDone={() => router.push("/management/finance")}
+      onDone={() => push("/management/finance")}
     >
       {item && <input type="hidden" name="id" value={item.id} />}
       <div className="grid gap-4 sm:grid-cols-2">

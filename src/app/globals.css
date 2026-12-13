@@ -504,17 +504,29 @@ html {
    * (e.g. an open dropdown) never pops the scrollbar in and shifts the whole
    * UI left. The space is allocated whether or not the bar is visible. */
   scrollbar-gutter: stable;
-  /* No double-tap-to-zoom delay; taps fire immediately. Pinch zoom is off at
-   * the viewport level (see layout.tsx). */
-  touch-action: manipulation;
+  /* Page zoom off: `pan-x pan-y` allows scrolling in both directions and
+   * nothing else, so neither pinch nor double-tap zooms the page (and taps
+   * fire with no double-tap delay). iOS Safari ignores the viewport's
+   * user-scalable=no, so this and shell/zoom-lock.tsx are what actually turn
+   * zoom off there. Descendants can only narrow it: `touch-none` surfaces
+   * (sheet grabbers and backdrop, toast swipe, the lightbox stage with its own
+   * pinch, drag handles) keep handling gestures themselves; horizontal strips
+   * still pan-x; pull-to-refresh still gets its pan-y touches. */
+  touch-action: pan-x pan-y;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 
+/* No rubber-band / pull-to-refresh bounce at the document edge. Only the
+ * root element's value applies to the viewport, so it has to be on <html>;
+ * body keeps it for browsers that propagate it from there. */
+html {
+  overscroll-behavior-y: none;
+}
+
 body {
   background: var(--bg);
-  /* No rubber-band / pull-to-refresh bounce at the document edge. */
   overscroll-behavior-y: none;
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
@@ -651,6 +663,22 @@ h3 {
       &:active {
         transform: none;
       }
+    }
+  }
+}
+
+/* Pressed state for full-width rows (ListCell, sheet rows): iOS only
+ * highlights a row's background, it never shrinks or dims it the way
+ * `pressable` does buttons. Touch-only. The highlight lands instantly on
+ * press; letting go fades it with whatever transition the row already has
+ * (transition-colors on ListCell and sheetRowClass). Nothing moves, so it is
+ * the same under prefers-reduced-motion. A row on a raised surface (a sheet)
+ * sets `--row-pressed` to a fill that reads against it. */
+@utility pressable-row {
+  @media (hover: none) {
+    &:active {
+      background-color: var(--row-pressed, var(--raised));
+      transition-duration: 0s;
     }
   }
 }

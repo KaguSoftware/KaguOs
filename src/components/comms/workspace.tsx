@@ -53,6 +53,7 @@ export function CommsWorkspace({
     <>
       <PageHeader
         title="Kagu Comms"
+        phoneTitle="Comms"
         description="Who we talk to outside, and what we said to each other inside."
         actions={
           action ? (

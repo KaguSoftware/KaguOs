@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import {
   Bug,
   CalendarDays,
@@ -137,6 +138,7 @@ export function ActivityFeed({
                         {meta.verb} · {formatRelative(item.at)}
                       </span>
                     </span>
+                    <LinkPending />
                   </Link>
                 </li>
               );
@@ -177,7 +179,7 @@ function FilterChip({
       onClick={onClick}
       style={on && accent ? { backgroundColor: accentMix(accent, 16) } : undefined}
       className={cn(
-        "pressable chrome rounded-md px-2 py-0.5 text-[calc(11px*var(--text-scale,1))] transition-colors duration-150 touch:min-h-11 touch:px-3",
+        "pressable chrome rounded-md px-2 py-0.5 text-[calc(11px*var(--text-scale,1))] transition-colors duration-150 touch:min-h-11 touch:px-3 touch:text-xs",
         on
           ? cn("text-ink", !accent && "bg-raised")
           : "text-faint hover:bg-raised/60 hover:text-muted"

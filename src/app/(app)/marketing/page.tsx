@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Plus, Receipt } from "lucide-react";
+import { Plus, Receipt, type LucideIcon } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { LinkButton } from "@/components/ui/link-button";
 import { TabbedPanels } from "@/components/shell/tabbed-panels";
+import { NavAction } from "@/components/shell/page-header";
 import { Overview } from "@/components/marketing/overview";
 import { ClientList } from "@/components/marketing/client-list";
 import { Schedule } from "@/components/marketing/schedule";
@@ -21,6 +22,26 @@ import type {
 } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Marketing" };
+
+/**
+ * A tab's "New …" verb in both shapes. Desktop keeps the button it has always
+ * had (a 16px icon, so not a NavAction's 14px); a phone gets the 44px icon in
+ * the nav bar. Each shape is hidden on the other's breakpoint, so it shows
+ * once on each.
+ */
+function headerVerb(href: string, label: string, Icon: LucideIcon) {
+  return (
+    <>
+      <span className="contents md:hidden">
+        <NavAction href={href} label={label} icon={<Icon />} />
+      </span>
+      <LinkButton href={href} variant="primary" className="max-md:hidden">
+        <Icon className="size-4" aria-hidden />
+        {label}
+      </LinkButton>
+    </>
+  );
+}
 
 /**
  * THE MARKETING DASHBOARD — rebuilt 2026-08-21, second pass.
@@ -94,12 +115,7 @@ export default async function MarketingPage() {
   const clientNames: Record<string, string> = {};
   for (const c of clientRows) clientNames[c.id] = c.name;
 
-  const newPost = writable && (
-    <LinkButton href="/marketing/new-post" variant="primary">
-      <Plus className="size-4" aria-hidden />
-      New post
-    </LinkButton>
-  );
+  const newPost = writable && headerVerb("/marketing/new-post", "New post", Plus);
 
   return (
     <Suspense>
@@ -114,13 +130,14 @@ export default async function MarketingPage() {
       />
       <TabbedPanels
         title="Marketing"
+        phoneTitle="Marketing"
         description="The clients, what's going out for them, and what it costs."
         ariaLabel="Marketing subsections"
         panels={[
           {
             key: "general",
             label: "General",
-            action: newPost,
+            actions: newPost,
             content: (
               <Overview
                 clients={clientRows}
@@ -136,18 +153,13 @@ export default async function MarketingPage() {
           {
             key: "clients",
             label: "Clients",
-            action: writable && (
-              <LinkButton href="/marketing/clients/new" variant="primary">
-                <Plus className="size-4" aria-hidden />
-                New client
-              </LinkButton>
-            ),
+            actions: writable && headerVerb("/marketing/clients/new", "New client", Plus),
             content: <ClientList clients={clientRows} posts={postRows} />,
           },
           {
             key: "schedule",
             label: "Schedule",
-            action: newPost,
+            actions: newPost,
             content: (
               <Schedule
                 posts={postRows}
@@ -160,12 +172,7 @@ export default async function MarketingPage() {
           {
             key: "budget",
             label: "Budget",
-            action: writable && (
-              <LinkButton href="/marketing/new-expense" variant="primary">
-                <Receipt className="size-4" aria-hidden />
-                Log expense
-              </LinkButton>
-            ),
+            actions: writable && headerVerb("/marketing/new-expense", "Log expense", Receipt),
             content: (
               <BudgetPanel
                 transactions={transactions as Transaction[]}

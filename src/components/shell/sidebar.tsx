@@ -37,6 +37,7 @@ import { NotificationBell } from "@/components/shell/notification-bell";
 import { SidebarPresence } from "@/components/shell/sidebar-presence";
 import { NavBar } from "@/components/shell/nav-bar";
 import { TabBar } from "@/components/shell/tab-bar";
+import { LinkPending, RouteProgress } from "@/components/shell/route-progress";
 import type { MembersMap, Notification, PresencePerson } from "@/lib/types";
 
 // The destinations (NAV, ADMIN_ITEM, ASSISTANT_ITEM, URGENT_ITEM) and the
@@ -105,6 +106,7 @@ function NavLink({
           />
         )}
       </span>
+      <LinkPending />
       {/* Labels rise out of their row in turn on first paint and on every
           expand — the rail persists across navigations, so never per click. */}
       {!collapsed && (
@@ -189,7 +191,8 @@ export function Sidebar({
       commit();
     }
   }, []);
-  const railAccent = accentForPath(pathname) ?? "dashboard";
+  const pathAccent = accentForPath(pathname);
+  const railAccent = pathAccent ?? "dashboard";
 
   // The phone tabs remember the last section used in Build and in Business.
   // Adopted DURING RENDER as the path enters one, not in an effect, so the tab
@@ -241,8 +244,8 @@ export function Sidebar({
         >
           <Link
             href="/"
-            aria-label="KaguOs — go to dashboard"
-            title={collapsed ? "KaguOs — go to dashboard" : undefined}
+            aria-label="KaguOs: go to dashboard"
+            title={collapsed ? "KaguOs: go to dashboard" : undefined}
             className="flex items-center gap-2.5 rounded-md transition-opacity duration-150 hover:opacity-80"
           >
             <Logo size={24} />
@@ -355,8 +358,8 @@ export function Sidebar({
         >
           <Link
             href="/account"
-            aria-label={`Account — ${name || email}`}
-            title={collapsed ? `${name || email} — account` : undefined}
+            aria-label={`Account, ${name || email}`}
+            title={collapsed ? `${name || email}, account` : undefined}
             className={cn(
               "rounded-md transition-colors duration-150 hover:bg-raised",
               collapsed
@@ -410,6 +413,12 @@ export function Sidebar({
         canStatus={canStatus}
       />
       <TabBar pathname={pathname} tabs={tabs} unreadMessages={unreadMessages} />
+      {/* The one navigation progress bar, phone and desktop. There are no
+          bar-only loading.tsx files: the previous screen stays up until the
+          next is ready, and this lights while a link or the switcher is
+          pending (see route-progress.tsx). Mounted here, outside the content
+          column, so it takes the route's accent from the path. */}
+      <RouteProgress color={pathAccent ? accentVar(pathAccent) : undefined} />
     </>
   );
 }

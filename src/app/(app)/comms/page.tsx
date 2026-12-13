@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { Plus, Users } from "lucide-react";
 import { requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
@@ -250,6 +251,7 @@ function ContactGroup({
                   <Badge tone={CONTACT_STATUS_TONE[c.status]}>
                     {CONTACT_STATUS_LABEL[c.status]}
                   </Badge>
+                  <LinkPending />
                 </Link>
               </li>
             );

@@ -31,6 +31,7 @@ import { Button, ConfirmButton } from "@/components/ui/button";
 import { EmailInput, UrlInput } from "@/components/ui/typed-inputs";
 import { useAction } from "@/lib/use-action";
 import { isTouchDevice } from "@/lib/use-touch";
+import { useDesktopFocus } from "@/components/work/desktop-focus";
 import { formatDate } from "@/lib/utils";
 import type {
   Contact,
@@ -122,6 +123,7 @@ export function NewContactForm({
   members: { id: string; name: string }[];
 }) {
   const router = useRouter();
+  const nameRef = useDesktopFocus<HTMLInputElement>();
   return (
     <CreateForm
       action={createContact}
@@ -130,7 +132,7 @@ export function NewContactForm({
       onCancel={() => router.back()}
     >
       <Field label="Name" htmlFor="c-name">
-        <Input id="c-name" name="name" maxLength={160} autoFocus={!isTouchDevice()} />
+        <Input id="c-name" name="name" maxLength={160} ref={nameRef} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Company" htmlFor="c-company">
@@ -324,6 +326,8 @@ export function ContactLinks({
               <ConfirmButton
                 size="sm"
                 confirmLabel="Delete?"
+                sheetTitle={`Delete “${l.label}”?`}
+                sheetMessage="The link comes off this contact. The page it points to stays as it is."
                 disabled={pending}
                 onConfirm={() =>
                   run(() => deleteContactLink(l.id, contactId), {
@@ -431,6 +435,8 @@ export function ContactInteractions({
                         variant="ghost"
                         size="sm"
                         confirmLabel="Delete this interaction?"
+                        sheetTitle={`Delete the ${meta.label.toLowerCase()} on ${formatDate(it.happened_on)}?`}
+                        sheetMessage="It comes off this contact's history for everyone."
                         disabled={pending}
                         aria-label="Delete interaction"
                         className="-my-1 h-8 min-w-8 px-2 text-faint hover:text-danger touch:size-11 touch:px-0"
@@ -509,12 +515,20 @@ export function ContactInteractions({
   );
 }
 
-export function DeleteContactButton({ contactId }: { contactId: string }) {
+export function DeleteContactButton({
+  contactId,
+  name,
+}: {
+  contactId: string;
+  name: string;
+}) {
   const { pending, run } = useAction();
   return (
     <ConfirmButton
       size="sm"
-      confirmLabel="Really delete this contact?"
+      confirmLabel="Delete this contact?"
+      sheetTitle={`Delete “${name}”?`}
+      sheetMessage="Their links and interaction history go with them."
       disabled={pending}
       onConfirm={() => run(() => deleteContact(contactId))}
     >

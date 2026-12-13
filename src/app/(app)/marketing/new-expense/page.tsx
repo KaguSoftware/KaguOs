@@ -38,7 +38,7 @@ export default async function NewExpensePage({
   return (
     <CreatePage
       title="Log a marketing expense"
-      hint="Money spent from pocket — gear, boosts, freelancers. It lands in the company ledger with a marketing tag, so Finance and Budget always agree."
+      hint="Money spent from pocket: gear, boosts, freelancers. It lands in the company ledger with a marketing tag, so Finance and Budget always agree."
     >
       <NewExpenseForm
         clients={clients as { id: string; name: string }[]}

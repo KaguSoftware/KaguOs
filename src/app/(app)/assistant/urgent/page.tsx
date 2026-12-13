@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function AssistantUrgentPage() {
   const ctx = await requireAssistantPage();
   const owner = await isAssistantOwner();
-  if (owner === null) return <p className="text-[13px] text-amber">Urgent alerts aren&rsquo;t set up yet: the database migration hasn&rsquo;t been applied.</p>;
+  if (owner === null) return <p className="text-[calc(13px*var(--text-scale,1))] text-amber">Urgent alerts aren&rsquo;t set up yet: the database migration hasn&rsquo;t been applied.</p>;
 
   const [marks, alerts, members] = await Promise.all([
     owner ? urgentMarks() : Promise.resolve([]),
@@ -26,18 +26,18 @@ export default async function AssistantUrgentPage() {
     <div className="space-y-8">
       {owner ? (
         <section aria-labelledby="marked">
-          <h2 id="marked" className="mb-1 text-[18px] font-semibold text-ink">Marked urgent</h2>
-          <p className="mb-3 text-[13px] text-faint">When someone else changes one of these, your phone buzzes.</p>
+          <h2 id="marked" className="mb-1 text-[calc(18px*var(--text-scale,1))] font-semibold text-ink">Marked urgent</h2>
+          <p className="mb-3 text-[calc(13px*var(--text-scale,1))] text-faint">When someone else changes one of these, your phone buzzes.</p>
           <UrgentMarksList marks={marks} />
         </section>
       ) : (
         <section aria-labelledby="send">
-          <h2 id="send" className="mb-3 text-[18px] font-semibold text-ink">Send Majed an urgent alert</h2>
+          <h2 id="send" className="mb-3 text-[calc(18px*var(--text-scale,1))] font-semibold text-ink">Send Majed an urgent alert</h2>
           <SendUrgentForm />
         </section>
       )}
       <section aria-labelledby="alerts">
-        <h2 id="alerts" className="mb-3 text-[18px] font-semibold text-ink">{owner ? "Urgent pushes" : "Alerts you sent"}</h2>
+        <h2 id="alerts" className="mb-3 text-[calc(18px*var(--text-scale,1))] font-semibold text-ink">{owner ? "Urgent pushes" : "Alerts you sent"}</h2>
         <UrgentAlertsList alerts={alerts} names={names} />
       </section>
     </div>

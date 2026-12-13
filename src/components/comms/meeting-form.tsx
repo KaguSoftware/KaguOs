@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MultiDropdown } from "@/components/ui/dropdown";
 import { saveMeeting } from "@/lib/actions/comms";
-import { isTouchDevice } from "@/lib/use-touch";
+import { useDesktopFocus } from "@/components/work/desktop-focus";
 import { todayInIstanbul } from "@/lib/utils";
 import type { CommsMeeting } from "@/lib/types";
 
@@ -28,6 +28,7 @@ export function MeetingForm({
   // MultiDropdown is controlled and contributes nothing to FormData, so the
   // picked ids are mirrored into hidden inputs below.
   const [attendees, setAttendees] = useState<string[]>(meeting?.attendees ?? []);
+  const titleRef = useDesktopFocus<HTMLInputElement>();
 
   return (
     <CreateForm
@@ -44,7 +45,7 @@ export function MeetingForm({
           name="title"
           maxLength={200}
           defaultValue={meeting?.title ?? ""}
-          autoFocus={!isTouchDevice()}
+          ref={titleRef}
           enterKeyHint="next"
         />
       </Field>

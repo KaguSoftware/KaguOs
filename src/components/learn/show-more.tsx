@@ -72,7 +72,7 @@ export function ShowMore({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="chrome pressable -mx-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-1 text-xs text-faint hover:text-muted touch:min-h-11"
+        className="chrome pressable -mx-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-1 text-xs text-faint transition-colors duration-150 hover:text-muted touch:min-h-11"
       >
         <ChevronDown
           aria-hidden
@@ -111,7 +111,7 @@ export function MoreMark({
       aria-label={label}
       title={label}
       onClick={onToggle}
-      className="chrome pressable flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-faint hover:bg-raised/60 hover:text-muted touch:size-11"
+      className="chrome pressable flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-faint transition-colors duration-150 hover:bg-raised/60 hover:text-muted touch:size-11"
     >
       <ChevronDown
         aria-hidden

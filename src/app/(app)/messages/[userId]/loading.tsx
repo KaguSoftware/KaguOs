@@ -1,13 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/shell/page-header";
-
-/**
- * composer.tsx's PANE_FOOT_PB, copied: that module is "use client", and a
- * Server Component importing a plain value from one gets a client reference,
- * not the string. Keep the two in step.
- */
-const PANE_FOOT_PB =
-  "pb-[max(1rem,calc(var(--kb-safe,env(safe-area-inset-bottom))-var(--tabbar-h,0px)))]";
+import { PANE_FOOT_PB } from "@/lib/messages-shared";
 
 /** Widths that read as conversation rather than as a list of equal blocks. */
 const BUBBLES: { mine: boolean; w: string }[] = [
@@ -23,10 +16,12 @@ const BUBBLES: { mine: boolean; w: string }[] = [
 /**
  * The thread pane while it loads.
  *
- * Before this existed the segment fell through to `(app)/loading.tsx`, which is
- * deliberately generic — a page header plus three big blocks, i.e. the shape of
- * the dashboard. So opening a chat, and every switch between chats, flashed a
- * silhouette that looked nothing like the thing arriving. Because the
+ * The team app has no generic loading file any more (elsewhere the previous
+ * screen stays up and the shell's progress bar shows the wait; see
+ * shell/route-progress.tsx). This segment keeps its own boundary because a
+ * thread switch should show the thread's shape at once rather than hold the
+ * old conversation on screen. When it was added, the fallback it replaced was
+ * the app-wide generic one, shaped like the dashboard. Because the
  * conversation list now lives in the layout, this boundary replaces only the
  * right-hand pane and the list beside it never blinks.
  *
@@ -34,7 +29,8 @@ const BUBBLES: { mine: boolean; w: string }[] = [
  * chevron are in the nav bar), so neither does this: the nav bar already shows
  * the back chevron while it loads, so the bar doesn't jump when the name lands,
  * and the bubbles start right under it. The composer block pads like the real
- * one (PANE_FOOT_PB, above), so the foot doesn't shift either.
+ * one (PANE_FOOT_PB, shared with the composer), so the foot doesn't shift
+ * either.
  */
 export default function Loading() {
   return (

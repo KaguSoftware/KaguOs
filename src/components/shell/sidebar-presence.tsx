@@ -3,12 +3,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { MessageCircle, Phone, Smile, X } from "lucide-react";
+import { LinkPending, isPlainClick, usePendingPush } from "@/components/shell/route-progress";
+import { Check, MessageCircle, Phone, Smile, X } from "lucide-react";
 import { updateMyStatus } from "@/lib/actions/account";
 import { Input } from "@/components/ui/input";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { ListCell, ListGroup } from "@/components/ui/list-cell";
 import { useAction } from "@/lib/use-action";
 import { useLivePresence, type LiveState } from "@/lib/use-live-presence";
 import { useScrollLock } from "@/lib/use-scroll-lock";
@@ -386,7 +388,37 @@ function StatusModal({ open, me, now, pending, onSet, onClose }: EditorProps) {
         <PresenceRow person={previewPerson(me, draft, now)} live="online" now={now} label="You" />
       </div>
 
-      {/* Presets. */}
+      {/* Presets. Touch (the sheet): an iOS grouped list, one row per status
+          with its emoji leading and a check on the selected one; a 3×3 grid
+          of identical tiles read as decoration rather than a choice.
+          Desktop keeps the compact grid in its modal. */}
+      {touch ? (
+        <ListGroup header="Status">
+          {PRESET_CHIPS.map((kind) => {
+            const selected = draft.kind === kind;
+            return (
+              <ListCell
+                key={kind}
+                onClick={() => pickPreset(kind)}
+                leading={
+                  <span className="w-6 text-center text-xl leading-none" aria-hidden>
+                    {STATUS_PRESETS[kind].emoji}
+                  </span>
+                }
+                title={STATUS_PRESETS[kind].label}
+                trailing={
+                  selected ? (
+                    <>
+                      <Check className="size-5 text-primary-dim" aria-hidden />
+                      <span className="sr-only">Selected</span>
+                    </>
+                  ) : undefined
+                }
+              />
+            );
+          })}
+        </ListGroup>
+      ) : (
       <div>
         <p className="mb-2 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
           Status
@@ -420,6 +452,7 @@ function StatusModal({ open, me, now, pending, onSet, onClose }: EditorProps) {
           })}
         </div>
       </div>
+      )}
 
       {/* Custom emoji + note — typing here promotes the draft to a custom status. */}
       <div>
@@ -805,6 +838,7 @@ function TeammateRow({
         aria-label={`Message ${person.name}`}
       >
         <PresenceRow person={person} live={live} now={now} />
+        <LinkPending />
       </Link>
 
       {rect &&
@@ -1149,6 +1183,9 @@ export function TeamSheet({
 }) {
   const live = useLivePresence(meId);
   const [now] = useState(() => Date.now());
+  // A row closes the sheet as it navigates. The sheet stays mounted (closed)
+  // while the chat loads, so it owns the pending push for the progress bar.
+  const push = usePendingPush();
 
   const stateOf = (id: string): LiveState => live[id] ?? "offline";
   const sorted = [...people].sort(
@@ -1240,7 +1277,13 @@ export function TeamSheet({
               ) : (
                 <Link
                   href={`/messages/${p.id}`}
-                  onClick={onClose}
+                  onClick={(event) => {
+                    if (isPlainClick(event)) {
+                      event.preventDefault();
+                      push(`/messages/${p.id}`);
+                    }
+                    onClose();
+                  }}
                   className={cn(row, "chrome pressable transition-colors duration-150 hover:bg-surface active:bg-surface")}
                 >
                   {body}

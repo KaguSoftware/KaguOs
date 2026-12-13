@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { LinkPending } from "@/components/shell/route-progress";
 import { CURRENT_ACCENT } from "@/lib/section-accent";
 import { buttonClasses, cn, type ButtonVariant } from "@/lib/utils";
 
@@ -35,6 +36,10 @@ export function PageHeader({
   actions,
   back,
   text,
+  phoneTitle,
+  phoneDescription,
+  subtitle,
+  titleLeading,
 }: {
   title: string;
   description?: string;
@@ -54,10 +59,26 @@ export function PageHeader({
       case. Fixed titles ("Kagu Work", "Admin") are UPPERCASE: the casing rule
       in DESIGN.md → Typography. */
   text?: boolean;
+  /** Phone nav bar only: shown there instead of `title` (Home's greeting).
+      The desktop title is unaffected. */
+  phoneTitle?: string;
+  /** Phone, inside the team shell: `false` hides the description line there,
+      a string replaces it. Omitted = `description` everywhere. Desktop (and
+      the client portal) always show `description`. */
+  phoneDescription?: string | false;
+  /** Phone nav bar only: a small second line under the title (a DM's
+      presence). The bar keeps its height: 15px title over an 11px line, both
+      truncating. */
+  subtitle?: React.ReactNode;
+  /** Phone nav bar only: a small element beside the title (an avatar, a
+      presence dot). */
+  titleLeading?: React.ReactNode;
 }) {
+  // What the description line says on a phone in the shell.
+  const phoneDesc = phoneDescription === undefined ? description : phoneDescription || undefined;
   // Nothing of the block is left on a phone without these two, so it takes
   // no room there at all (the slot is fixed, so it doesn't count).
-  const phoneEmpty = !description && !action;
+  const phoneEmpty = !phoneDesc && !action;
   return (
     <header
       className={cn(
@@ -80,18 +101,45 @@ export function PageHeader({
             className="pressable pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full text-ink"
           >
             <ChevronLeft className="size-5 rtl:-scale-x-100" aria-hidden />
+            <LinkPending />
           </Link>
         )}
         {/* Centred on the screen, clear of two 44px buttons on either side. */}
         <div className="absolute inset-x-[5.75rem] bottom-0 flex h-11 items-center justify-center">
-          <h1
-            className={cn(
-              "truncate text-[calc(16px*var(--text-scale,1))] font-semibold text-ink",
-              text ? "tracking-tight" : "uppercase tracking-[0.03em]"
-            )}
-          >
-            {title}
-          </h1>
+          {subtitle || titleLeading ? (
+            // Leading element beside a (possibly two-line) title, centred as
+            // one group, inside the same 44px row.
+            <div className="flex min-w-0 items-center gap-2">
+              {titleLeading && <span className="flex shrink-0 items-center">{titleLeading}</span>}
+              <div className="min-w-0 text-center">
+                <h1
+                  className={cn(
+                    "truncate font-semibold text-ink",
+                    subtitle
+                      ? "text-[calc(15px*var(--text-scale,1))] leading-tight"
+                      : "text-[calc(16px*var(--text-scale,1))]",
+                    text ? "tracking-tight" : "uppercase tracking-[0.03em]"
+                  )}
+                >
+                  {phoneTitle ?? title}
+                </h1>
+                {subtitle && (
+                  <p className="truncate text-[calc(11px*var(--text-scale,1))] leading-tight text-muted">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <h1
+              className={cn(
+                "truncate text-[calc(16px*var(--text-scale,1))] font-semibold text-ink",
+                text ? "tracking-tight" : "uppercase tracking-[0.03em]"
+              )}
+            >
+              {phoneTitle ?? title}
+            </h1>
+          )}
         </div>
         {actions && (
           <div className="pointer-events-auto ms-auto flex shrink-0 items-center">
@@ -113,7 +161,7 @@ export function PageHeader({
           --section-accent is set per-route by SectionAccentScope, so no page
           has to pass its section down. Routes without one (/account) fall back
           to primary-dim, and the rule just looks like the app's own green. */}
-      <div className={cn("min-w-0", !description && IN_SHELL_PHONE_HIDDEN)}>
+      <div className={cn("min-w-0", !phoneDesc && IN_SHELL_PHONE_HIDDEN)}>
         {/* pb gives descenders room so the mask doesn't clip them. */}
         <div className={cn("overflow-hidden pb-[0.12em]", IN_SHELL_PHONE_HIDDEN)}>
           <h1 className={`${text ? "" : "uppercase "}text-[calc(34px*var(--text-scale,1))] leading-[1.02] font-semibold tracking-[-0.04em] text-balance md:text-[calc(48px*var(--text-scale,1))]`}>
@@ -125,10 +173,25 @@ export function PageHeader({
           className={cn("mt-3 block h-[3px] w-12 rounded-full", IN_SHELL_PHONE_HIDDEN)}
           style={{ backgroundColor: CURRENT_ACCENT }}
         />
-        {description && (
-          <p className="mt-3 text-sm text-muted max-md:in-data-[shell=app]:mt-0">
-            {description}
-          </p>
+        {phoneDescription === undefined ? (
+          description && (
+            <p className="mt-3 text-sm text-muted max-md:in-data-[shell=app]:mt-0">
+              {description}
+            </p>
+          )
+        ) : (
+          <>
+            {description && (
+              <p className={cn("mt-3 text-sm text-muted", IN_SHELL_PHONE_HIDDEN)}>
+                {description}
+              </p>
+            )}
+            {phoneDesc && (
+              <p className="hidden text-sm text-muted max-md:in-data-[shell=app]:block">
+                {phoneDesc}
+              </p>
+            )}
+          </>
         )}
       </div>
       {/* With only `action`, the markup is exactly what it always was. With
@@ -136,7 +199,9 @@ export function PageHeader({
           so only `action` (if any) is left here. */}
       {actions ? (
         <div className={cn("flex shrink-0 items-center gap-2", !action && IN_SHELL_PHONE_HIDDEN)}>
-          <div className={cn("flex items-center gap-2", IN_SHELL_PHONE_HIDDEN)}>{actions}</div>
+          {/* `contents`, so a phone-only action (hidden at md) leaves no empty
+              flex item, and so no stray gap, beside `action` on desktop. */}
+          <div className={cn("contents", IN_SHELL_PHONE_HIDDEN)}>{actions}</div>
           {action}
         </div>
       ) : (
@@ -207,6 +272,7 @@ export function NavAction({
     return (
       <Link href={href} aria-label={label} aria-disabled={disabled || undefined} className={classes}>
         {body}
+        <LinkPending />
       </Link>
     );
   }

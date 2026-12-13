@@ -190,7 +190,7 @@ export default async function PortalDashboardPage() {
                       {portal.projects.length > 1 && (
                         <>
                           <bdi className="text-muted">{entry.project.name}</bdi>
-                          <span className="text-muted" aria-hidden> — </span>
+                          <span className="mx-1.5 text-faint" aria-hidden>·</span>
                         </>
                       )}
                       {entry.packPct === 0
@@ -263,7 +263,7 @@ export default async function PortalDashboardPage() {
 
                 <dl className="mt-4 grid gap-3">
                   <div>
-                    <dt className="flex items-baseline justify-between gap-3 font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+                    <dt className="flex items-baseline justify-between gap-3 font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
                       <span>{t.build}</span>
                       <span className="tabular-nums">{t.percent(entry.build.pct)}</span>
                     </dt>
@@ -279,7 +279,7 @@ export default async function PortalDashboardPage() {
 
                   {entry.hasPack && (
                     <div>
-                      <dt className="flex items-baseline justify-between gap-3 font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+                      <dt className="flex items-baseline justify-between gap-3 font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
                         <span>{t.yourInputPack}</span>
                         <span className="tabular-nums">{t.percent(entry.packPct)}</span>
                       </dt>
@@ -295,7 +295,7 @@ export default async function PortalDashboardPage() {
                   )}
 
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <dt className="font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+                    <dt className="font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
                       {t.outstanding}
                     </dt>
                     <dd>
@@ -332,7 +332,7 @@ export default async function PortalDashboardPage() {
                     should not have to navigate to find out. */}
                 {entry.links.length > 0 && (
                   <div className="mt-4 border-t border-line pt-3">
-                    <p className="font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+                    <p className="font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
                       {t.takeALook}
                     </p>
                     <PortalLinks className="mt-2" rows={entry.links} t={t} compact />
@@ -341,7 +341,7 @@ export default async function PortalDashboardPage() {
 
                 {/* Three small text links; on touch each is 44px tall (they
                     sit on one line, so the row grows instead of overlapping). */}
-                <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider rtl:font-sans rtl:normal-case rtl:tracking-normal touch:mt-2 touch:gap-y-0">
+                <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider rtl:font-sans rtl:normal-case rtl:tracking-normal touch:mt-2 touch:gap-y-0">
                   <Link
                     href={`/portal/inputs/${entry.project.id}`}
                     className="chrome pressable text-faint transition-colors duration-150 hover:text-ink touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center"
@@ -399,7 +399,7 @@ export default async function PortalDashboardPage() {
                         </>
                       )}
                     </span>
-                    <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] text-faint rtl:font-sans">
+                    <span className="shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs text-faint rtl:font-sans">
                       {formatRelativeIn(locale, milestone.updated_at, t.justNow)}
                     </span>
                   </li>

@@ -64,7 +64,8 @@ export default async function NewProjectLinkPage({
     { value: "", label: "The whole project" },
     ...tree.flatMap(({ phase, steps }) => [
       { value: phase.id, label: phase.title },
-      ...steps.map((step) => ({ value: step.id, label: `— ${step.title}` })),
+      // "Phase › Step", like the link editor's options (client-portal-editor).
+      ...steps.map((step) => ({ value: step.id, label: `${phase.title} › ${step.title}` })),
     ]),
   ];
 

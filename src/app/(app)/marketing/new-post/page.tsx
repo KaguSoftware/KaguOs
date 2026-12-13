@@ -52,7 +52,7 @@ export default async function NewPostPage({
   return (
     <CreatePage
       title="New post"
-      hint="One row per thing that goes out: what it is, which client it's for, when it publishes. Nothing here is required — fill in what you know."
+      hint="One row per thing that goes out: what it is, which client it's for, when it publishes. Nothing here is required, so fill in what you know."
       wide
     >
       <NewPostForm

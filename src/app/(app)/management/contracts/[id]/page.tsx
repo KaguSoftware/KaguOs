@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireSection } from "@/lib/data/session";
@@ -44,6 +45,7 @@ export default async function ContractPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All contracts
+        <LinkPending />
       </Link>
       <PageHeader text title={contract.title} description={contract.client} back={BACK} />
 
@@ -56,7 +58,7 @@ export default async function ContractPage({
           <PanelHeader title="Details" />
           <EditContractForm contract={contract as Contract} />
         </Panel>
-        <DeleteContractButton contractId={contract.id} />
+        <DeleteContractButton contractId={contract.id} title={contract.title} />
       </div>
     </>
   );

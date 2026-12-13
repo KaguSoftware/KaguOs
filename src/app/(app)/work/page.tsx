@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
-import { LinkButton } from "@/components/ui/link-button";
+import { NavAction } from "@/components/shell/page-header";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { TabbedPanels } from "@/components/shell/tabbed-panels";
 import { IdeasPanel, ProjectsPanel, type IdeaRow } from "@/components/work/panels";
@@ -55,17 +55,17 @@ export default async function WorkPage() {
       <LiveRefresh tables={["projects", "ideas"]} />
       <TabbedPanels
         title="Kagu Work"
+        phoneTitle="Work"
         description="Projects and new ideas."
         ariaLabel="Work subsections"
         panels={[
           {
             key: "projects",
             label: "Projects",
-            action: (
-              <LinkButton href="/work/projects/new">
-                <Plus className="size-3.5" aria-hidden />
-                New project
-              </LinkButton>
+            // A NavAction is the same small primary button on desktop, and a
+            // 44px "+" in the nav bar on a phone.
+            actions: (
+              <NavAction href="/work/projects/new" label="New project" icon={<Plus />} />
             ),
             content: (
               <ProjectsPanel
@@ -78,11 +78,8 @@ export default async function WorkPage() {
           {
             key: "ideas",
             label: "Ideas",
-            action: (
-              <LinkButton href="/work/ideas/new">
-                <Plus className="size-3.5" aria-hidden />
-                New idea
-              </LinkButton>
+            actions: (
+              <NavAction href="/work/ideas/new" label="New idea" icon={<Plus />} />
             ),
             content: (
               <IdeasPanel

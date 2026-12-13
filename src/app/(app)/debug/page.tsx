@@ -111,6 +111,7 @@ export default async function DebugPage() {
       <LiveRefresh tables={["debug_focus"]} />
       <PageHeader
         title="Kagu Debug"
+        phoneTitle="Debug"
         description="See what's left, claim what you want."
         // On a phone "New task" is the nav bar's "+"; on desktop it renders
         // exactly as the small LinkButton it used to be.

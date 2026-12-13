@@ -16,10 +16,32 @@ const SLOP = 8;
 const MIN_SHOW_MS = 700;
 const MAX_SHOW_MS = 6000;
 
-/** The window the app has no native pull for: the app shell or an installed PWA. */
+/**
+ * The first app build whose WebView has its own pull-to-refresh and bounce
+ * turned off (mobile/App.tsx, native shell 1.2.0). Older builds still reload
+ * the whole WebView on a pull, so ours would run on top of a full reload.
+ */
+const NATIVE_MIN_VERSION: readonly [number, number, number] = [1, 2, 0];
+
+/** `KaguOsApp/x.y.z` in the user agent is at least NATIVE_MIN_VERSION. Parsed
+    the same way as liveTalkSupport (lib/assistant/live-talk.ts). */
+function nativeShellOwnsPull(userAgent: string): boolean {
+  const app = /KaguOsApp\/(\d+)\.(\d+)\.(\d+)/.exec(userAgent);
+  if (!app) return false;
+  const version = [Number(app[1]), Number(app[2]), Number(app[3])];
+  const [major, minor, patch] = NATIVE_MIN_VERSION;
+  return version[0] !== major
+    ? version[0] > major
+    : version[1] !== minor
+      ? version[1] > minor
+      : version[2] >= patch;
+}
+
+/** The window the app has no native pull for: the app shell (1.2.0 and later)
+    or an installed PWA. */
 function isAppLike(): boolean {
+  if (isNativeApp()) return nativeShellOwnsPull(navigator.userAgent);
   return (
-    isNativeApp() ||
     window.matchMedia("(display-mode: standalone)").matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   );
@@ -43,7 +65,7 @@ function scrollerBlocks(el: Element | null): boolean {
  * Only in the native app or an installed PWA, where the browser's own pull to
  * refresh is absent. In a normal tab it attaches nothing. The native shell turns
  * its own pull-to-refresh off (mobile/App.tsx) because that one reloads the
- * whole WebView.
+ * whole WebView; builds before 1.2.0 still have it, so there this stays off.
  *
  * It stays out of the way when the touch starts inside a sheet or dialog
  * (`[role="dialog"]`, `[data-sheet-no-drag]`), inside an inner scroller that is
@@ -214,6 +236,13 @@ export function PullToRefresh() {
       settle.current = null;
       spin?.cancel();
       timers.forEach(window.clearTimeout);
+      // Back to the resting, invisible state: leaving mid-refresh (e.g. for
+      // Messages, where this effect detaches) must not freeze the indicator
+      // on screen with the inline opacity/transform it had.
+      el.style.transition = "none";
+      el.style.opacity = "0";
+      el.style.transform = "translate3d(-50%, -32px, 0) scale(0.7)";
+      arc.style.transform = "";
     };
   }, [onMessages, router]);
 

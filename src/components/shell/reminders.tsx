@@ -197,7 +197,19 @@ export function Reminders({
             a control that resizes when it gains a value would move the flex-1
             input beside it. Most reminders stay undated; this is a shortcut, not
             a required field. */}
-        <div className="relative shrink-0">
+        {/* Touch: the DatePicker IS the control, so one tap opens its date
+            sheet. The fixed-width chip below opened a popover that held a
+            second trigger, which on a phone meant two taps to reach the sheet.
+            Wide enough for "13 Dec 2026" beside its 44px clear button. */}
+        <DatePicker
+          name="reminder_due"
+          value={due}
+          onChange={setDue}
+          ariaLabel="Due date"
+          placeholder="No date"
+          className="hidden w-36 shrink-0 touch:block"
+        />
+        <div className="relative shrink-0 touch:hidden">
           <button
             type="button"
             onClick={() => setDateOpen((v) => !v)}
@@ -284,7 +296,7 @@ export function Reminders({
                       // carries the date, so touch loses nothing.
                       title={overdue ? `Was due ${item.due_on}` : `Due ${item.due_on}`}
                       className={cn(
-                        "shrink-0 whitespace-nowrap font-mono text-[calc(10px*var(--text-scale,1))]",
+                        "shrink-0 whitespace-nowrap font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs",
                         item.done
                           ? "text-faint"
                           : overdue
@@ -308,7 +320,7 @@ export function Reminders({
                           : undefined
                       }
                       className={cn(
-                        "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-[calc(11px*var(--text-scale,1))]",
+                        "inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-[calc(11px*var(--text-scale,1))] touch:text-xs",
                         !sharer && "border-primary/25 bg-primary/10 text-primary-dim"
                       )}
                     >

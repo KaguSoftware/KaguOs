@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { LinkPending } from "@/components/shell/route-progress";
 import {
 	ChevronDown,
 	Copy,
@@ -39,7 +39,7 @@ import { TaskImages } from "@/components/debug/task-images";
 import { TaskNotes } from "@/components/debug/task-notes";
 import { addDays, cn, formatDate, todayInIstanbul } from "@/lib/utils";
 import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
-import { isTouchDevice } from "@/lib/use-touch";
+import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import type {
 	DebugKind,
 	DebugPriority,
@@ -49,6 +49,7 @@ import type {
 	DebugTaskNote,
 	MembersMap,
 } from "@/lib/types";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 const PRIORITY_OPTIONS = [
 	{ value: "low", label: "Low" },
@@ -204,9 +205,12 @@ export function TaskRow({
 }) {
 	const { pending, run } = useAction();
 	const { success: toastSuccess, error: toastError } = useToast();
-	const router = useRouter();
+	const push = usePendingPush();
 	const rowRef = useRef<HTMLLIElement>(null);
 	const [expanded, setExpanded] = useState(false);
+	// Touch select mode turns the row button into a selection toggle (below).
+	// The hook is false on the server and first render, matching the markup.
+	const touchSelect = useIsTouch() && !!selectable;
 
 	/**
 	 * Opening a row near the bottom of the list used to leave its panel below the
@@ -299,7 +303,7 @@ export function TaskRow({
 		} catch {
 			// Storage unavailable — the chat still opens, just without the card.
 		}
-		router.push(`/messages/${task.created_by}`);
+		push(`/messages/${task.created_by}`);
 	}
 
 	// A deadline is "overdue" only while the task is still open. Compared as
@@ -390,11 +394,11 @@ export function TaskRow({
 				);
 				toastSuccess(
 					saved > 0
-						? `Copied — ${saved} image${saved === 1 ? "" : "s"} saved to Downloads.`
+						? `Copied; ${saved} image${saved === 1 ? "" : "s"} saved to Downloads.`
 						: "Task copied, but the images couldn't be downloaded.",
 				);
 			},
-			() => toastError("Couldn't copy — clipboard blocked."),
+			() => toastError("Couldn't copy: the clipboard is blocked."),
 		);
 	}
 
@@ -466,7 +470,7 @@ export function TaskRow({
 	// Why, not just "no" — a dead control with no reason reads as broken.
 	const stateLockReason = task.assignee_id
 		? undefined
-		: "Claim the task first — state tracks whoever holds it.";
+		: "Claim the task first: state tracks whoever holds it.";
 
 	// TaskNotes renders nothing when there's no thread and no right to start one.
 	// Ask the same question before framing a band around it, or an archived task
@@ -537,7 +541,10 @@ export function TaskRow({
 							: toggleExpanded()
 					}
 					className="chrome pressable flex w-full min-w-0 items-start gap-2 text-start"
-					aria-expanded={expanded}
+					// In touch select mode the tap selects, so say that, not
+					// "expanded": a toggle button's pressed state is its selection.
+					aria-expanded={touchSelect ? undefined : expanded}
+					aria-pressed={touchSelect ? (selected ?? false) : undefined}
 				>
 					{/* Kind leads the row — see KindMark. */}
 					<KindMark kind={task.kind} />
@@ -993,6 +1000,7 @@ export function TaskRow({
 												{foundCount}
 											</span>
 											found
+										  <LinkPending />
 										</Link>
 									)}
 								</>
@@ -1060,7 +1068,9 @@ export function TaskRow({
 								<ConfirmButton
 									size="sm"
 									className={cn("ml-auto", ACTION_HEIGHT)}
-									confirmLabel="Really delete?"
+									confirmLabel="Delete?"
+									sheetTitle={`Delete “${task.title}”?`}
+									sheetMessage="It comes off the board for everyone, with its notes."
 									disabled={pending}
 									onConfirm={() => {
 										const before = { ...task };

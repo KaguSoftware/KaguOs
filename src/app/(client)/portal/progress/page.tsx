@@ -171,7 +171,7 @@ export default async function PortalProgressPage() {
 
                 <div className={cn("mb-5 grid gap-3", packed && "sm:grid-cols-2")}>
                   <Panel className="p-4">
-                    <p className="font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+                    <p className="font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
                       {t.build}
                     </p>
                     <p className="mt-1.5 text-[calc(19px*var(--text-scale,1))] font-medium tabular-nums text-ink">
@@ -200,7 +200,7 @@ export default async function PortalProgressPage() {
 
                   {packed && (
                     <Panel className="p-4">
-                      <p className="font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+                      <p className="font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
                         {t.yourInputPack}
                       </p>
                       <p className="mt-1.5 text-[calc(19px*var(--text-scale,1))] font-medium tabular-nums text-ink">
@@ -243,15 +243,15 @@ export default async function PortalProgressPage() {
                           className="text-[calc(13px*var(--text-scale,1))] text-muted"
                         >
                           {/* Both halves are staff-typed and usually English
-                              inside an Arabic list, and the dash between them is
+                              inside an Arabic list, and the dot between them is
                               bidi-neutral: glued onto the detail it takes the
                               paragraph direction and jumps to the far end of the
-                              line. <bdi> isolates each run and leaves the dash a
+                              line. <bdi> isolates each run and leaves the dot a
                               node of its own, between them. */}
                           <bdi className="text-ink">{milestone.title}</bdi>
                           {milestone.detail && (
                             <>
-                              <span aria-hidden> — </span>
+                              <span aria-hidden className="mx-1.5 text-faint">·</span>
                               <bdi>{milestone.detail}</bdi>
                             </>
                           )}
@@ -494,7 +494,7 @@ function Timeline({
                    Arabic text node, so it resolves to the paragraph direction
                    and lands at the wrong end of the line with nothing able to
                    reach in and fix it. The gap does the separating instead. */
-                <p className="mt-1 flex flex-wrap gap-x-2 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint rtl:font-sans">
+                <p className="mt-1 flex flex-wrap gap-x-2 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint rtl:font-sans">
                   <span>{t.ofTheProject(trim(milestone.weight))}</span>
                   {milestone.status !== "done" && (
                     <span>
@@ -526,7 +526,7 @@ function Timeline({
                         {step.title}
                       </span>
                       {step.status !== "done" && pctOf(step) > 0 && (
-                        <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint rtl:font-sans">
+                        <span className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint rtl:font-sans">
                           {t.percent(pctOf(step))}
                         </span>
                       )}
@@ -541,7 +541,7 @@ function Timeline({
                 </ul>
               )}
 
-              <p className="mt-1 flex flex-wrap gap-x-3 font-mono text-[calc(11px*var(--text-scale,1))] text-faint rtl:font-sans">
+              <p className="mt-1 flex flex-wrap gap-x-3 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs text-faint rtl:font-sans">
                 {milestone.done_on && (
                   <span className="text-primary-dim">
                     {t.doneOn(isolate(formatDateIn(locale, milestone.done_on)))}

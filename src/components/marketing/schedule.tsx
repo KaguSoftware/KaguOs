@@ -89,7 +89,12 @@ export function Schedule({
                 </span>
               </span>
             }
-            summary="Post them or move the date."
+            summary={<span className="md:hidden">Post them or move the date.</span>}
+            action={
+              <span className="text-xs text-faint max-md:hidden">
+                Post them or move the date.
+              </span>
+            }
           />
           <ul className="divide-y divide-line">
             {overdue.map((post) => (
@@ -147,7 +152,16 @@ export function Schedule({
         <Panel>
           <PanelHeader
             title="Ready but not dated"
-            summary="Marked scheduled with no date, so the calendar can't see them."
+            summary={
+              <span className="md:hidden">
+                Marked scheduled with no date, so the calendar can&apos;t see them.
+              </span>
+            }
+            action={
+              <span className="text-xs text-faint max-md:hidden">
+                Marked scheduled with no date, so the calendar can&apos;t see them.
+              </span>
+            }
           />
           <ul className="divide-y divide-line">
             {undated.map((post) => (

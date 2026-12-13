@@ -45,7 +45,7 @@ export function ImportDebug() {
         if (parsed.length === 0) {
           setMessage({
             ok: false,
-            text: "No rows found — the CSV needs a header row (title/task, state, assignee…).",
+            text: "No rows found. The CSV needs a header row (title/task, state, assignee…).",
           });
         }
       },

@@ -30,9 +30,11 @@ export const TEXT_SIZE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
  * dense tool — at 1.25 the busiest surfaces (the finance table, the board) are
  * tighter but still whole. Past that they start to wrap into unreadability,
  * and a setting that can break the page isn't an accessibility win. Pinch-zoom
- * is OFF (the viewport export in app/layout.tsx sets maximumScale: 1 and
- * userScalable: false, so the app behaves like a native one), which makes this
- * setting the accessibility path for larger text. On desktop, browser zoom
+ * is OFF on touch devices, so the app behaves like a native one: stopped by
+ * `touch-action: pan-x pan-y` on <html> (app/globals.css) plus
+ * components/shell/zoom-lock.tsx, since the viewport's maximumScale /
+ * userScalable flags alone don't do it in iOS Safari. That makes this setting
+ * the accessibility path for larger text. On desktop, browser zoom
  * (Cmd/Ctrl +) still scales the whole layout for anyone who needs more.
  */
 export const TEXT_SIZES = [

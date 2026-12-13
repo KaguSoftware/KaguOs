@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Plus, RefreshCcw } from "lucide-react";
 import { NavAction } from "@/components/shell/page-header";
 import { ActionSheet } from "@/components/ui/sheet";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 const NEW_TRANSACTION = "/management/finance/new-transaction";
 const NEW_RECURRING = "/management/finance/new-recurring";
@@ -15,7 +15,7 @@ const NEW_RECURRING = "/management/finance/new-recurring";
  * pair never wraps onto a line of its own under the description.
  */
 export function FinanceHeaderActions() {
-  const router = useRouter();
+  const push = usePendingPush();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -38,12 +38,12 @@ export function FinanceHeaderActions() {
           {
             label: "New transaction",
             icon: <Plus />,
-            onSelect: () => router.push(NEW_TRANSACTION),
+            onSelect: () => push(NEW_TRANSACTION),
           },
           {
             label: "New recurring item",
             icon: <RefreshCcw />,
-            onSelect: () => router.push(NEW_RECURRING),
+            onSelect: () => push(NEW_RECURRING),
           },
         ]}
       />

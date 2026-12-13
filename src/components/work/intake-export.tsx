@@ -191,7 +191,7 @@ export function IntakeExport({
                     <span className="block truncate text-[calc(13px*var(--text-scale,1))] text-ink max-md:whitespace-normal max-md:break-words">
                       {table.title}
                     </span>
-                    <span className="block truncate font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint max-md:whitespace-normal max-md:break-all">
+                    <span className="block truncate font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint max-md:whitespace-normal max-md:break-all">
                       {table.columns.map((column) => column.key).join(" · ")}
                     </span>
                   </span>
@@ -215,7 +215,7 @@ export function IntakeExport({
         )}
 
         {filledTables.length > 0 && (
-          <p className="font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+          <p className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
             Files are UTF-8 with a BOM, so Excel reads the Arabic correctly
           </p>
         )}

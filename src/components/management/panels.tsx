@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { FileText, ReceiptText, RefreshCcw, ScrollText } from "lucide-react";
+import { LinkPending } from "@/components/shell/route-progress";
+import { ChevronRight, FileText, ReceiptText, RefreshCcw, ScrollText } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -146,6 +147,9 @@ export function FinancePanel({
         </p>
       )}
 
+      {/* Phone order: range and tiles, then Transactions (the list that gets
+          acted on: mark paid, edit), then the charts, rates and Recurring.
+          Grid `order` does it, so desktop keeps its source order untouched. */}
       <div className="grid gap-6">
         <RangeSummary
           transactions={settled}
@@ -156,7 +160,7 @@ export function FinancePanel({
           oldestLoaded={oldestLoaded}
         />
 
-        <Panel>
+        <Panel className="max-md:order-2">
           <PanelHeader title="Cash flow" />
           {hasChartData ? (
             <CashflowChart data={series} />
@@ -167,7 +171,7 @@ export function FinancePanel({
           )}
         </Panel>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 max-md:order-2 lg:grid-cols-2">
           <Panel>
             <PanelHeader title="Exchange rates" />
             <FxEditor rates={rates} updatedAt={ratesUpdatedAt} />
@@ -184,7 +188,7 @@ export function FinancePanel({
           </Panel>
         </div>
 
-        <Panel>
+        <Panel className="max-md:order-2">
           <PanelHeader
             title={`Recurring items (${recurring.length})`}
             // Phone: the totals stack under the title (PanelHeader's summary)
@@ -228,7 +232,7 @@ export function FinancePanel({
           )}
         </Panel>
 
-        <Panel>
+        <Panel className="max-md:order-1">
           <PanelHeader
             title="Transactions"
             action={
@@ -331,6 +335,12 @@ export function ContractsPanel({ contracts }: { contracts: Contract[] }) {
                   </p>
                 </div>
                 <Badge tone={CONTRACT_TONE[contract.status]}>{contract.status}</Badge>
+                {/* Phone: the row opens the contract, and says so. */}
+                <ChevronRight
+                  aria-hidden
+                  className="-ms-2 size-4 shrink-0 text-faint md:hidden rtl:-scale-x-100"
+                />
+                <LinkPending />
               </Link>
             </li>
           ))}

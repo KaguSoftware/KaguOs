@@ -24,6 +24,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   size = "md",
+  variant = "default",
   disabled,
   className,
 }: {
@@ -33,6 +34,13 @@ export function Segmented<T extends string>({
   /** Names the control for screen readers — it has no visible label of its own. */
   label: string;
   size?: "sm" | "md";
+  /**
+   * "default": the bordered group used in forms and toolbars.
+   * "inset": the iOS segmented look for bars (the phone's section switcher):
+   * a borderless rounded track a step lighter than the bar, and the selected
+   * option as a lighter thumb inside it.
+   */
+  variant?: "default" | "inset";
   disabled?: boolean;
   className?: string;
 }) {
@@ -42,7 +50,10 @@ export function Segmented<T extends string>({
       role="group"
       aria-label={label}
       className={cn(
-        "flex w-fit shrink-0 overflow-hidden rounded-md border border-line",
+        "flex w-fit shrink-0 overflow-hidden",
+        variant === "inset"
+          ? "gap-0.5 rounded-[10px] bg-raised/60 p-0.5"
+          : "rounded-md border border-line",
         className
       )}
     >
@@ -62,11 +73,21 @@ export function Segmented<T extends string>({
               onChange(option.key);
             }}
             className={cn(
-              "chrome pressable transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 touch:min-h-11 active:bg-raised",
+              "chrome pressable transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 touch:min-h-11",
               size === "sm"
                 ? "px-2.5 py-1 text-[calc(12px*var(--text-scale,1))]"
                 : "px-3 py-1.5 text-[calc(13px*var(--text-scale,1))]",
-              active ? "bg-raised font-medium text-ink" : "text-faint hover:text-muted"
+              variant === "inset"
+                ? cn(
+                    "rounded-lg",
+                    active
+                      ? "bg-line-strong/80 font-medium text-ink shadow-sm shadow-black/30"
+                      : "text-muted hover:text-ink"
+                  )
+                : cn(
+                    "active:bg-raised",
+                    active ? "bg-raised font-medium text-ink" : "text-faint hover:text-muted"
+                  )
             )}
           >
             {/* The short form is a desktop space-saver whose full name lives in a

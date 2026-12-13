@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useGlobalKeyboardInset } from "@/components/assistant/use-keyboard-inset";
+import { LinkPending } from "@/components/shell/route-progress";
 import { haptic } from "@/lib/native-bridge";
 import { accentForPath, accentVar } from "@/lib/section-accent";
 import { groupForPath, type PhoneTab } from "@/lib/nav-groups";
@@ -67,7 +68,7 @@ export function TabBar({
               ? accentVar(here)
               : tab.accent
                 ? accentVar(tab.accent)
-                : "var(--primary-dim, #6BCF9D)"
+                : "var(--primary-dim)"
             : undefined;
           return (
             <li key={tab.key} className="min-w-0 flex-1">
@@ -92,6 +93,9 @@ export function TabBar({
                 )}
                 style={tint ? { color: tint } : undefined}
               >
+                {/* Lights the shell's progress bar while this tab's route
+                    is still on its way (route-progress.tsx). */}
+                <LinkPending />
                 <span className="relative">
                   <Icon className="size-6" strokeWidth={selected ? 2.25 : 1.75} aria-hidden />
                   {badge !== null && (

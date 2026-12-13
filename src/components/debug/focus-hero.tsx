@@ -580,7 +580,7 @@ function FocusModal({
                   </div>
                   <MoreButton
                     className="-my-1.5 hidden touch:inline-flex"
-                    label="Focus actions"
+                    label={`Actions for ${item.body}`}
                     title={item.body}
                     disabled={pending}
                     actions={[

@@ -98,8 +98,8 @@ export function BudgetPanel({
     <div className="grid gap-6">
       {skipped.size > 0 && (
         <p className="rounded-md border border-amber/30 bg-amber/10 px-3 py-2 text-[calc(13px*var(--text-scale,1))] text-amber">
-          Some {[...skipped].join(" and ")} amounts are excluded from TL totals —
-          the rate is set on the Finance tab.
+          Some {[...skipped].join(" and ")} amounts are excluded from TL totals until
+          their rate is set on the Finance tab.
         </p>
       )}
 
@@ -133,7 +133,12 @@ export function BudgetPanel({
         <Panel>
           <PanelHeader
             title="Per client"
-            summary="Where the money went."
+            summary={<span className="md:hidden">Where the money went.</span>}
+            action={
+              <span className="text-xs text-faint max-md:hidden">
+                Where the money went.
+              </span>
+            }
           />
           <ul className="divide-y divide-line">
             {clientBreakdown.map((row) => (
@@ -168,7 +173,16 @@ export function BudgetPanel({
       <Panel>
         <PanelHeader
           title="Per campaign"
-          summary="Planned budget vs what the ledger says went out."
+          summary={
+            <span className="md:hidden">
+              Planned budget vs what the ledger says went out.
+            </span>
+          }
+          action={
+            <span className="text-xs text-faint max-md:hidden">
+              Planned budget vs what the ledger says went out.
+            </span>
+          }
         />
         {budgetRows.length === 0 ? (
           <p className="px-4 py-5 text-[calc(13px*var(--text-scale,1))] text-faint">
@@ -235,7 +249,16 @@ export function BudgetPanel({
       <Panel>
         <PanelHeader
           title="Marketing expenses"
-          summary="The same rows the Finance tab shows, filtered to marketing."
+          summary={
+            <span className="md:hidden">
+              The same rows the Finance tab shows, filtered to marketing.
+            </span>
+          }
+          action={
+            <span className="text-xs text-faint max-md:hidden">
+              The same rows the Finance tab shows, filtered to marketing.
+            </span>
+          }
         />
         {transactions.length === 0 ? (
           <EmptyState

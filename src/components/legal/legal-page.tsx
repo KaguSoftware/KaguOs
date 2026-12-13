@@ -4,6 +4,7 @@ import { LanguageSwitch, LanguageToggle } from "@/components/portal/language-tog
 import { dict } from "@/lib/i18n";
 import { LEGAL, legalDoc, type LegalKey } from "@/lib/legal";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
+import { TEXT_SIZE_COOKIE, parseTextSize, textScaleCss } from "@/lib/text-size";
 import { LegalLinks } from "./legal-links";
 import { LegalPhoneBar } from "./legal-phone-bar";
 
@@ -16,7 +17,14 @@ import { LegalPhoneBar } from "./legal-phone-bar";
  * signed-out one is bounced to /login by the proxy — both are right. On a
  * phone it is the back chevron of a small top bar (with the language switch
  * at its other end) instead of a text link: these pages sit outside both app
- * shells, so there is no shell nav bar to put it in.
+ * shells, so there is no shell nav bar to put it in. That chevron goes BACK
+ * when the page was reached from inside the app (the team's More tab, the
+ * portal's Account), and to `/` only when there is nothing of ours to go
+ * back to; see LegalPhoneBar.
+ *
+ * Text size: outside both shells, so neither layout sets `--text-scale`.
+ * Read the same cookie here, or someone who enlarged the text in Account
+ * would open the privacy policy at the default size, with pinch-zoom off.
  *
  * The title and its rule are static. They used to rise and wipe in on every
  * load, which replayed each time a reader moved between the four documents.
@@ -28,9 +36,11 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
   const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
   const t = dict(locale);
   const doc = legalDoc(key, locale);
+  const textSize = parseTextSize((await cookies()).get(TEXT_SIZE_COOKIE)?.value);
 
   return (
     <main className="mx-auto w-full max-w-2xl pb-16 max-md:pl-[max(1rem,env(safe-area-inset-left))] max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pt-[calc(45px+env(safe-area-inset-top)+1.5rem)] md:px-6 md:pt-14">
+      <style>{textScaleCss(textSize)}</style>
       <LegalPhoneBar
         backHref="/"
         backLabel={t.legalBack}
@@ -57,19 +67,19 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
         <p className="mt-2 text-xs text-faint">{t.legalTranslationNote}</p>
       )}
 
-      <p className="mt-8 text-[15px] leading-relaxed text-ink">{doc.intro}</p>
+      <p className="mt-8 text-[calc(15px*var(--text-scale,1))] leading-relaxed text-ink">{doc.intro}</p>
 
       <div className="mt-10 space-y-9">
         {doc.sections.map((s) => (
           <section key={s.heading}>
             <h2 className="mb-3 text-lg font-semibold tracking-tight text-ink">{s.heading}</h2>
             {s.paragraphs?.map((p) => (
-              <p key={p} className="mb-3 text-[15px] leading-relaxed text-muted">
+              <p key={p} className="mb-3 text-[calc(15px*var(--text-scale,1))] leading-relaxed text-muted">
                 {p}
               </p>
             ))}
             {s.list && (
-              <ul className="list-disc space-y-2 ps-5 text-[15px] leading-relaxed text-muted marker:text-faint">
+              <ul className="list-disc space-y-2 ps-5 text-[calc(15px*var(--text-scale,1))] leading-relaxed text-muted marker:text-faint">
                 {s.list.map((li) => (
                   <li key={li}>{li}</li>
                 ))}

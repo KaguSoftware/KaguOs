@@ -6,6 +6,7 @@ import { allRowsOrThrow, rowsOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { TestingBoard } from "@/components/testing/board";
+import { AddChecksAction } from "@/components/testing/add-checks-action";
 import type { TestCase, TestResult, TestResultImage } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Testing" };
@@ -69,6 +70,9 @@ export default async function TestingPage() {
       <PageHeader
         title="Kagu Testing"
         description="What's been checked, what works, what doesn't."
+        actions={
+          canWrite(ctx, "testing") && projects.length > 0 ? <AddChecksAction /> : undefined
+        }
       />
       {/* The board reads ?project= to open on a tab (the retest bell links
           there), so it needs a Suspense boundary for useSearchParams. */}

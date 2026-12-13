@@ -1,11 +1,13 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { getSessionContext, canAccess, canWrite } from "@/lib/data/session";
 import { getAudienceRoster, getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { getActivity } from "@/lib/data/activity";
 import { PageHeader } from "@/components/shell/page-header";
+import { istanbulGreeting } from "@/lib/greeting";
 import { Reminders } from "@/components/shell/reminders";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { ActivityFeed } from "@/components/shell/activity-feed";
@@ -524,6 +526,8 @@ export default async function DashboardPage() {
   const reminders = (remindersRes ?? []) as Reminder[];
   const pins = (pinsRes ?? []) as PinboardNote[];
 
+  const hasTaskLine = canAccess(ctx, "debug") && myTasks > 0;
+
   return (
     <>
       {/* Live dashboard: team reminders and the pinboard update in place.
@@ -531,111 +535,130 @@ export default async function DashboardPage() {
       {!ctx.showcase && (
         <LiveRefresh tables={["reminders", "pinboard_notes"]} />
       )}
-      {/* On phone the daily intro is hidden, and this title is what the nav
-          bar shows, so "Hey, name" is Home's one greeting there. No `actions`
-          on this PageHeader: the shell owns Home's nav-bar trailing edge. */}
+      {/* On phone the daily intro is hidden, so the nav bar carries its
+          time-of-day greeting instead ("Morning, Majed", Istanbul time, the
+          intro's own wording); desktop keeps "Hey, name". No `actions` on this
+          PageHeader: the shell owns Home's nav-bar trailing edge. */}
+      {/* The fallback line ("Everything Kagu runs on…") is a tagline, not news:
+          on a phone, where it was the first thing under the nav bar, it's
+          hidden (`phoneDescription={false}`) and the header block takes no
+          room, so "Needs you" leads. The debug-task line, which is news,
+          still shows. */}
       <PageHeader
         title={`Hey, ${firstName}`}
+        phoneTitle={`${istanbulGreeting()}, ${firstName}`}
         text
         description={
-          canAccess(ctx, "debug") && myTasks > 0
+          hasTaskLine
             ? `You have ${myTasks} debug ${myTasks === 1 ? "task" : "tasks"} on your plate.`
             : "Everything Kagu runs on, in one quiet place."
         }
+        phoneDescription={hasTaskLine ? undefined : false}
       />
-      {/* First thing under the greeting, where the announcement banner used to
-          sit. A pinned note with the "All members" audience says everything an
-          announcement said and also says who it is for, so keeping both put two
-          composers for one job at the top of the page. */}
-      {!ctx.showcase && (
-        <div className="mb-6">
-          <Pinboard
-            notes={pins}
-            members={members}
-            isAdmin={ctx.isAdmin}
-            roster={rosterRes}
-          />
-        </div>
-      )}
-      <PrefetchHeavy routes={heavyRoutes} />
+      {/* Desktop: Pinboard, then "Needs you" (source order, unchanged). Phone:
+          a flex column whose `order-first` puts "Needs you" on top, so what
+          needs YOU is the first thing under the nav bar. */}
+      <div className="max-md:flex max-md:flex-col">
+        {/* First thing under the greeting, where the announcement banner used to
+            sit. A pinned note with the "All members" audience says everything an
+            announcement said and also says who it is for, so keeping both put two
+            composers for one job at the top of the page. */}
+        {!ctx.showcase && (
+          <div className="mb-6">
+            <Pinboard
+              notes={pins}
+              members={members}
+              isAdmin={ctx.isAdmin}
+              roster={rosterRes}
+            />
+          </div>
+        )}
+        <PrefetchHeavy routes={heavyRoutes} />
 
-      {/* What needs YOU, before anything else on the page. Each count links
-          straight to the matching view rather than to the section's front door,
-          so the number is actionable and not just informative. */}
-      {needsYou && (
-        // Desktop: one bordered strip that wraps. Phone: one horizontal row of
-        // 44px chips that scrolls edge to edge (-mx-4 cancels the 16px page
-        // gutter, px-4 puts the first chip back on it), with no card around it.
-        <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 max-md:mb-3 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:py-0 max-md:scrollbar-none">
-          <span className="mr-1 shrink-0 text-[calc(13px*var(--text-scale,1))] font-semibold uppercase tracking-wide text-ink">
-            Needs you
-          </span>
-          {overdueCount > 0 && (
-            <Link
-              // ⚠️ Was `?preset=mine&sort=deadline` — but there is no `preset`
-              // param. The board reads `b`/`s`/`p`/`k`/`a`/`q`/`sort`
-              // (lib/use-board-filters.ts), so the old link silently landed on
-              // an unfiltered board: the one deep-link the app had, filtering
-              // nothing. `a` is the assignee filter (an array param, so a single
-              // id is valid).
-              href={`/debug?a=${ctx.userId}&sort=deadline`}
-              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-danger/30 bg-danger/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
-            >
-              <span className="font-mono font-medium">{overdueCount}</span>
-              overdue
-            </Link>
-          )}
-          {suggestedCount > 0 && (
-            <Link
-              href="/debug"
-              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
-            >
-              <span className="font-mono font-medium text-ink">
-                {suggestedCount}
-              </span>
-              suggested for you
-            </Link>
-          )}
-          {dueReminders > 0 && (
-            <Link
-              href="/#reminders"
-              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-danger/30 bg-danger/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
-            >
-              <span className="font-mono font-medium">{dueReminders}</span>
-              reminder{dueReminders === 1 ? "" : "s"} due
-            </Link>
-          )}
-          {goalsLeft > 0 && learnAttentionRes && (
-            <Link
-              href={`/learn/${learnAttentionRes.sprintId}`}
-              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
-            >
-              <span className="font-mono font-medium text-ink">{goalsLeft}</span>
-              goal{goalsLeft === 1 ? "" : "s"} to tick
-            </Link>
-          )}
-          {unvotedIdeas > 0 && (
-            <Link
-              href="/work?tab=ideas"
-              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
-            >
-              <span className="font-mono font-medium text-ink">
-                {unvotedIdeas}
-              </span>
-              need{unvotedIdeas === 1 ? "s" : ""} your vote
-            </Link>
-          )}
-          {expiringContracts > 0 && (
-            <Link
-              href="/management/finance?tab=contracts"
-              className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-amber/30 bg-amber/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-amber transition-colors duration-150 hover:bg-amber/15"
-            >
-              <span className="font-mono font-medium">{expiringContracts}</span>
-              contract{expiringContracts === 1 ? "" : "s"} ending
-            </Link>
-          )}
-        </div>
-      )}
+        {/* What needs YOU, before anything else on the page. Each count links
+            straight to the matching view rather than to the section's front door,
+            so the number is actionable and not just informative. */}
+        {needsYou && (
+          // Desktop: one bordered strip that wraps. Phone: one horizontal row of
+          // 44px chips that scrolls edge to edge (-mx-4 cancels the 16px page
+          // gutter, px-4 puts the first chip back on it), with no card around it.
+          <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 max-md:order-first max-md:mb-5 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:py-0 max-md:scrollbar-none">
+            <span className="me-1 shrink-0 text-[calc(13px*var(--text-scale,1))] font-semibold uppercase tracking-wide text-ink">
+              Needs you
+            </span>
+            {overdueCount > 0 && (
+              <Link
+                // ⚠️ Was `?preset=mine&sort=deadline` — but there is no `preset`
+                // param. The board reads `b`/`s`/`p`/`k`/`a`/`q`/`sort`
+                // (lib/use-board-filters.ts), so the old link silently landed on
+                // an unfiltered board: the one deep-link the app had, filtering
+                // nothing. `a` is the assignee filter (an array param, so a single
+                // id is valid).
+                href={`/debug?a=${ctx.userId}&sort=deadline`}
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-danger/30 bg-danger/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
+              >
+                <span className="font-mono font-medium">{overdueCount}</span>
+                overdue
+                <LinkPending />
+              </Link>
+            )}
+            {suggestedCount > 0 && (
+              <Link
+                href="/debug"
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
+              >
+                <span className="font-mono font-medium text-ink">
+                  {suggestedCount}
+                </span>
+                suggested for you
+                <LinkPending />
+              </Link>
+            )}
+            {dueReminders > 0 && (
+              <Link
+                href="/#reminders"
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-danger/30 bg-danger/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
+              >
+                <span className="font-mono font-medium">{dueReminders}</span>
+                reminder{dueReminders === 1 ? "" : "s"} due
+                <LinkPending />
+              </Link>
+            )}
+            {goalsLeft > 0 && learnAttentionRes && (
+              <Link
+                href={`/learn/${learnAttentionRes.sprintId}`}
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
+              >
+                <span className="font-mono font-medium text-ink">{goalsLeft}</span>
+                goal{goalsLeft === 1 ? "" : "s"} to tick
+                <LinkPending />
+              </Link>
+            )}
+            {unvotedIdeas > 0 && (
+              <Link
+                href="/work?tab=ideas"
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:bg-raised hover:text-ink"
+              >
+                <span className="font-mono font-medium text-ink">
+                  {unvotedIdeas}
+                </span>
+                need{unvotedIdeas === 1 ? "s" : ""} your vote
+                <LinkPending />
+              </Link>
+            )}
+            {expiringContracts > 0 && (
+              <Link
+                href="/management/finance?tab=contracts"
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-amber/30 bg-amber/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-amber transition-colors duration-150 hover:bg-amber/15"
+              >
+                <span className="font-mono font-medium">{expiringContracts}</span>
+                contract{expiringContracts === 1 ? "" : "s"} ending
+                <LinkPending />
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:scrollbar-none">
         {shownActions.map((action) => (
@@ -646,6 +669,7 @@ export default async function DashboardPage() {
           >
             <Plus className="size-3.5 text-faint" aria-hidden />
             {action.label}
+            <LinkPending />
           </Link>
         ))}
         {actions.length > shownActions.length && (
@@ -707,7 +731,7 @@ export default async function DashboardPage() {
                     than a second style object. A fixed word, so UPPERCASE. */}
                 <span
                   className={cn(
-                    "flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide",
+                    "flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide touch:text-xs",
                     !accent && "text-faint"
                   )}
                 >
@@ -723,10 +747,11 @@ export default async function DashboardPage() {
                       <span className="font-mono text-[calc(28px*var(--text-scale,1))] leading-none font-medium tracking-[-0.03em] text-ink tabular-nums lg:text-[calc(34px*var(--text-scale,1))]">
                         {f.value}
                       </span>
-                      <span className="mt-1 text-[calc(11px*var(--text-scale,1))] text-muted">{f.label}</span>
+                      <span className="mt-1 text-[calc(11px*var(--text-scale,1))] text-muted touch:text-xs">{f.label}</span>
                     </span>
                   ))}
                 </span>
+                <LinkPending />
               </Link>
             );
           })}

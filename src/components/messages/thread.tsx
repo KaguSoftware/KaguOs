@@ -10,7 +10,8 @@ import {
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { LinkPending } from "@/components/shell/route-progress";
+import { Loader2, MoreHorizontal } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   getMessageRefs,
@@ -32,7 +33,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Lightbox } from "@/components/ui/lightbox";
 import {
   Composer,
-  PANE_FOOT_PB,
   type Attachment,
   type ComposerHandle,
   type SendRefs,
@@ -49,7 +49,7 @@ import { accentVar } from "@/lib/section-accent";
 
 /** Your own bubbles, the unread divider — Messages' hue (DESIGN.md exception). */
 const MSG_ACCENT = accentVar("messages");
-import { CHAT_THUMB_TRANSFORM, chatImagePath } from "@/lib/messages-shared";
+import { CHAT_THUMB_TRANSFORM, PANE_FOOT_PB, chatImagePath } from "@/lib/messages-shared";
 import { buttonClasses, cn } from "@/lib/utils";
 import type { MembersMap, Message, MessageImage } from "@/lib/types";
 
@@ -184,10 +184,12 @@ export function MessageThread({
   const { error: toastError, success: toastSuccess } = useToast();
   const [unblocking, setUnblocking] = useState(false);
   /**
-   * Touch only. `menu` is the line whose action sheet is up (long-press, or the
-   * visually hidden ⋯); it keeps the id while `open` turns false so the sheet
-   * can animate out with its content. `timeFor` is a line whose time a tap has
-   * revealed: on a phone there is no hover title to read it from.
+   * Touch only. `menu` is the line whose action sheet is up (long-press, the
+   * ⋯ a tap reveals beside the time, or the visually hidden ⋯ for assistive
+   * tech); it keeps the id while `open` turns false so the sheet can animate
+   * out with its content. `timeFor` is a line a tap has selected: its time
+   * shows (on a phone there is no hover title to read it from), and so does
+   * the ⋯ that opens its sheet.
    */
   const [menu, setMenu] = useState<{ id: string; open: boolean } | null>(null);
   const [timeFor, setTimeFor] = useState<string | null>(null);
@@ -1233,11 +1235,16 @@ export function MessageThread({
                         type="button"
                         onClick={() => void jumpToMessage(r.m.reply_to!.id)}
                         aria-label={`Go to the quoted message from ${firstName(members, r.m.reply_to.sender_id)}`}
+                        // A tint, as it always was on desktop (the leading
+                        // stripe went: a banned pattern). On a phone a full
+                        // hairline joins it, the same vocabulary as the task
+                        // card below, so the quote still reads as its own
+                        // object on the raised fill at arm's length.
                         className={cn(
-                          "pressable block w-full rounded-lg px-2 py-1.5 transition-colors duration-150",
+                          "pressable block w-full rounded-lg px-2 py-1.5 transition-colors duration-150 max-md:border",
                           r.mine
-                            ? "bg-black/10 hover:bg-black/15 active:bg-black/20"
-                            : "bg-line-strong/20 hover:bg-line-strong/35 active:bg-line-strong/45"
+                            ? "bg-black/10 hover:bg-black/15 max-md:border-black/15 touch:active:bg-black/20"
+                            : "bg-line-strong/20 hover:bg-line-strong/35 max-md:border-line touch:active:bg-line-strong/45"
                         )}
                       >
                         <ReplyRefBody
@@ -1267,6 +1274,7 @@ export function MessageThread({
                         )}
                       >
                         <TaskRefBody task={r.m.task} />
+                        <LinkPending />
                       </Link>
                     ) : r.m.task_id ? (
                       <span
@@ -1353,30 +1361,41 @@ export function MessageThread({
                     />
                   )}
                 </div>
-                {r.lastInRun ? (
-                  <span
+                {(r.lastInRun || timeFor === r.m.id) && (
+                  <div
                     className={cn(
-                      "pt-1 font-mono text-xs text-faint",
+                      "flex items-center gap-2 pt-1",
                       avatarSlot ? "ps-10" : "px-1"
                     )}
                   >
-                    {r.timeLabel}
-                    {r.seenLabel ? ` · ${r.seenLabel}` : ""}
-                  </span>
-                ) : (
-                  timeFor === r.m.id && (
-                    // Revealed by a tap (touch). aria-hidden: the bubble's own
-                    // sr-only time already says it.
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "pt-1 font-mono text-xs text-faint",
-                        avatarSlot ? "ps-10" : "px-1"
-                      )}
-                    >
-                      {r.timeLabel}
-                    </span>
-                  )
+                    {r.lastInRun ? (
+                      <span className="font-mono text-xs text-faint">
+                        {r.timeLabel}
+                        {r.seenLabel ? ` · ${r.seenLabel}` : ""}
+                      </span>
+                    ) : (
+                      // Revealed by a tap (touch). aria-hidden: the bubble's own
+                      // sr-only time already says it.
+                      <span aria-hidden className="font-mono text-xs text-faint">
+                        {r.timeLabel}
+                      </span>
+                    )}
+                    {/* Touch: a tap on the bubble also puts a ⋯ beside its
+                        time, the visible way to Reply / Copy text / Report
+                        that doesn't depend on knowing the long-press. The
+                        pill is 24px; the invisible ::after makes the hit
+                        area 44px. Desktop never sets timeFor. */}
+                    {showMenu && timeFor === r.m.id && (
+                      <button
+                        type="button"
+                        onClick={() => openMenu(r.m.id)}
+                        aria-label={`Message actions for ${r.mine ? "your message" : r.senderName}`}
+                        className="chrome pressable relative hidden h-6 items-center rounded-full bg-raised px-2 text-muted after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] touch:inline-flex"
+                      >
+                        <MoreHorizontal className="size-4" aria-hidden />
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

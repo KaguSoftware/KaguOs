@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { CheckCircle2, Info, Loader2, TriangleAlert, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -298,7 +299,7 @@ function ToastViewport({
   return (
     <div
       className={cn(
-        "pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col-reverse items-center gap-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
+        "pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col-reverse items-center gap-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]",
         "md:top-auto md:bottom-0 md:z-[56] md:flex-col md:items-end md:p-4 md:pb-[max(1rem,env(safe-area-inset-bottom))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))]"
       )}
       aria-live="polite"
@@ -483,6 +484,7 @@ function ToastItem({
           )}
         >
           {t.message}
+          <LinkPending />
         </Link>
       ) : (
         <p

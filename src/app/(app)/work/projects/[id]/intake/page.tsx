@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { ArrowLeft, UserRound } from "lucide-react";
@@ -100,6 +101,7 @@ export default async function ProjectIntakePage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         {project.name}
+        <LinkPending />
       </Link>
 
       <PageHeader
@@ -127,6 +129,7 @@ export default async function ProjectIntakePage({
             Nobody can fill this in yet. Give someone a client account in{" "}
             <Link href="/admin" className="text-muted underline-offset-2 hover:text-ink hover:underline">
               Admin
+              <LinkPending />
             </Link>{" "}
             and share this project with them.
           </>

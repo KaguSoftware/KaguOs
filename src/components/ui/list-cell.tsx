@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { LinkPending } from "@/components/shell/route-progress";
 import { cn } from "@/lib/utils";
 
 /**
  * One row of an iOS-style grouped list: optional leading visual, a title with
  * an optional second line, optional trailing value and a chevron. 44px minimum
- * height so every row is a full tap target.
+ * height so every row is a full tap target. The title is 16px (body size and
+ * up, following Account → Text size) over a 13px muted second line; callers
+ * don't override it. Pressing highlights the row's background only
+ * (`pressable-row`), like iOS; nothing scales or dims.
  *
  * Pass `href` for navigation (a Next Link), `onClick` for an action (a button),
  * or neither for a static row. `destructive` tints the title red.
@@ -44,7 +48,7 @@ export function ListCell({
   const classes = cn(
     "chrome flex min-h-11 w-full min-w-0 items-center gap-3 px-4 py-2 text-start",
     interactive &&
-      "pressable cursor-pointer transition-colors duration-150 hover:bg-raised active:bg-raised",
+      "pressable-row cursor-pointer transition-colors duration-150 hover:bg-raised",
     disabled && "pointer-events-none opacity-50",
     className
   );
@@ -57,7 +61,7 @@ export function ListCell({
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           className={cn(
-            "min-w-0 break-words text-sm",
+            "min-w-0 break-words text-[calc(16px*var(--text-scale,1))]",
             destructive ? "text-danger" : "text-ink"
           )}
         >
@@ -87,6 +91,7 @@ export function ListCell({
     return (
       <Link href={href} aria-disabled={disabled || undefined} className={classes}>
         {body}
+        <LinkPending />
       </Link>
     );
   }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { usePathname } from "next/navigation";
 import { Users } from "lucide-react";
 import { GROUP_HINT, GROUP_LABEL, GROUP_THREAD } from "@/lib/messages-shared";
@@ -84,7 +85,8 @@ export function ThreadList({
     <nav
       aria-label="Conversations"
       // relative: contains the rows' absolute sr-only spans (see thread.tsx).
-      className="relative flex h-full min-h-0 flex-col overflow-y-auto px-3 pb-6 max-md:pt-2 md:px-4"
+      // Phone: 8px here + the rows' own 8px = the app's one 16px gutter.
+      className="relative flex h-full min-h-0 flex-col overflow-y-auto px-2 pb-6 max-md:pt-2 md:px-4"
     >
       {/* The pane's own display title — Messages is full-bleed and has no
           PageHeader, so this is where the section announces itself. An h2:
@@ -293,6 +295,7 @@ function Row({
           )}
         </span>
       )}
+      <LinkPending />
     </Link>
   );
 }

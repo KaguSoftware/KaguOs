@@ -84,7 +84,7 @@ export function StageJump({ milestones }: { milestones: Milestone[] }) {
             onClick={() => setOpen(true)}
             aria-haspopup="dialog"
             aria-expanded={open}
-            className="chrome pressable pointer-events-auto flex min-h-11 max-w-full items-center gap-2.5 rounded-full border border-line-strong bg-raised/90 py-2 ps-2 pe-3.5 shadow-lg backdrop-blur-md active:scale-[0.98] motion-safe:animate-[sheet-up_180ms_var(--ease-mac)_both]"
+            className="chrome pressable pointer-events-auto flex min-h-11 max-w-full items-center gap-2.5 rounded-full border border-line-strong bg-raised/90 py-2 ps-2 pe-3.5 shadow-lg backdrop-blur-md transition-transform duration-150 ease-mac active:scale-[0.98] motion-safe:animate-[sheet-up_180ms_var(--ease-mac)_both] motion-reduce:transition-none"
           >
             <StageNode milestone={here} index={hereIndex} current />
             <span className="min-w-0 truncate text-[calc(13px*var(--text-scale,1))] font-medium text-ink">
@@ -291,7 +291,7 @@ function StageSheet({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="chrome pressable -me-1 flex size-11 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink md:size-8"
+              className="chrome pressable -me-1 flex size-11 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-raised hover:text-ink md:size-8"
             >
               <X className="size-4" aria-hidden />
             </button>

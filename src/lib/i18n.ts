@@ -47,7 +47,7 @@ const en = {
   /* ── shell ─────────────────────────────────────────────────────────────── */
   skipToContent: "Skip to content",
   yourProjects: "Your projects",
-  yourProjectsAria: "KaguOs — your projects",
+  yourProjectsAria: "KaguOs: your projects",
   yourAccount: "Your account",
   signOut: "Sign out",
   language: "Language",
@@ -56,12 +56,14 @@ const en = {
 
   /* ── the rail ──────────────────────────────────────────────────────────── */
   yourDashboard: "Your dashboard",
-  dashboardAria: "KaguOs — your dashboard",
+  dashboardAria: "KaguOs: your dashboard",
   portalNav: "Portal",
   menu: "Menu",
   openMenu: "Open menu",
   closeMenu: "Close menu",
-  accountAria: (who: string) => `Account — ${who}`,
+  /** Spoken after the phone tab bar's Inputs count badge. */
+  packsToFinish: (n: number) => (n === 1 ? "One pack to finish" : `${n} packs to finish`),
+  accountAria: (who: string) => `Account: ${who}`,
   navDashboard: "Dashboard",
   navDashboardHint: "Everything at a glance",
   navInputs: "Inputs",
@@ -76,17 +78,17 @@ const en = {
     "Everything Kagu is building for you, and what we still need from you to build it.",
   yourInputs: "Your inputs",
   inputsBlurb:
-    "One pack per business — everything Kagu needs from you to build it. It saves as you type.",
+    "One pack per business: everything Kagu needs from you to build it. It saves as you type.",
   nothingSharedTitle: "Nothing shared with you yet",
   nothingSharedHint:
-    "Your account is set up. As soon as Kagu shares a project with it, it appears here — no need to check back, you'll be told.",
+    "Your account is set up. As soon as Kagu shares a project with it, it appears here. No need to check back: you'll be told.",
   filledIn: (pct: number) => `${pct}% filled in`,
   sentAgo: (rel: string) => `sent ${rel}`,
 
   /* ── dashboard ─────────────────────────────────────────────────────────── */
   hello: (name: string) => `Hello, ${name}`,
   dashNothingSharedHint:
-    "Your account is set up. As soon as Kagu shares a project with it, everything about that build shows up here — you'll be told, so there's no need to keep checking.",
+    "Your account is set up. As soon as Kagu shares a project with it, everything about that build shows up here. You'll be told, so there's no need to keep checking.",
   packNotStarted: "your input pack hasn't been started",
   packFilledIn: (pct: number) => `your input pack is ${pct}% filled in`,
   finishIt: "finish it",
@@ -95,7 +97,7 @@ const en = {
       ? "One invoice is past its due date"
       : `${n} invoices are past their due date`,
   seeFinance: "see finance",
-  nothingNeedsYou: "Nothing needs you right now — everything is on our side.",
+  nothingNeedsYou: "Nothing needs you right now. Everything is on our side.",
   build: "Build",
   buildProgressAria: (name: string) => `${name} build progress`,
   yourInputPack: "Your input pack",
@@ -117,14 +119,14 @@ const en = {
   planNotShared: "The plan hasn't been shared yet",
   everythingDone: "Everything on the plan is done",
   weightedNote:
-    "Phases count for different amounts — the bigger ones move this further.",
-  sentThankYou: "Sent to Kagu — thank you",
+    "Phases count for different amounts: the bigger ones move this further.",
+  sentThankYou: "Sent to Kagu, thank you",
   carryOn: "Carry on filling it in",
   blockedCount: (n: number) =>
     n === 1 ? "One thing is blocked" : `${n} things are blocked`,
   ofTheProject: (pct: string) => `${pct}% of the project`,
   countedSoFar: (pct: string) => `${pct}% of it counted so far`,
-  phaseProgressAria: (name: string) => `${name} — how far through this phase`,
+  phaseProgressAria: (name: string) => `${name}, how far through this phase`,
   /* One function rather than a literal, because the sign differs: "%" here,
      "٪" in Arabic, and a number rendered by the component must match the
      sentences around it. */
@@ -138,14 +140,14 @@ const en = {
 
   /* ── progress: the four systems ─────────────────────────────────────────── */
   systemsAria: "The systems being built, one column each",
-  systemProgressAria: (name: string) => `${name} — how far along`,
+  systemProgressAria: (name: string) => `${name}, how far along`,
   shareOfBuild: (pct: string) => `${pct}% of the build`,
   shareOfSystem: (pct: string) => `${pct}% of this system`,
   stepsDone: (done: number, total: number) => `${done}/${total} steps done`,
   partOf: (system: string) => `Part of ${system}`,
   systemProgress: "How far through this system",
   stepProgress: "How far through this step",
-  stepProgressAria: (name: string) => `${name} — how far through this step`,
+  stepProgressAria: (name: string) => `${name}, how far through this step`,
   whatThisIs: "What this is",
   notStartedYet: "Not started yet",
   closeStep: "Close this step",
@@ -195,7 +197,7 @@ const en = {
       );
     }
     if (parts.length === 0) {
-      return "Everything is with us — nothing is waiting on you.";
+      return "Everything is with us. Nothing is waiting on you.";
     }
     const sentence =
       parts.length === 1
@@ -206,7 +208,7 @@ const en = {
 
   /* ── the pack ──────────────────────────────────────────────────────────── */
   packBlurb:
-    "Everything Kagu needs from you to build this, in one place. It saves as you type — you can leave and come back.",
+    "Everything Kagu needs from you to build this, in one place. It saves as you type, so you can leave and come back.",
   answered: (pct: number) => `${pct}% answered`,
   saving: "Saving…",
   saved: "Saved",
@@ -221,7 +223,12 @@ const en = {
   optionalIfApplies: "only if it applies",
   nothingYet: "Nothing yet.",
   remove: "Remove",
-  removeSure: "Sure?",
+  /* Desktop's armed button (click again to remove). On touch the button
+     opens a confirm sheet instead, with the three strings below. */
+  removeArmed: "Remove line?",
+  removeLineTitle: (n: number, card: string) => `Remove line ${n} of “${card}”?`,
+  removeLineMessage: "Everything you typed in this line goes with it.",
+  cancel: "Cancel",
   removeLineAria: (n: number, card: string) => `line ${n} of ${card}`,
   lineCount: (n: number) => (n === 1 ? "1 line" : `${n} lines`),
   linesIncomplete: (n: number) =>
@@ -238,7 +245,7 @@ const en = {
 
   /* ── finance ───────────────────────────────────────────────────────────── */
   financeBlurb:
-    "What you have been invoiced, what is scheduled next, and where each of them stands. Drafts aren't shown — an invoice appears here once it's been sent.",
+    "What you have been invoiced, what is scheduled next, and where each of them stands. Drafts aren't shown: an invoice appears here once it's been sent.",
   financeNothingSharedHint:
     "As soon as Kagu shares a project with your account, its invoices appear here.",
   pastDueCount: (n: number) => (n === 1 ? "One past due" : `${n} past due`),
@@ -253,11 +260,10 @@ const en = {
     "Nothing has been billed for your projects, and no payment plan has been agreed. When either happens, it shows up here with its dates.",
   outstandingInline: "outstanding",
   nothingInvoicedWithPlan:
-    "Nothing invoiced yet — the payments above are the schedule, and each one gets an invoice when it comes due.",
+    "Nothing invoiced yet. The payments above are the schedule, and each one gets an invoice when it comes due.",
   nothingInvoicedYet: "Nothing invoiced for this one yet.",
   financeDisputeNote:
-    "Something here look wrong? Tell whoever you normally speak to at Kagu — this page is a copy of our records, not a place to dispute them, and we would rather fix it at the source.",
-  swipeTableHint: "Swipe the table sideways for the amount and status.",
+    "Something here look wrong? Tell whoever you normally speak to at Kagu. This page is a copy of our records, not a place to dispute them, and we would rather fix it at the source.",
   invoiceColInvoice: "Invoice",
   invoiceColIssued: "Issued",
   invoiceColDue: "Due",
@@ -268,8 +274,8 @@ const en = {
   planInstalmentsHeadline: (n: number, amount: string) => `${n} × ${amount}`,
   planPaymentCount: (n: number) => (n === 1 ? "1 payment" : `${n} payments`),
   planRange: (kind: string, from: string, to: string | null) =>
-    `${kind} from ${from}${to ? ` to ${to}` : " — ongoing"}`,
-  planPaymentsAria: (title: string) => `${title} — payments made`,
+    `${kind} from ${from}${to ? ` to ${to}` : ", ongoing"}`,
+  planPaymentsAria: (title: string) => `${title}, payments made`,
   /* The one place this pass changes English. The caption was a bare "3/12",
      and every other meter in the app names its unit — `${done}/${total} done`,
      `${done}/${total} steps done`. */
@@ -307,19 +313,19 @@ const en = {
   /* ── review and send ───────────────────────────────────────────────────── */
   reviewTitle: "Review and send",
   reviewBlurb:
-    "Everything above is already saved and already visible to us — sending is how you say it's ready to work from. You can send an unfinished pack: the week-1 answers are what unlock the build, and the rest can follow.",
+    "Everything above is already saved and already visible to us. Sending is how you say it's ready to work from. You can send an unfinished pack: the week-1 answers are what unlock the build, and the rest can follow.",
   sendButton: "Send to Kagu",
   sendAllDone: "That's everything. Send it over.",
   sendSomeOpen: (n: number) =>
-    `${n} still open — send anyway if the rest needs someone who isn't around.`,
+    `${n} still open. Send anyway if the rest needs someone who isn't around.`,
   sentLine: (rel: string) => `Sent ${rel}.`,
   sentAfter:
-    "Kagu has it. Spotted something wrong? Change it above — it saves straight away, and we see the change.",
+    "Kagu has it. Spotted something wrong? Change it above: it saves straight away, and we see the change.",
   reopenButton: "Mark as still working on it",
 
   /* ── toasts ────────────────────────────────────────────────────────────── */
   toastSent: "Sent to Kagu.",
-  toastReopened: "Reopened — it's yours again.",
+  toastReopened: "Reopened. It's yours again.",
   toastAddFailed: "Couldn't add that line.",
   toastGeneric: "Something went wrong. Please try again.",
 
@@ -338,7 +344,11 @@ const en = {
   textSizeLarge: "Large",
   textSizeLargest: "Largest",
   textSizeNote:
-    "Applies everywhere in KaguOs, on this browser only — each device you sign in on has its own. For bigger than this, your browser's zoom scales the layout too.",
+    "This is how to make text bigger in KaguOs. It applies everywhere in the app, on this browser only: each device you sign in on keeps its own size.",
+  /* Touch only, in place of the note above: pinch-zoom is off there, so this
+     control is the only way to enlarge text and the note says so. */
+  textSizeTouchNote:
+    "Pinch-to-zoom is off in KaguOs, so this is how to make text bigger. It applies everywhere in the app, on this device only.",
 
   /* ── date picker ───────────────────────────────────────────────────────── */
   /* Chrome only. The month and weekday names come from `Intl` inside the
@@ -351,6 +361,8 @@ const en = {
   dateNextMonth: "Next month",
   dateToday: "Today",
   dateClear: "Clear",
+  /** The bottom sheet's screen-reader Close button (the date picker's sheet). */
+  close: "Close",
 
   /* ── shared UI ─────────────────────────────────────────────────────────── */
   toastDismiss: "Dismiss",
@@ -364,7 +376,7 @@ const en = {
      Arabic reach the same browser together. */
   errorTitle: "This page didn't load",
   errorBlurb:
-    "Something went wrong at our end while fetching your data — nothing you have sent has been lost. Try again; if it keeps happening, send the reference below to Kagu.",
+    "Something went wrong at our end while fetching your data. Nothing you have sent has been lost. Try again; if it keeps happening, send the reference below to Kagu.",
   errorRetry: "Try again",
   errorReference: "Reference",
 
@@ -376,15 +388,15 @@ const en = {
   actionUnknownQuestion: "That question isn't part of the pack.",
   actionUnknownTable: "That table isn't part of the pack.",
   actionTooManyLines: (max: number) =>
-    `That's ${max} lines — send us the rest as a spreadsheet instead.`,
+    `That's ${max} lines. Send us the rest as a spreadsheet instead.`,
   actionNotYourAccount: "That isn't something your account can do.",
   actionProjectNotShared: "That project isn't shared with your account.",
   actionSaved: "Saved.",
   actionLineAdded: "Line added.",
   actionLineRemoved: "Line removed.",
-  actionSaveFailed: "Couldn't save that — please try again.",
+  actionSaveFailed: "Couldn't save that. Please try again.",
   actionSentDetail:
-    "Sent to Kagu — we'll come back to you on anything unclear.",
+    "Sent to Kagu. We'll come back to you on anything unclear.",
   accountNameLength: "Name must be 1–80 characters.",
   accountNotSignedIn: "Not signed in.",
   accountNameSaved: "Name updated.",
@@ -401,12 +413,18 @@ const en = {
   accountDeleteDetails: "What is deleted and what is kept",
   accountDeletePassword: "Your password",
   accountDeleteButton: "Delete my account",
-  accountDeleteConfirm: "Click again to delete permanently",
+  /* The armed button's label on desktop and the confirm sheet's title on
+     touch, so it asks rather than tells how to answer. */
+  accountDeleteConfirm: "Delete your account permanently?",
   accountDeletePasswordRequired: "Enter your password to delete your account.",
   accountDeleteWrongPassword: "Incorrect password.",
   accountDeleteLastAdmin:
     "You're the last admin. Make someone else an admin before deleting your account.",
-  accountDeleteFailed: "Couldn't delete your account — please try again.",
+  /* The confirm sheet's one line under its title: a short form of the intro
+     above, so it must never promise more than the intro does. */
+  accountDeleteConsequence:
+    "Your sign-in, profile, messages and uploaded files are deleted. This can't be undone.",
+  accountDeleteFailed: "Couldn't delete your account. Please try again.",
   loginAccountDeleted: "Your account was deleted.",
 
   /* ── app settings (only inside the iOS/Android app) ────────────────────── */
@@ -429,7 +447,7 @@ const en = {
   signIn: "Sign in",
   loginBlurb: "Kagu's internal system. Sign in with your team account.",
   loginNoAccount:
-    "No account? Accounts are created by an admin — ask Parsa or Majed.",
+    "No account? Accounts are created by an admin: ask Parsa or Majed.",
   loginEmail: "Email",
   loginEmailPlaceholder: "you@kagusoftware.com",
   loginPassword: "Password",
@@ -490,7 +508,7 @@ const ar: Dict = {
      actually drawn. An accessible name that says "كاغو" where the eye reads
      "KaguOs" fails WCAG 2.5.3, and a voice-control user asking for the link
      by the word they can see would not reach it. */
-  yourProjectsAria: "KaguOs — مشاريعكم",
+  yourProjectsAria: "KaguOs: مشاريعكم",
   yourAccount: "حسابكم",
   signOut: "تسجيل الخروج",
   language: "اللغة",
@@ -503,12 +521,20 @@ const ar: Dict = {
 
   /* ── the rail ──────────────────────────────────────────────────────────── */
   yourDashboard: "لوحة معلوماتكم",
-  dashboardAria: "KaguOs — لوحة معلوماتكم",
+  dashboardAria: "KaguOs: لوحة معلوماتكم",
   portalNav: "البوابة",
   menu: "القائمة",
   openMenu: "فتح القائمة",
   closeMenu: "إغلاق القائمة",
-  accountAria: (who: string) => `الحساب — ${who}`,
+  packsToFinish: (n: number) =>
+    arPlural(
+      n,
+      "حزمة واحدة بانتظاركم",
+      "حزمتان بانتظاركم",
+      `${n} حزم بانتظاركم`,
+      `${n} حزمة بانتظاركم`
+    ),
+  accountAria: (who: string) => `الحساب: ${who}`,
   navDashboard: "لوحة المعلومات",
   navDashboardHint: "كل شيء في لمحة",
   navInputs: "المدخلات",
@@ -522,17 +548,17 @@ const ar: Dict = {
   indexBlurb: "كل ما تبنيه كاغو لكم، وما نحتاجه منكم لبنائه.",
   yourInputs: "مدخلاتكم",
   inputsBlurb:
-    "حزمة واحدة لكل شركة — كل ما تحتاجه كاغو منكم لبنائها. تُحفظ أثناء الكتابة.",
+    "حزمة واحدة لكل شركة، فيها كل ما تحتاجه كاغو منكم لبنائها. تُحفظ أثناء الكتابة.",
   nothingSharedTitle: "لم تتم مشاركة أي شيء معكم بعد",
   nothingSharedHint:
-    "حسابكم جاهز. بمجرد أن تشارك كاغو مشروعًا معه سيظهر هنا — لا داعي للعودة والتحقق، سنخبركم.",
+    "حسابكم جاهز. بمجرد أن تشارك كاغو مشروعًا معه سيظهر هنا. لا داعي للعودة والتحقق، فسنخبركم.",
   filledIn: (pct: number) => `مكتمل ${pct}٪`,
   sentAgo: (rel: string) => `أُرسل ${rel}`,
 
   /* ── dashboard ─────────────────────────────────────────────────────────── */
   hello: (name: string) => `أهلاً بكم، ${name}`,
   dashNothingSharedHint:
-    "حسابكم جاهز. بمجرد أن تشارك كاغو مشروعًا معه سيظهر هنا كل ما يخص ذلك البناء — سنخبركم، فلا داعي للعودة والتحقق.",
+    "حسابكم جاهز. بمجرد أن تشارك كاغو مشروعًا معه سيظهر هنا كل ما يخص ذلك البناء. سنخبركم، فلا داعي للعودة والتحقق.",
   packNotStarted: "لم تبدأوا حزمة مدخلاتكم بعد",
   packFilledIn: (pct: number) => `حزمة مدخلاتكم مكتملة بنسبة ${pct}٪`,
   finishIt: "أكملوها",
@@ -545,7 +571,7 @@ const ar: Dict = {
       `${n} فاتورة تجاوزت تاريخ استحقاقها`
     ),
   seeFinance: "عرض المالية",
-  nothingNeedsYou: "لا شيء ينتظركم الآن — كل شيء لدينا.",
+  nothingNeedsYou: "لا شيء ينتظركم الآن، فكل شيء لدينا.",
   build: "البناء",
   buildProgressAria: (name: string) => `تقدّم بناء ${name}`,
   yourInputPack: "حزمة مدخلاتكم",
@@ -563,8 +589,8 @@ const ar: Dict = {
   nextIs: (title: string) => `التالي: ${title}`,
   planNotShared: "لم تتم مشاركة الخطة بعد",
   everythingDone: "كل ما في الخطة مكتمل",
-  weightedNote: "المراحل لا تتساوى في الوزن — الكبيرة منها تحرّك هذا الشريط أكثر.",
-  sentThankYou: "أُرسلت إلى كاغو — شكرًا لكم",
+  weightedNote: "المراحل لا تتساوى في الوزن: الكبيرة منها تحرّك هذا الشريط أكثر.",
+  sentThankYou: "أُرسلت إلى كاغو، شكرًا لكم",
   carryOn: "أكملوا تعبئتها",
   blockedCount: (n: number) =>
     arPlural(
@@ -576,7 +602,7 @@ const ar: Dict = {
     ),
   ofTheProject: (pct: string) => `${pct}٪ من المشروع`,
   countedSoFar: (pct: string) => `احتُسب منها ${pct}٪ حتى الآن`,
-  phaseProgressAria: (name: string) => `${name} — مدى التقدّم في هذه المرحلة`,
+  phaseProgressAria: (name: string) => `${name}، مدى التقدّم في هذه المرحلة`,
   percent: (pct: number) => `${pct}٪`,
   statusPlanned: "مُخطَّط له",
   statusInProgress: "قيد التنفيذ",
@@ -587,14 +613,14 @@ const ar: Dict = {
 
   /* ── progress: the four systems ─────────────────────────────────────────── */
   systemsAria: "الأنظمة قيد البناء، عمود لكل نظام",
-  systemProgressAria: (name: string) => `${name} — مدى التقدّم`,
+  systemProgressAria: (name: string) => `${name}، مدى التقدّم`,
   shareOfBuild: (pct: string) => `${pct}٪ من البناء`,
   shareOfSystem: (pct: string) => `${pct}٪ من هذا النظام`,
   stepsDone: (done: number, total: number) => `${done}/${total} خطوات مكتملة`,
   partOf: (system: string) => `ضمن ${system}`,
   systemProgress: "مدى التقدّم في هذا النظام",
   stepProgress: "مدى التقدّم في هذه الخطوة",
-  stepProgressAria: (name: string) => `${name} — مدى التقدّم في هذه الخطوة`,
+  stepProgressAria: (name: string) => `${name}، مدى التقدّم في هذه الخطوة`,
   whatThisIs: "شرح مختصر",
   notStartedYet: "لم تبدأ بعد",
   closeStep: "إغلاق هذه الخطوة",
@@ -649,7 +675,7 @@ const ar: Dict = {
       );
     }
     if (parts.length === 0) {
-      return "كل شيء لدينا — لا شيء ينتظركم.";
+      return "كل شيء لدينا، ولا شيء ينتظركم.";
     }
     const sentence =
       parts.length === 1
@@ -660,7 +686,7 @@ const ar: Dict = {
 
   /* ── the pack ──────────────────────────────────────────────────────────── */
   packBlurb:
-    "كل ما تحتاجه كاغو منكم لبناء هذا، في مكان واحد. يُحفظ أثناء الكتابة — يمكنكم المغادرة والعودة.",
+    "كل ما تحتاجه كاغو منكم لبناء هذا، في مكان واحد. يُحفظ أثناء الكتابة، فيمكنكم المغادرة والعودة.",
   answered: (pct: number) => `مُجاب ${pct}٪`,
   saving: "جارٍ الحفظ…",
   saved: "تم الحفظ",
@@ -675,7 +701,10 @@ const ar: Dict = {
   optionalIfApplies: "إن كان ينطبق فقط",
   nothingYet: "لا شيء بعد.",
   remove: "حذف",
-  removeSure: "متأكد؟",
+  removeArmed: "حذف السطر؟",
+  removeLineTitle: (n: number, card: string) => `حذف السطر ${n} من «${card}»؟`,
+  removeLineMessage: "يُحذف معه كل ما كتبتموه فيه.",
+  cancel: "إلغاء",
   removeLineAria: (n: number, card: string) => `السطر ${n} من ${card}`,
   lineCount: (n: number) =>
     arPlural(n, "سطر واحد", "سطران", `${n} أسطر`, `${n} سطرًا`),
@@ -697,7 +726,7 @@ const ar: Dict = {
 
   /* ── finance ───────────────────────────────────────────────────────────── */
   financeBlurb:
-    "الفواتير الصادرة لكم، وما هو مجدول بعدها، وأين يقف كلٌّ منها. المسودات لا تُعرض — تظهر الفاتورة هنا بمجرد إرسالها.",
+    "الفواتير الصادرة لكم، وما هو مجدول بعدها، وأين يقف كلٌّ منها. المسودات لا تُعرض: تظهر الفاتورة هنا بمجرد إرسالها.",
   financeNothingSharedHint:
     "بمجرد أن تشارك كاغو مشروعًا مع حسابكم، ستظهر فواتيره هنا.",
   pastDueCount: (n: number) =>
@@ -719,11 +748,10 @@ const ar: Dict = {
     "لم تصدر فواتير على مشاريعكم، ولم يُتفق على خطة سداد. وحين يحدث أيٌّ منهما، سيظهر هنا بتواريخه.",
   outstandingInline: "المستحق",
   nothingInvoicedWithPlan:
-    "لم تصدر فواتير بعد — الدفعات أعلاه هي الجدول، وتصدر لكل دفعة فاتورة عند حلول موعدها.",
+    "لم تصدر فواتير بعد. الدفعات أعلاه هي الجدول، وتصدر لكل دفعة فاتورة عند حلول موعدها.",
   nothingInvoicedYet: "لم تصدر فواتير لهذه الشركة بعد.",
   financeDisputeNote:
-    "هل يبدو شيء هنا خاطئًا؟ أخبروا من تتواصلون معه عادةً في كاغو — هذه الصفحة نسخة من سجلاتنا وليست مكانًا للاعتراض عليها، ونحن نفضّل تصحيح الخطأ من مصدره.",
-  swipeTableHint: "مرّروا الجدول جانبًا لرؤية المبلغ والحالة.",
+    "هل يبدو شيء هنا خاطئًا؟ أخبروا من تتواصلون معه عادةً في كاغو، فهذه الصفحة نسخة من سجلاتنا وليست مكانًا للاعتراض عليها، ونحن نفضّل تصحيح الخطأ من مصدره.",
   invoiceColInvoice: "الفاتورة",
   invoiceColIssued: "تاريخ الإصدار",
   invoiceColDue: "تاريخ الاستحقاق",
@@ -744,8 +772,8 @@ const ar: Dict = {
   planPaymentCount: (n: number) =>
     arPlural(n, "دفعة واحدة", "دفعتان", `${n} دفعات`, `${n} دفعة`),
   planRange: (kind: string, from: string, to: string | null) =>
-    `${kind} من ${from}${to ? ` إلى ${to}` : " — مستمرة"}`,
-  planPaymentsAria: (title: string) => `${title} — الدفعات المسدَّدة`,
+    `${kind} من ${from}${to ? ` إلى ${to}` : "، مستمرة"}`,
+  planPaymentsAria: (title: string) => `${title}، الدفعات المسدَّدة`,
   paymentsMade: (done: number, total: number) => `سُدِّدت ${done} من ${total}`,
   paidAndToCome: (paid: string, remaining: string) =>
     `المدفوع ${paid} · المتبقي ${remaining}`,
@@ -785,19 +813,19 @@ const ar: Dict = {
   /* ── review and send ───────────────────────────────────────────────────── */
   reviewTitle: "المراجعة والإرسال",
   reviewBlurb:
-    "كل ما فوق محفوظ ومرئي لنا بالفعل — الإرسال يعني أنه جاهز للعمل عليه. يمكنكم إرسال حزمة غير مكتملة: إجابات الأسبوع الأول هي التي تفتح البناء، والباقي يلحق.",
+    "كل ما فوق محفوظ ومرئي لنا بالفعل، والإرسال يعني أنه جاهز للعمل عليه. يمكنكم إرسال حزمة غير مكتملة: إجابات الأسبوع الأول هي التي تفتح البناء، والباقي يلحق.",
   sendButton: "أرسل إلى كاغو",
   sendAllDone: "هذا كل شيء. أرسلوه.",
   sendSomeOpen: (n: number) =>
-    `بقي ${n} دون إجابة — أرسلوه على أي حال إن كان الباقي يحتاج شخصًا غير متاح الآن.`,
+    `بقي ${n} دون إجابة. أرسلوه على أي حال إن كان الباقي يحتاج شخصًا غير متاح الآن.`,
   sentLine: (rel: string) => `أُرسل ${rel}.`,
   sentAfter:
-    "وصلت إلى كاغو. لاحظتم خطأً؟ عدّلوه فوق — يُحفظ مباشرة ونراه.",
+    "وصلت إلى كاغو. لاحظتم خطأً؟ عدّلوه فوق، فهو يُحفظ مباشرة ونراه.",
   reopenButton: "لا يزال العمل جاريًا عليه",
 
   /* ── toasts ────────────────────────────────────────────────────────────── */
   toastSent: "أُرسل إلى كاغو.",
-  toastReopened: "أُعيد فتحه — أصبح لكم من جديد.",
+  toastReopened: "أُعيد فتحه، وأصبح لكم من جديد.",
   toastAddFailed: "تعذّرت إضافة هذا السطر.",
   toastGeneric: "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
 
@@ -819,7 +847,9 @@ const ar: Dict = {
     /* "KaguOs", not "كاغو": the English names the PRODUCT here, and the product
        is the thing the wordmark spells. Elsewhere in this file "كاغو" is right,
        because there the company is the actor in a sentence ("أرسل إلى كاغو"). */
-    "ينطبق على كل شيء في KaguOs، وعلى هذا المتصفح وحده — لكل جهاز تسجّلون الدخول منه إعداده الخاص. وإن أردتم أكبر من هذا، فتكبير المتصفح يوسّع التخطيط أيضًا.",
+    "من هنا تكبّرون النص في KaguOs. يسري الإعداد على التطبيق كله، وعلى هذا المتصفح وحده، فلكل جهاز تسجّلون الدخول منه حجمه الخاص.",
+  textSizeTouchNote:
+    "التكبير بإصبعين معطّل في KaguOs، فمن هنا تكبّرون النص. يسري الإعداد على التطبيق كله، وعلى هذا الجهاز وحده.",
 
   /* ── date picker ───────────────────────────────────────────────────────── */
   datePlaceholder: "اختاروا تاريخًا…",
@@ -829,6 +859,7 @@ const ar: Dict = {
   dateNextMonth: "الشهر التالي",
   dateToday: "اليوم",
   dateClear: "مسح",
+  close: "إغلاق",
 
   /* ── shared UI ─────────────────────────────────────────────────────────── */
   toastDismiss: "إغلاق الإشعار",
@@ -838,7 +869,7 @@ const ar: Dict = {
   /* ── the error screen ──────────────────────────────────────────────────── */
   errorTitle: "تعذّر تحميل هذه الصفحة",
   errorBlurb:
-    "حدث خلل لدينا أثناء جلب بياناتكم — ولم يضع أي شيء أرسلتموه. حاولوا مرة أخرى، وإن تكرر الأمر فأرسلوا الرمز أدناه إلى كاغو.",
+    "حدث خلل لدينا أثناء جلب بياناتكم، ولم يضع أي شيء أرسلتموه. حاولوا مرة أخرى، وإن تكرر الأمر فأرسلوا الرمز أدناه إلى كاغو.",
   errorRetry: "حاولوا مرة أخرى",
   errorReference: "الرمز المرجعي",
 
@@ -847,14 +878,14 @@ const ar: Dict = {
   actionUnknownQuestion: "هذا السؤال ليس ضمن الحزمة.",
   actionUnknownTable: "هذا الجدول ليس ضمن الحزمة.",
   actionTooManyLines: (max: number) =>
-    `بلغتم ${max} سطر — أرسلوا إلينا الباقي في ملف جدول بيانات.`,
+    `بلغتم ${max} سطر. أرسلوا إلينا الباقي في ملف جدول بيانات.`,
   actionNotYourAccount: "هذا ليس مما يستطيع حسابكم القيام به.",
   actionProjectNotShared: "هذا المشروع غير مُشارَك مع حسابكم.",
   actionSaved: "تم الحفظ.",
   actionLineAdded: "أُضيف السطر.",
   actionLineRemoved: "حُذف السطر.",
-  actionSaveFailed: "تعذّر حفظ ذلك — يرجى المحاولة مرة أخرى.",
-  actionSentDetail: "أُرسل إلى كاغو — سنعود إليكم بشأن أي شيء غير واضح.",
+  actionSaveFailed: "تعذّر حفظ ذلك. يرجى المحاولة مرة أخرى.",
+  actionSentDetail: "أُرسل إلى كاغو. سنعود إليكم بشأن أي شيء غير واضح.",
   accountNameLength: "يجب أن يتراوح الاسم بين حرف واحد و80 حرفًا.",
   accountNotSignedIn: "لم تسجّلوا الدخول.",
   accountNameSaved: "تم تحديث الاسم.",
@@ -865,24 +896,26 @@ const ar: Dict = {
   /* ── delete account ───────────────────────────────────────────────────── */
   accountDeleteTitle: "حذف الحساب",
   accountDeleteIntro:
-    "يحذف نهائيًا بيانات تسجيل الدخول وملفك الشخصي، والرسائل التي أرسلتها، وإشعاراتك وتذكيراتك، والملفات التي رفعتها. يبقى العمل المشترك الذي ساهمت فيه لدى الفريق دون اسمك، ونحتفظ بالفواتير والعقود التي يُلزمنا القانون بالاحتفاظ بها. لا يمكن التراجع عن ذلك.",
+    "يحذف نهائيًا بيانات تسجيل دخولكم وملفكم الشخصي، والرسائل التي أرسلتموها، وإشعاراتكم وتذكيراتكم، والملفات التي رفعتموها. يبقى العمل المشترك الذي أسهمتم فيه لدى الفريق دون اسمكم، ونحتفظ بالفواتير والعقود التي يُلزمنا القانون بالاحتفاظ بها. لا يمكن التراجع عن ذلك.",
   accountDeleteDetails: "ما الذي يُحذف وما الذي يُحتفظ به",
   accountDeletePassword: "كلمة المرور",
-  accountDeleteButton: "احذف حسابي",
-  accountDeleteConfirm: "انقر مرة أخرى للحذف نهائيًا",
-  accountDeletePasswordRequired: "أدخل كلمة المرور لحذف حسابك.",
+  accountDeleteButton: "حذف حسابي",
+  accountDeleteConfirm: "حذف حسابكم نهائيًا؟",
+  accountDeletePasswordRequired: "أدخلوا كلمة المرور لحذف حسابكم.",
   accountDeleteWrongPassword: "كلمة المرور غير صحيحة.",
   accountDeleteLastAdmin:
-    "أنت المسؤول الأخير. اجعل شخصًا آخر مسؤولًا قبل حذف حسابك.",
-  accountDeleteFailed: "تعذّر حذف حسابك — يرجى المحاولة مرة أخرى.",
-  loginAccountDeleted: "تم حذف حسابك.",
+    "أنتم آخر مسؤول في الفريق. اجعلوا شخصًا آخر مسؤولًا قبل حذف حسابكم.",
+  accountDeleteConsequence:
+    "تُحذف بيانات تسجيل دخولكم وملفكم الشخصي ورسائلكم والملفات التي رفعتموها. لا يمكن التراجع عن ذلك.",
+  accountDeleteFailed: "تعذّر حذف حسابكم. يرجى المحاولة مرة أخرى.",
+  loginAccountDeleted: "حُذف حسابكم.",
 
   /* ── app settings ─────────────────────────────────────────────────────── */
   appSettingsTitle: "التطبيق",
   appLockFaceId: "قفل التطبيق (Face ID)",
   appLockFingerprint: "قفل التطبيق (بصمة الإصبع)",
   appLockIris: "قفل التطبيق (بصمة القزحية)",
-  appLockNote: "اطلب فتح القفل في كل مرة يُفتح فيها KaguOs.",
+  appLockNote: "طلب فتح القفل في كل مرة يُفتح فيها KaguOs.",
   appPushTitle: "الإشعارات",
   appPushOn: "مفعّلة على هذا الجهاز.",
   appPushOff: "متوقفة على هذا الجهاز.",
@@ -893,7 +926,7 @@ const ar: Dict = {
   signIn: "تسجيل الدخول",
   loginBlurb: "نظام كاغو الداخلي. سجّلوا الدخول بحساب فريقكم.",
   loginNoAccount:
-    "لا حساب لديكم؟ الحسابات يُنشئها المسؤول — راسلوا بارسا أو ماجد.",
+    "لا حساب لديكم؟ الحسابات يُنشئها المسؤول، فراسلوا بارسا أو ماجد.",
   loginEmail: "البريد الإلكتروني",
   /* Deliberately untranslated: it is an example address, and an Arabic one
      would not tell the reader what shape to type. */

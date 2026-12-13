@@ -38,6 +38,7 @@ import {
   type ProjectLinkKind,
 } from "@/lib/types";
 import { addMonths, formatDate, formatMoney } from "@/lib/utils";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 /**
  * The four create surfaces behind the client view.
@@ -113,6 +114,7 @@ export function NewMilestoneForm({
   allocated: number;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const back = `/work/projects/${projectId}/client`;
 
   return (
@@ -121,7 +123,7 @@ export function NewMilestoneForm({
       fieldLabels={{ title: "Title", detail: "Detail", target_on: "Target date" }}
       submitLabel="Add phase"
       onCancel={() => router.back()}
-      onDone={() => router.push(back)}
+      onDone={() => push(back)}
     >
       <input type="hidden" name="project_id" value={projectId} />
 
@@ -193,6 +195,7 @@ export function NewMilestoneForm({
 
 export function NewInvoiceForm({ projectId }: { projectId: string }) {
   const router = useRouter();
+  const push = usePendingPush();
   const back = `/work/projects/${projectId}/client`;
   // The paid-on field only means anything for a status of 'paid', and showing
   // it always would invite somebody to date an invoice that hasn't been paid.
@@ -209,7 +212,7 @@ export function NewInvoiceForm({ projectId }: { projectId: string }) {
       }}
       submitLabel="Add invoice"
       onCancel={() => router.back()}
-      onDone={() => router.push(back)}
+      onDone={() => push(back)}
     >
       <input type="hidden" name="project_id" value={projectId} />
 
@@ -344,7 +347,7 @@ function CustomSchedule({
           key={row.key}
           className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,1fr)_auto]"
         >
-          <span className="w-5 shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint max-sm:row-span-2 max-sm:self-start max-sm:pt-3.5">
+          <span className="w-5 shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint max-sm:row-span-2 max-sm:self-start max-sm:pt-3.5">
             {index + 1}
           </span>
           <div className="w-full sm:w-40">
@@ -415,6 +418,7 @@ export function NewPaymentPlanForm({
   today: string;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const back = `/work/projects/${projectId}/client`;
 
   const [kind, setKind] = useState<PaymentPlanKind>("installments");
@@ -461,7 +465,7 @@ export function NewPaymentPlanForm({
       }
       submitLabel="Create plan"
       onCancel={() => router.back()}
-      onDone={() => router.push(back)}
+      onDone={() => push(back)}
     >
       <input type="hidden" name="project_id" value={projectId} />
 
@@ -606,7 +610,7 @@ export function NewPaymentPlanForm({
 
       {/* The whole reason this form is not three fields and a button. */}
       <div className="rounded-md border border-line bg-raised/30 p-3">
-        <p className="font-mono text-[calc(10px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+        <p className="font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
           What this writes
         </p>
         {schedule.length === 0 ? (
@@ -642,7 +646,7 @@ export function NewPaymentPlanForm({
               ))}
             </ul>
             {!custom && schedule.length > 6 && (
-              <p className="mt-1.5 font-mono text-[calc(11px*var(--text-scale,1))] text-faint">
+              <p className="mt-1.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs text-faint">
                 …and {schedule.length - 6} more, through{" "}
                 {formatDate(schedule[schedule.length - 1].due_on)}.
               </p>
@@ -712,6 +716,7 @@ export function NewProjectLinkForm({
   phases: { value: string; label: string }[];
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   const back = `/work/projects/${projectId}/client`;
   const [kind, setKind] = useState<ProjectLinkKind>("preview");
 
@@ -721,7 +726,7 @@ export function NewProjectLinkForm({
       fieldLabels={{ label: "Name", url: "Address", detail: "Detail" }}
       submitLabel="Add link"
       onCancel={() => router.back()}
-      onDone={() => router.push(back)}
+      onDone={() => push(back)}
     >
       <input type="hidden" name="project_id" value={projectId} />
 

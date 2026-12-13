@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { Building2 } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -88,6 +89,7 @@ export function ClientList({
                 </dl>
 
                 <Badge tone={STATUS_TONE[client.status]}>{client.status}</Badge>
+                <LinkPending />
               </Link>
             </li>
           );

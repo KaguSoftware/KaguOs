@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft, UserRound } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
@@ -139,6 +140,7 @@ export default async function ProjectClientViewPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         {project.name}
+        <LinkPending />
       </Link>
 
       <PageHeader
@@ -157,6 +159,7 @@ export default async function ProjectClientViewPage({
               className="text-muted underline-offset-2 hover:text-ink hover:underline"
             >
               Admin
+              <LinkPending />
             </Link>{" "}
             and share this project with it. Until then everything below is
             written for an audience of nobody.

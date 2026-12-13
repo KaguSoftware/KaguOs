@@ -8,8 +8,11 @@ import { TabStrip } from "@/components/ui/tab-strip";
 export type TabPanel = {
   key: string;
   label: string;
-  /** Header action for this tab (e.g. a "New …" button). Optional. */
+  /** In-page header action for this tab (PageHeader `action`). Optional. */
   action?: React.ReactNode;
+  /** This tab's own verbs (PageHeader `actions`): the phone's nav bar, and
+      the desktop header's action slot. Pass `NavAction`s. Optional. */
+  actions?: React.ReactNode;
   /** Pre-rendered (usually server) content for this tab. */
   content: React.ReactNode;
 };
@@ -21,7 +24,8 @@ export type TabPanel = {
  * refetch. The URL reflects the active tab (`?tab=…`) for refresh / deep-links,
  * but changing tabs never hits the router.
  *
- * The first tab's key is the default and omits the query param.
+ * The first tab's key is the default and omits the query param. Other query
+ * params on the page (e.g. the Work filters, `p_*` / `i_*`) are left alone.
  */
 export function TabbedPanels({
   title,
@@ -29,6 +33,9 @@ export function TabbedPanels({
   panels,
   ariaLabel,
   text,
+  back,
+  phoneTitle,
+  phoneDescription,
 }: {
   title: string;
   /** User-written title — keep its case (see PageHeader). */
@@ -36,6 +43,15 @@ export function TabbedPanels({
   description?: string;
   panels: TabPanel[];
   ariaLabel: string;
+  /** Href of the parent screen: the phone nav bar's back chevron (PageHeader
+      `back`). */
+  back?: string;
+  /** Phone nav bar only: shown there instead of `title` (PageHeader
+      `phoneTitle`), e.g. the plain section name "Work" for "Kagu Work". */
+  phoneTitle?: string;
+  /** Phone, inside the team shell: `false` hides the description, a string
+      replaces it (PageHeader `phoneDescription`). */
+  phoneDescription?: string | false;
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -48,8 +64,14 @@ export function TabbedPanels({
   const select = useCallback(
     (key: string) => {
       setActive(key);
-      const query = key === defaultKey ? "" : `?tab=${key}`;
-      window.history.replaceState(null, "", `${pathname}${query}`);
+      // Only `tab` changes; every other param (the Work filters' `p_*` /
+      // `i_*`) stays. Built from the live URL rather than the `params`
+      // snapshot, the same way the filters' own restore reads it.
+      const next = new URLSearchParams(window.location.search);
+      if (key === defaultKey) next.delete("tab");
+      else next.set("tab", key);
+      const query = next.toString();
+      window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}`);
     },
     [pathname, defaultKey]
   );
@@ -62,7 +84,11 @@ export function TabbedPanels({
         title={title}
         text={text}
         description={description}
+        back={back}
+        phoneTitle={phoneTitle}
+        phoneDescription={phoneDescription}
         action={activePanel?.action}
+        actions={activePanel?.actions}
       />
 
       <TabStrip

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Pencil, Pin, Plus, X } from "lucide-react";
+import { Check, Pencil, Pin, PinOff, Plus, X } from "lucide-react";
 import { pinNote, unpinNote, updateNote } from "@/lib/actions/pinboard";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Dropdown, MultiDropdown } from "@/components/ui/dropdown";
+import { MoreButton } from "@/components/ui/sheet";
 import { isTouchDevice } from "@/lib/use-touch";
 import { useAction } from "@/lib/use-action";
 import {
@@ -182,8 +183,11 @@ export function Pinboard({
   });
 
   return (
-    <section className="min-w-0 rounded-lg border border-line bg-surface">
-      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+    // Phone: no board around the notes. A bordered board holding bordered
+    // notes was a card in a card; there the heading sits on the page and the
+    // tinted notes are the only tier. Desktop keeps the board.
+    <section className="min-w-0 rounded-lg border border-line bg-surface max-md:rounded-none max-md:border-0 max-md:bg-transparent">
+      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 max-md:border-b-0 max-md:px-0 max-md:pt-0 max-md:pb-2">
         <h2 className="flex items-center gap-1.5 text-[calc(18px*var(--text-scale,1))] font-semibold tracking-tight text-ink">
           <Pin className="size-3.5 text-faint" aria-hidden />
           Pinboard
@@ -201,7 +205,7 @@ export function Pinboard({
       </header>
 
       {composing && (
-        <div className="border-b border-line px-4 py-3">
+        <div className="border-b border-line px-4 py-3 max-md:mb-3 max-md:px-0 max-md:pt-0">
           <Textarea
             ref={bodyRef}
             value={body}
@@ -214,13 +218,16 @@ export function Pinboard({
 
           <div className="mt-3 flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[calc(11px*var(--text-scale,1))] uppercase tracking-wide text-faint">
+              <span className="text-[calc(11px*var(--text-scale,1))] uppercase tracking-wide text-faint touch:text-xs">
                 Color
               </span>
               <div
                 role="radiogroup"
                 aria-label="Note color"
-                className="flex flex-wrap gap-1.5"
+                // Touch: 28px dots 16px apart, each with an 8px hit ring, so
+                // every swatch owns its own 44px and no two rings overlap (at
+                // 20px / 6px apart, a dot's right edge picked its neighbour).
+                className="flex flex-wrap gap-1.5 touch:gap-4"
               >
                 {NOTE_COLORS.map((c) => {
                   const selected = color === c.key;
@@ -235,13 +242,13 @@ export function Pinboard({
                       onClick={() => setColor(c.key)}
                       style={{ backgroundColor: c.css }}
                       className={cn(
-                        "relative flex size-5 items-center justify-center rounded-full transition-transform duration-150 ease-mac hover:scale-110 touch:after:absolute touch:after:-inset-3 touch:after:content-['']",
+                        "relative flex size-5 items-center justify-center rounded-full transition-transform duration-150 ease-mac hover:scale-110 touch:size-7 touch:after:absolute touch:after:-inset-2 touch:after:content-['']",
                         selected &&
                           "ring-2 ring-ink ring-offset-2 ring-offset-surface"
                       )}
                     >
                       {selected && (
-                        <Check className="size-2.5 text-primary-ink" aria-hidden />
+                        <Check className="size-2.5 text-primary-ink touch:size-3.5" aria-hidden />
                       )}
                     </button>
                   );
@@ -252,7 +259,7 @@ export function Pinboard({
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="pinboard-audience"
-                className="text-[calc(11px*var(--text-scale,1))] uppercase tracking-wide text-faint"
+                className="text-[calc(11px*var(--text-scale,1))] uppercase tracking-wide text-faint touch:text-xs"
               >
                 Shows to
               </label>
@@ -287,7 +294,7 @@ export function Pinboard({
                   audience picker is being confidently wrong about that. */}
               {roster && (
                 <div className="mt-1 rounded-md border border-line bg-raised/40 px-2.5 py-2">
-                  <p className="text-[calc(11px*var(--text-scale,1))] text-muted">
+                  <p className="text-[calc(11px*var(--text-scale,1))] text-muted touch:text-xs">
                     <span className="font-mono text-ink">{readers.length}</span>
                     {readers.length === 1 ? " person" : " people"} will see this
                   </p>
@@ -296,7 +303,7 @@ export function Pinboard({
                       {shownNames.map((p) => (
                         <span
                           key={p.id}
-                          className="inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted"
+                          className="inline-flex items-center gap-1 text-[calc(11px*var(--text-scale,1))] text-muted touch:text-xs"
                         >
                           <span
                             aria-hidden
@@ -307,14 +314,14 @@ export function Pinboard({
                         </span>
                       ))}
                       {readers.length > shownNames.length && (
-                        <span className="text-[calc(11px*var(--text-scale,1))] text-faint">
+                        <span className="text-[calc(11px*var(--text-scale,1))] text-faint touch:text-xs">
                           +{readers.length - shownNames.length} more
                         </span>
                       )}
                     </div>
                   )}
                   {alsoAdmins.length > 0 && (
-                    <p className="mt-1.5 text-[calc(11px*var(--text-scale,1))] text-faint">
+                    <p className="mt-1.5 text-[calc(11px*var(--text-scale,1))] text-faint touch:text-xs">
                       {alsoAdmins.length} admin
                       {alsoAdmins.length === 1 ? "" : "s"} also read every note.
                     </p>
@@ -326,7 +333,7 @@ export function Pinboard({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span
                 className={cn(
-                  "font-mono text-[calc(11px*var(--text-scale,1))]",
+                  "font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs",
                   remaining < 0 ? "text-danger" : "text-faint"
                 )}
               >
@@ -368,14 +375,14 @@ export function Pinboard({
           <button
             type="button"
             onClick={() => openComposer(null)}
-            className="pressable chrome flex w-full items-center justify-center gap-2 px-4 py-6 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted"
+            className="pressable chrome flex w-full items-center justify-center gap-2 px-4 py-6 text-[calc(13px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:text-muted max-md:rounded-lg max-md:border max-md:border-line"
           >
             <Plus className="size-3.5" aria-hidden />
             Pin a note the team shouldn’t forget
           </button>
         )
       ) : (
-        <ul className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-2 p-3 max-md:p-0 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((note) => {
             const css = noteColorCss(note.color);
             const chip = audienceChip(
@@ -411,40 +418,59 @@ export function Pinboard({
                         color: css,
                         borderColor: `color-mix(in oklch, ${css} 35%, transparent)`,
                       }}
-                      className="inline-flex min-w-0 items-center rounded-full border px-1.5 py-px text-[calc(10px*var(--text-scale,1))]"
+                      className="inline-flex min-w-0 items-center rounded-full border px-1.5 py-px text-[calc(10px*var(--text-scale,1))] touch:text-xs"
                     >
                       <span className="truncate">{chip}</span>
                     </span>
                   )}
                   {author && (
-                    <span className="truncate text-[calc(10px*var(--text-scale,1))] text-faint">
+                    <span className="truncate text-[calc(10px*var(--text-scale,1))] text-faint touch:text-xs">
                       {author.name.split(" ")[0]}
                     </span>
+                  )}
+                  {/* Touch has no hover to reveal the corner controls, so Edit
+                      and Unpin live behind one ⋯ at the end of this line
+                      (negative margins keep the 44px button from growing the
+                      note). Unpin stays one tap from there. */}
+                  {isAdmin && (
+                    <MoreButton
+                      className="-my-2.5 -me-2 ms-auto hidden touch:inline-flex"
+                      label={`Actions for note: ${note.body.length > 60 ? `${note.body.slice(0, 60)}…` : note.body}`}
+                      title={note.body.length > 60 ? `${note.body.slice(0, 60)}…` : note.body}
+                      actions={[
+                        { label: "Edit", icon: <Pencil />, onSelect: () => openComposer(note) },
+                        {
+                          label: "Unpin",
+                          icon: <PinOff />,
+                          destructive: true,
+                          onSelect: () => unpin(note),
+                        },
+                      ]}
+                    />
                   )}
                 </div>
 
                 {isAdmin && (
-                  // Controls sit in the corner and fade in on hover — on touch,
-                  // where there is no hover, they are always visible and sit on
-                  // their own line under the note, so they never cover its text.
-                  <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 opacity-0 touch:static touch:-mb-1 touch:-me-1 touch:self-end transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
+                  // Desktop: the controls sit in the corner and fade in on
+                  // hover. Touch uses the ⋯ in the meta line above instead.
+                  <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 touch:hidden">
                     <button
                       type="button"
                       onClick={() => openComposer(note)}
                       title="Edit note"
                       aria-label="Edit note"
-                      className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-ink touch:size-11"
+                      className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-ink"
                     >
-                      <Pencil className="size-3 touch:size-4" aria-hidden />
+                      <Pencil className="size-3" aria-hidden />
                     </button>
                     <button
                       type="button"
                       onClick={() => unpin(note)}
                       title="Unpin note"
                       aria-label="Unpin note"
-                      className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-danger touch:size-11"
+                      className="pressable chrome grid place-items-center rounded p-1 text-faint transition-colors hover:text-danger"
                     >
-                      <X className="size-3 touch:size-4" aria-hidden />
+                      <X className="size-3" aria-hidden />
                     </button>
                   </div>
                 )}

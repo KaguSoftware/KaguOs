@@ -274,7 +274,9 @@ export function SprintQuestions({
                       onChange={(e) => setReplyBody(e.target.value)}
                       rows={2}
                       maxLength={2000}
-                      autoFocus
+                      // Mounted by tapping Reply (client only, so no hydration
+                      // mismatch): focus on desktop, no keyboard pop on touch.
+                      autoFocus={!isTouchDevice()}
                       enterKeyHint="enter"
                       placeholder="Your reply…"
                       aria-label="Your reply"
@@ -316,7 +318,7 @@ export function SprintQuestions({
                       setReplyingTo(question.id);
                       setReplyBody("");
                     }}
-                    className="chrome pressable mt-2 inline-flex items-center gap-1.5 text-xs text-faint hover:text-ink touch:min-h-11"
+                    className="chrome pressable mt-2 inline-flex items-center gap-1.5 text-xs text-faint transition-colors duration-150 hover:text-ink touch:min-h-11"
                   >
                     <CornerDownRight className="size-3" aria-hidden />
                     Reply

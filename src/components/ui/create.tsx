@@ -119,7 +119,10 @@ function BarTitle({ title, as: Tag }: { title: string; as: "h1" | "h2" }) {
  * On touch, undo an `autoFocus` inside `ref` the moment the surface opens.
  * React focuses an autoFocus field while committing, before its parents'
  * layout effects run, so blurring here happens before the first paint and
- * the keyboard never comes up.
+ * the keyboard never comes up. The keyboard-inset store
+ * (assistant/use-keyboard-inset.ts) decides its "keyboard is coming" guess a
+ * microtask after focusin and only if the field still has focus, so this
+ * blur, in the same commit, also keeps the composers from jumping for a frame.
  */
 function useNoAutoFocusOnTouch(ref: RefObject<HTMLElement | null>, active: boolean) {
   useLayoutEffect(() => {

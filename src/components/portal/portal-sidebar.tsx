@@ -146,7 +146,7 @@ function Badge({ count, tone }: { count: number; tone: PortalNavItem["tone"] }) 
   return (
     <span
       className={cn(
-        "ms-auto rounded-full px-1.5 font-mono text-[calc(11px*var(--text-scale,1))] font-medium",
+        "ms-auto rounded-full px-1.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs font-medium",
         tone === "urgent"
           ? "bg-danger/15 text-danger"
           : "bg-amber/15 text-amber"
@@ -279,6 +279,9 @@ export function PortalSidebar({
       <PortalNavBar
         pathname={pathname}
         locale={locale}
+        // `inputsHref` points at the list only when there is more than one
+        // pack (the layout sends a single pack straight to its page).
+        severalPacks={inputsHref === "/portal/inputs"}
         labels={{
           navDashboard: labels.navDashboard,
           navInputs: labels.navInputs,

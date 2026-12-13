@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
@@ -63,6 +64,7 @@ export default async function PostPage({
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           {(client as Pick<Client, "name"> | null)?.name ?? "Client"}
+          <LinkPending />
         </Link>
         {/* Below md the back chevron in the nav bar replaces the text link. */}
         <div className="md:mt-3">

@@ -187,6 +187,8 @@ export function ContractFilePanel({ contract }: { contract: Contract }) {
             size="sm"
             disabled={pending}
             confirmLabel="Remove file?"
+            sheetTitle={`Remove “${fileName || "contract file"}”?`}
+            sheetMessage="The file is removed from this contract. The contract itself stays."
             onConfirm={() => {
               setError(null);
               startTransition(async () => {
@@ -223,7 +225,14 @@ export function ContractFilePanel({ contract }: { contract: Contract }) {
   );
 }
 
-export function DeleteContractButton({ contractId }: { contractId: string }) {
+export function DeleteContractButton({
+  contractId,
+  title,
+}: {
+  contractId: string;
+  /** The contract's title, named in the phone's confirm sheet. */
+  title: string;
+}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -233,6 +242,8 @@ export function DeleteContractButton({ contractId }: { contractId: string }) {
         size="sm"
         disabled={pending}
         confirmLabel="Really delete?"
+        sheetTitle={`Delete “${title}”?`}
+        sheetMessage="The contract and its attached file are removed. This can't be undone."
         onConfirm={() => {
           setError(null);
           startTransition(async () => {

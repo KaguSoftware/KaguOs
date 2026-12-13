@@ -12,6 +12,10 @@ export type ConfirmSheetCopy = {
   message?: string;
   /** Red confirm button. Default true: this hook guards destructive actions. */
   destructive?: boolean;
+  /** The sheet's second button. Default "Cancel": pass it on localized screens. */
+  cancelLabel?: string;
+  /** The sheet's screen-reader close control. Default "Close". */
+  closeLabel?: string;
 };
 
 /**
@@ -79,6 +83,8 @@ export function useConfirm(
     confirmLabel: sheet?.confirmLabel ?? "",
     message: sheet?.message,
     destructive: sheet?.destructive ?? true,
+    cancelLabel: sheet?.cancelLabel,
+    closeLabel: sheet?.closeLabel,
   };
 
   return { armed, trigger, sheetProps };

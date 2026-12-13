@@ -62,6 +62,8 @@ export function FailSheet({
   onClose: () => void;
 }) {
   const toast = useToast();
+  // Seeded once per mount. CaseRow keys this sheet on its open count, so each
+  // open re-seeds env from the current "Testing on" and starts a clean form.
   const [note, setNote] = useState("");
   const [env, setEnv] = useState<TestEnvironment>(defaultEnv);
   const [priority, setPriority] = useState<DebugPriority>("medium");

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
@@ -292,6 +293,7 @@ export default async function SprintPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All sprints
+        <LinkPending />
       </Link>
       <PageHeader
         title={sprint.title}

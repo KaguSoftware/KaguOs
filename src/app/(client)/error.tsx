@@ -126,14 +126,14 @@ function ErrorCard({
             raw Postgres error, which is exactly what must not be shown here. */}
         {digest && (
           <div className="mt-4 rounded-md border border-line bg-raised px-3 py-2">
-            <p className="text-[calc(11px*var(--text-scale,1))] text-faint">
+            <p className="text-[calc(11px*var(--text-scale,1))] touch:text-xs text-faint">
               {t.errorReference}
             </p>
             {/* An opaque hash: always left-to-right, always mono, and allowed
                 to break mid-string because it has no words to break between. */}
             <p
               dir="ltr"
-              className="mt-0.5 break-all font-mono text-[calc(11px*var(--text-scale,1))] text-faint"
+              className="mt-0.5 break-all font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs text-faint"
             >
               {digest}
             </p>

@@ -96,6 +96,9 @@ export default async function PortalAccountPage() {
             labels={{
               group: t.textSize,
               note: t.textSizeNote,
+              // Pinch-zoom is off on touch, so there the note says this is
+              // how text gets bigger.
+              touchNote: t.textSizeTouchNote,
               sizes: {
                 sm: t.textSizeSmall,
                 md: t.textSizeDefault,
@@ -106,19 +109,20 @@ export default async function PortalAccountPage() {
           />
         </Panel>
         <AppSettingsPanel labels={appSettingsLabels(t)} />
-        <Panel>
-          <PanelHeader title={t.accountDeleteTitle} />
-          <DeleteAccountForm labels={deleteAccountLabels(t)} />
-        </Panel>
         {/* Phone only. The desktop rail keeps its own sign-out button; on a
             phone the old menu was the only way out, and the account page is
-            where an app keeps it. */}
+            where an app keeps it. Above Delete account: the routine way out
+            first, the destructive one last. */}
         <form action={signOut} className="md:hidden">
           <button type="submit" className={buttonClasses("outline", "md", "w-full")}>
             <LogOut className="size-4 rtl:-scale-x-100" aria-hidden />
             {t.signOut}
           </button>
         </form>
+        <Panel>
+          <PanelHeader title={t.accountDeleteTitle} />
+          <DeleteAccountForm labels={deleteAccountLabels(t)} />
+        </Panel>
         <LegalLinks locale={locale} />
       </div>
     </>

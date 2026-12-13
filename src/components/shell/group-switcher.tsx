@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useNavPending } from "@/components/shell/route-progress";
 import { Segmented } from "@/components/ui/segmented";
 import { isActive, type NavItem } from "@/lib/nav-groups";
 
@@ -15,8 +16,11 @@ import { isActive, type NavItem } from "@/lib/nav-groups";
  * - the selection moves on the tap, before the route has arrived (`pending`),
  *   and Segmented fires the haptic;
  * - every sibling is prefetched on mount, so the switch is usually a cache hit;
- * - nothing fades: the shell persists, and the previous screen stays up under
- *   the route progress bar until the next one is ready.
+ * - nothing fades or blanks: the team app has no generic loading.tsx, so the
+ *   shell AND the previous screen (its nav-bar title included) stay up until
+ *   the next one is ready. The push runs in a transition whose pending state
+ *   lights the shell's one progress bar (route-progress.tsx) if it takes
+ *   longer than a blink.
  *
  * Its height is fixed (52px, `--switcher-h` in the (app) layout's shell CSS)
  * and accounted for in the content's top padding from the first paint, so the
@@ -32,6 +36,8 @@ export function GroupSwitcher({
   items: NavItem[];
 }) {
   const router = useRouter();
+  const [navigating, startNavigation] = useTransition();
+  useNavPending(navigating);
   const current = items.find((item) => isActive(pathname, item.href))?.href ?? items[0].href;
 
   // The optimistic selection, dropped as soon as the route catches up (or
@@ -52,7 +58,7 @@ export function GroupSwitcher({
   return (
     <div
       data-group-switcher
-      className="flex h-[52px] items-start px-3 pb-1.5 [[data-shell=app]:has([data-nav-back])_&]:hidden"
+      className="flex h-[52px] items-start px-3 pb-1 [[data-shell=app]:has([data-nav-back])_&]:hidden"
     >
       <Segmented
         label="Sections"
@@ -60,9 +66,10 @@ export function GroupSwitcher({
         value={pending ?? current}
         onChange={(href) => {
           setPending(href);
-          router.push(href);
+          startNavigation(() => router.push(href));
         }}
-        className="w-full bg-bg/40 [&>button]:flex-1"
+        variant="inset"
+        className="w-full [&>button]:flex-1"
       />
     </div>
   );

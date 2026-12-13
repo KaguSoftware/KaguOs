@@ -349,7 +349,7 @@ function InvoiceTable({
                   // remounts the whole thead for no reason.
                   key={index}
                   scope="col"
-                  className="whitespace-nowrap px-3 py-2 font-mono text-[calc(10px*var(--text-scale,1))] font-normal uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal"
+                  className="whitespace-nowrap px-3 py-2 font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs font-normal uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal"
                 >
                   {heading}
                 </th>
@@ -417,7 +417,7 @@ function InvoiceTable({
                       locale={locale}
                     />
                     {invoice.paid_on && (
-                      <span className="mt-0.5 block text-[calc(11px*var(--text-scale,1))] text-primary-dim">
+                      <span className="mt-0.5 block text-[calc(11px*var(--text-scale,1))] touch:text-xs text-primary-dim">
                         {t.invoicePaidOn(
                           isolate(formatDateIn(locale, invoice.paid_on))
                         )}
@@ -637,7 +637,7 @@ function PlanPanel({
           caption={t.paymentsMade(summary.paidCount, summary.count)}
           label={t.planPaymentsAria(plan.title)}
         />
-        <p className="mt-1.5 font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint rtl:font-sans">
+        <p className="mt-1.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint rtl:font-sans">
           {t.paidAndToCome(
             isolate(formatMoneyIn(locale, summary.paid, plan.currency)),
             isolate(formatMoneyIn(locale, summary.remaining, plan.currency))

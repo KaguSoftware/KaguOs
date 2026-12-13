@@ -2,7 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronsDownUp, ChevronsUpDown, FlaskConical, ListPlus, Search, X } from "lucide-react";
+import {
+  Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FlaskConical,
+  ListPlus,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import {
   ENV_LABEL,
   ENVIRONMENTS,
@@ -13,8 +22,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { ListCell, ListGroup } from "@/components/ui/list-cell";
 import { useIsTouch } from "@/lib/use-touch";
+import { haptic } from "@/lib/native-bridge";
 import { Segmented } from "@/components/ui/segmented";
+import { Sheet } from "@/components/ui/sheet";
+import { ADD_CHECKS_EVENT } from "@/components/testing/add-checks-action";
 import { CaseRow } from "@/components/testing/case-row";
 import {
   buildGroupTree,
@@ -117,6 +130,19 @@ export function TestingBoard({
   // Where the add box is open: "" at the top, a group's path inside that
   // group, null closed.
   const [addAt, setAddAt] = useState<string | null>(null);
+  const addRef = useRef<HTMLDivElement>(null);
+  // The phone nav bar's "+" (AddChecksAction, rendered by the page) can't
+  // reach this state directly, so it sends a window event.
+  useEffect(() => {
+    function onAdd() {
+      setAddAt((at) => (at === "" ? null : ""));
+      requestAnimationFrame(() => addRef.current?.scrollIntoView({ block: "nearest" }));
+    }
+    window.addEventListener(ADD_CHECKS_EVENT, onAdd);
+    return () => window.removeEventListener(ADD_CHECKS_EVENT, onAdd);
+  }, []);
+  // Phone: environment, status filter and expand/collapse live in one sheet.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
 
@@ -322,6 +348,11 @@ export function TestingBoard({
     ),
     canEdit,
   };
+  const filterLabel = filter === "all" ? null : filter === "stale" ? "Stale" : STATUS_LABEL[filter];
+  const filterButtonText = canEdit
+    ? [ENV_LABEL[env], filterLabel].filter(Boolean).join(" · ")
+    : (filterLabel ?? "Filter");
+  const filterSummary = `Filter. ${canEdit ? `Testing on ${ENV_LABEL[env]}. ` : ""}Showing ${filterLabel ?? "all checks"}.`;
   const filters: { key: Filter; label: string; count: number }[] = [
     { key: "all", label: "All", count: total },
     { key: "untested", label: STATUS_LABEL.untested, count: counts.untested },
@@ -352,8 +383,12 @@ export function TestingBoard({
                 onClick={() => pickProject(tab.id)}
                 className={cn(
                   "chrome pressable flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors duration-150 touch:min-h-11",
+                  // TabStrip can't carry these (user-written names keep
+                  // their case, open counts ride along), so the rail stays
+                  // hand-built. On a phone the selected tab is marked in the
+                  // section's accent: hue marks place, green marks state.
                   active
-                    ? "border-primary-dim font-medium text-ink"
+                    ? "border-primary-dim font-medium text-ink max-md:[border-bottom-color:var(--section-accent,var(--primary-dim))]"
                     : "border-transparent text-muted hover:border-line-strong hover:text-ink"
                 )}
               >
@@ -397,12 +432,13 @@ export function TestingBoard({
         <StatusBar counts={counts} total={total} className="mt-2 h-1.5" />
       </div>
 
-      {/* Toolbar: status filter · search · environment · add */}
+      {/* Toolbar: status filter · search · environment · add. Phone keeps
+          only the search inline: the status filter, environment and
+          expand/collapse move into a Filter sheet, and Add checks is the
+          nav bar's "+". */}
       <div className="flex flex-wrap items-center gap-2">
-        {/* Phone: one sideways-scrolling strip of 44px chips instead of up to
-            four wrapped rows of them. */}
         <div
-          className="scrollbar-none flex flex-wrap gap-1 touch:w-full touch:flex-nowrap touch:overflow-x-auto touch:overscroll-x-contain"
+          className="flex flex-wrap gap-1 max-md:hidden"
           role="group"
           aria-label="Filter by status"
         >
@@ -428,7 +464,7 @@ export function TestingBoard({
             </button>
           ))}
         </div>
-        <div className="relative min-w-36 flex-1 touch:basis-full">
+        <div className="relative min-w-36 flex-1">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"
             aria-hidden
@@ -462,10 +498,27 @@ export function TestingBoard({
             </button>
           )}
         </div>
+        <Button
+          type="button"
+          onClick={() => setFiltersOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={filtersOpen}
+          aria-label={filterSummary}
+          className={cn(
+            "max-w-[45%] md:hidden",
+            filter !== "all" && "border-line-strong bg-raised text-ink"
+          )}
+        >
+          <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
+          {/* Names what the sheet holds that the list can't show: the
+              environment results go to, and the status filter if one is on. */}
+          <span className="min-w-0 truncate">{filterButtonText}</span>
+        </Button>
         {groupPaths.length > 0 && (
           <Button
             size="sm"
             variant="ghost"
+            className="max-md:hidden"
             onClick={toggleAll}
             disabled={showAll}
             title={
@@ -481,11 +534,12 @@ export function TestingBoard({
             ) : (
               <ChevronsDownUp className="size-3.5" aria-hidden />
             )}
-            <span className="hidden sm:inline touch:inline">{anyCollapsed ? "Expand" : "Collapse"}</span>
+            <span className="hidden sm:inline">{anyCollapsed ? "Expand" : "Collapse"}</span>
           </Button>
         )}
         {canEdit && (
-          <>
+          <div className="contents max-md:hidden">
+            {/* A tablet can't read the segments' tooltips. */}
             <span className="hidden text-[calc(13px*var(--text-scale,1))] text-muted touch:inline">
               Testing on
             </span>
@@ -503,24 +557,119 @@ export function TestingBoard({
             <Button
               size="sm"
               variant="primary"
-              className="touch:ms-auto"
               onClick={() => setAddAt((at) => (at === "" ? null : ""))}
             >
               <ListPlus className="size-3.5" aria-hidden />
               Add checks
             </Button>
-          </>
+          </div>
         )}
       </div>
 
       {addAt === "" && canEdit && (
-        <QuickAdd
-          projectId={projectId}
-          projectName={projectName}
-          base={null}
-          onClose={() => setAddAt(null)}
-        />
+        <div ref={addRef}>
+          <QuickAdd
+            projectId={projectId}
+            projectName={projectName}
+            base={null}
+            onClose={() => setAddAt(null)}
+          />
+        </div>
       )}
+
+      <Sheet
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filter"
+        footer={
+          <div className="flex gap-2">
+            {filter !== "all" && (
+              <Button type="button" onClick={() => setFilter("all")}>
+                Show all
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="primary"
+              className="flex-1"
+              onClick={() => setFiltersOpen(false)}
+            >
+              Done
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-5 pb-2">
+          {canEdit && (
+            <section>
+              <h3 className="chrome px-4 pb-1.5 text-xs font-medium uppercase tracking-wide text-faint">
+                Testing on
+              </h3>
+              <Segmented
+                label="Testing on"
+                options={ENVIRONMENTS.map((e) => ({ key: e, label: ENV_LABEL[e] }))}
+                value={env}
+                onChange={pickEnv}
+                className="w-full [&>button]:flex-1"
+              />
+              <p className="px-4 pt-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
+                Works, Broken and Blocked are recorded against this.
+              </p>
+            </section>
+          )}
+          <ListGroup header="Show">
+            <div role="group" aria-label="Filter by status" className="divide-y divide-line">
+              {filters.map((f) => {
+                const selected = filter === f.key;
+                return (
+                  <ListCell
+                    key={f.key}
+                    title={f.key === "stale" ? `Stale (unchecked ${STALE_DAYS}+ days)` : f.label}
+                    onClick={() => {
+                      if (selected) return;
+                      haptic("light");
+                      setFilter(f.key);
+                    }}
+                    trailing={
+                      <>
+                        <span className="font-mono text-[calc(13px*var(--text-scale,1))] tabular-nums text-faint">
+                          {f.count}
+                        </span>
+                        <span className="grid w-5 place-items-center">
+                          {selected && (
+                            <>
+                              <Check className="size-4 text-primary-dim" aria-hidden />
+                              <span className="sr-only">Selected</span>
+                            </>
+                          )}
+                        </span>
+                      </>
+                    }
+                  />
+                );
+              })}
+            </div>
+          </ListGroup>
+          {groupPaths.length > 0 && (
+            <ListGroup
+              footer={showAll ? "Groups stay open while a filter or search is on." : undefined}
+            >
+              <ListCell
+                leading={
+                  anyCollapsed ? (
+                    <ChevronsUpDown className="size-4" aria-hidden />
+                  ) : (
+                    <ChevronsDownUp className="size-4" aria-hidden />
+                  )
+                }
+                title={anyCollapsed ? "Expand every group" : "Collapse every group"}
+                onClick={toggleAll}
+                disabled={showAll}
+              />
+            </ListGroup>
+          )}
+        </div>
+      </Sheet>
 
       <datalist id={GROUPS_DATALIST}>
         {groupPaths.map((p) => (

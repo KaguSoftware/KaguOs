@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import {
     Building2,
     ChevronDown,
@@ -18,15 +18,18 @@ import {
     type AccessMap,
 } from "@/lib/actions/admin";
 import { Button, ConfirmButton } from "@/components/ui/button";
-import { ConfirmSheet, MoreButton } from "@/components/ui/sheet";
+import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
+import { ListCell, ListGroup } from "@/components/ui/list-cell";
+import { Segmented } from "@/components/ui/segmented";
+import { Field } from "@/components/ui/field";
 import { haptic } from "@/lib/native-bridge";
 import { Badge } from "@/components/ui/badge";
 import { accentForSection, accentVar } from "@/lib/section-accent";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { AdminColorPicker } from "@/components/account/color-form";
+import { AdminColorPicker, colorName } from "@/components/account/color-form";
 import { useAction } from "@/lib/use-action";
-import { memberColorCss } from "@/lib/colors";
+import { defaultColorKey, memberColorCss } from "@/lib/colors";
 import {
     PROFILE_KINDS,
     PROFILE_KIND_LABELS,
@@ -36,7 +39,7 @@ import {
     type Section,
 } from "@/lib/types";
 import type { SectionAccess } from "@/lib/data/session";
-import { cn, formatRelative } from "@/lib/utils";
+import { buttonClasses, cn, formatRelative } from "@/lib/utils";
 
 /** One project a client account can be pointed at. */
 export type AdminProject = {
@@ -60,6 +63,19 @@ export type AdminUser = {
     projectIds: string[];
     last_seen_at: string | null;
 };
+
+const CLIENT_ROLE_NOTE =
+    "A client sees only the projects shared with them and their own input pack. No sections, no team chat, no roster. The database enforces this, not just this screen.";
+const MEMBER_ROLE_NOTE =
+    "A team member belongs to sections. Switching them to a client removes every section they hold.";
+const CLIENT_PROJECTS_NOTE =
+    "They\u2019ll see the project\u2019s name and its input pack, never the repo, the notes, the board, or anyone else\u2019s project.";
+const DELETE_MESSAGE =
+    "They lose access to KaguOs and their account is removed. This can\u2019t be undone.";
+
+function deleteTitle(user: AdminUser) {
+    return `Delete \u201c${user.full_name || user.email}\u201d?`;
+}
 
 function shortLabel(section: Section) {
     return SECTION_LABELS[section].replace("Kagu ", "");
@@ -97,7 +113,7 @@ export function UserRow({
     const [showPassword, setShowPassword] = useState(false);
     const [showColor, setShowColor] = useState(false);
     const [newPassword, setNewPassword] = useState("");
-    const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [sheetOpen, setSheetOpen] = useState(false);
 
     const isClientAccount = user.kind === "client";
     const granted = SECTIONS.filter((s) => user.access[s]);
@@ -130,7 +146,7 @@ export function UserRow({
     /* What this account can reach, compact. A client's answer is a list of
        projects, not a list of sections: same slot, different question,
        because that IS the difference between the two roles. Shown beside the
-       name on sm+, and as its own wrapping line under the email on a phone. */
+       name on desktop, and as the cell's second line on a phone. */
     const summary = (
         <>
             {isClientAccount
@@ -166,8 +182,54 @@ export function UserRow({
 
     return (
         <div className="border-b border-line last:border-b-0">
-            {/* Collapsed summary — identity, access at a glance, one way in */}
-            <div className="flex items-start gap-3 px-4 py-2.5 sm:items-center">
+            {/* Phone: one cell per person (who, and what they can reach) that
+                opens everything editable in a full-height sheet. */}
+            <ListCell
+                className="md:hidden"
+                leading={
+                    <span
+                        aria-hidden
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{
+                            backgroundColor: memberColorCss(user.id, user.color),
+                        }}
+                    />
+                }
+                title={
+                    <>
+                        {user.full_name || user.email}
+                        {isSelf && <span className="text-faint"> (you)</span>}
+                    </>
+                }
+                subtitle={
+                    <span className="line-clamp-2">
+                        {user.is_admin && "Admin · "}
+                        {summary}
+                    </span>
+                }
+                trailing={
+                    busy ? (
+                        <Loader2 className="size-4 animate-spin text-faint" aria-hidden />
+                    ) : undefined
+                }
+                chevron
+                onClick={() => setSheetOpen(true)}
+            />
+            <UserSheet
+                open={sheetOpen}
+                onClose={() => setSheetOpen(false)}
+                user={user}
+                isSelf={isSelf}
+                projects={projects}
+                busy={busy}
+                run={run}
+                setSection={setSection}
+                toggleProject={toggleProject}
+                apply={apply}
+            />
+
+            {/* Desktop. Collapsed summary: identity, access at a glance, one way in */}
+            <div className="flex items-center gap-3 px-4 py-2.5 max-md:hidden">
                 <span
                     aria-hidden
                     className="size-2 shrink-0 rounded-full"
@@ -189,13 +251,10 @@ export function UserRow({
                     <p className="truncate text-[calc(13px*var(--text-scale,1))] text-faint">
                         {user.email}
                     </p>
-                    <p className="mt-0.5 line-clamp-2 text-[calc(13px*var(--text-scale,1))] text-muted sm:hidden">
-                        {summary}
-                    </p>
                     <LastSeen at={user.last_seen_at} />
                 </div>
 
-                <p className="hidden max-w-[45%] truncate text-[calc(13px*var(--text-scale,1))] text-muted sm:block">
+                <p className="max-w-[45%] truncate text-[calc(13px*var(--text-scale,1))] text-muted">
                     {summary}
                 </p>
 
@@ -224,7 +283,7 @@ export function UserRow({
 
             {/* Expanded: everything editable lives here, out of the default view */}
             {open && (
-                <div className="space-y-4 border-t border-line bg-surface/60 px-4 py-3.5">
+                <div className="space-y-4 border-t border-line bg-surface/60 px-4 py-3.5 max-md:hidden">
                     {/* ---- Role. Above everything else, because it decides what the rest
               of this panel even means: a client holds no sections and a member
               holds no project assignments, and the database refuses both the
@@ -254,7 +313,7 @@ export function UserRow({
                                         run(() => setUserRole(user.id, kind), {
                                             success:
                                                 kind === "client"
-                                                    ? "Now a client — pick their projects below."
+                                                    ? "Now a client. Pick their projects below."
                                                     : "Now a team member.",
                                         });
                                     }}
@@ -271,8 +330,8 @@ export function UserRow({
                         </div>
                         <p className="mt-1.5 max-w-[70ch] text-[calc(12px*var(--text-scale,1))] text-faint">
                             {isClientAccount
-                                ? "A client sees only the projects shared with them and their own input pack. No sections, no team chat, no roster — enforced in the database, not just hidden here."
-                                : "A team member belongs to sections. Switching them to a client removes every section they hold."}
+                                ? CLIENT_ROLE_NOTE
+                                : MEMBER_ROLE_NOTE}
                         </p>
                     </div>
 
@@ -325,9 +384,7 @@ export function UserRow({
                                     className="mt-0.5 size-3.5 shrink-0"
                                     aria-hidden
                                 />
-                                They&rsquo;ll see the project&rsquo;s name and
-                                its input pack — never the repo, the notes, the
-                                board, or anyone else&rsquo;s project.
+                                {CLIENT_PROJECTS_NOTE}
                             </p>
                         </div>
                     ) : (
@@ -434,7 +491,7 @@ export function UserRow({
                                 <Checkbox
                                     size="sm"
                                     className="text-[calc(13px*var(--text-scale,1))]"
-                                    label="Admin — full write access everywhere, plus this page"
+                                    label="Admin: full write access everywhere, plus this page"
                                     checked={user.is_admin}
                                     onChange={() =>
                                         apply(user.access, !user.is_admin)
@@ -445,10 +502,10 @@ export function UserRow({
                         </div>
                     )}
 
-                    {/* Three actions: buttons on desktop, one 44px more-button on a
-                        phone (its sheet opens the same two panels; delete goes
-                        through a confirm sheet). */}
-                    <div className="flex flex-wrap items-center gap-2 touch:hidden">
+                    {/* Desktop (and a tablet, at md+): the three actions as
+                        buttons, each 44px on touch; Delete's ConfirmButton
+                        turns into a confirm sheet there by itself. */}
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             variant="ghost"
                             size="sm"
@@ -475,6 +532,8 @@ export function UserRow({
                             <ConfirmButton
                                 size="sm"
                                 confirmLabel="Really delete?"
+                                sheetTitle={deleteTitle(user)}
+                                sheetMessage={DELETE_MESSAGE}
                                 onConfirm={() =>
                                     run(() => deleteUser(user.id), {
                                         success: "User deleted.",
@@ -486,54 +545,6 @@ export function UserRow({
                             </ConfirmButton>
                         )}
                     </div>
-
-                    <MoreButton
-                        className="hidden touch:inline-flex"
-                        label="Account actions"
-                        title={user.full_name || user.email}
-                        actions={[
-                            {
-                                label: "Color",
-                                icon: <Palette className="size-4" aria-hidden />,
-                                onSelect: () => {
-                                    setShowColor((v) => !v);
-                                    setShowPassword(false);
-                                },
-                            },
-                            {
-                                label: "Set password",
-                                icon: <KeyRound className="size-4" aria-hidden />,
-                                onSelect: () => {
-                                    setShowPassword((v) => !v);
-                                    setShowColor(false);
-                                },
-                            },
-                            ...(isSelf
-                                ? []
-                                : [
-                                      {
-                                          label: "Delete user",
-                                          icon: <Trash2 className="size-4" aria-hidden />,
-                                          destructive: true,
-                                          onSelect: () => setConfirmingDelete(true),
-                                      },
-                                  ]),
-                        ]}
-                    />
-                    <ConfirmSheet
-                        open={confirmingDelete}
-                        onClose={() => setConfirmingDelete(false)}
-                        title="Delete this user?"
-                        message={`${user.full_name || user.email} loses access and their account is removed.`}
-                        confirmLabel="Delete user"
-                        destructive
-                        onConfirm={() => {
-                            setConfirmingDelete(false);
-                            run(() => deleteUser(user.id), {
-                                success: "User deleted.",
-                            });
-                        }}
-                    />
 
                     {showColor && (
                         <AdminColorPicker
@@ -583,5 +594,335 @@ export function UserRow({
                 </div>
             )}
         </div>
+    );
+}
+
+/**
+ * The phone's editor for one person, a full-height sheet: who they are, their
+ * role, what they can reach (sections with View/Edit, or a client's shared
+ * projects), then Color, Password and Delete as cells. Every change applies as
+ * it's made, exactly like the desktop row, so there is no Save, only Done.
+ *
+ * Role and View/Edit use the shared Segmented here; the desktop row keeps its
+ * own groups because Segmented's active weight and padding differ from them.
+ * Color and Password open their own sheets on top; Delete asks first.
+ */
+function UserSheet({
+    open,
+    onClose,
+    user,
+    isSelf,
+    projects,
+    busy,
+    run,
+    setSection,
+    toggleProject,
+    apply,
+}: {
+    open: boolean;
+    onClose: () => void;
+    user: AdminUser;
+    isSelf: boolean;
+    projects: AdminProject[];
+    busy: boolean;
+    run: ReturnType<typeof useAction>["run"];
+    setSection: (section: Section, tier: SectionAccess | null) => void;
+    toggleProject: (projectId: string) => void;
+    apply: (access: AccessMap, isAdmin: boolean) => void;
+}) {
+    const [colorOpen, setColorOpen] = useState(false);
+    const [passwordOpen, setPasswordOpen] = useState(false);
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [newPassword, setNewPassword] = useState("");
+    const passwordFormId = useId();
+    const passwordFieldId = useId();
+    const isClientAccount = user.kind === "client";
+    const name = user.full_name || user.email;
+    const rowClass = "flex min-h-11 items-center gap-3 px-4 py-1";
+    const checkboxClass =
+        "min-w-0 flex-1 text-[calc(16px*var(--text-scale,1))] text-ink";
+
+    return (
+        <>
+            <Sheet
+                open={open}
+                onClose={onClose}
+                title={name}
+                size="full"
+                footer={
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className={buttonClasses("outline", "md", "w-full text-base")}
+                    >
+                        Done
+                    </button>
+                }
+            >
+                <div className="space-y-6 pb-2">
+                    <div className="space-y-1">
+                        <p className="break-all text-[calc(13px*var(--text-scale,1))] text-muted">
+                            {user.email}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {user.is_admin && <Badge tone="green">admin</Badge>}
+                            {isClientAccount && <Badge tone="info">client</Badge>}
+                            <LastSeen at={user.last_seen_at} />
+                        </div>
+                    </div>
+
+                    {/* Role first: it decides what the rest even means. Your own
+                        account can't become a client (it would remove the page
+                        you are on), and a member's only other option is client,
+                        so for you the whole control is off. */}
+                    <section>
+                        <h3 className="chrome px-4 pb-1.5 text-xs font-medium uppercase tracking-wide text-faint">
+                            Role
+                        </h3>
+                        <Segmented
+                            label="Account role"
+                            options={PROFILE_KINDS.map((kind) => ({
+                                key: kind,
+                                label: PROFILE_KIND_LABELS[kind],
+                            }))}
+                            value={user.kind}
+                            disabled={busy || isSelf}
+                            onChange={(kind) =>
+                                run(() => setUserRole(user.id, kind), {
+                                    success:
+                                        kind === "client"
+                                            ? "Now a client. Pick their projects."
+                                            : "Now a team member.",
+                                })
+                            }
+                            className="w-full [&>button]:flex-1"
+                        />
+                        <p className="px-4 pt-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
+                            {isClientAccount ? CLIENT_ROLE_NOTE : MEMBER_ROLE_NOTE}
+                        </p>
+                    </section>
+
+                    {isClientAccount ? (
+                        <ListGroup
+                            header="Projects shared with them"
+                            footer={CLIENT_PROJECTS_NOTE}
+                        >
+                            {projects.length === 0 ? (
+                                <p className="px-4 py-3 text-[calc(13px*var(--text-scale,1))] text-faint">
+                                    No projects exist yet. Create one in Work first.
+                                </p>
+                            ) : (
+                                projects.map((project) => (
+                                    <div key={project.id} className={rowClass}>
+                                        <Checkbox
+                                            className={checkboxClass}
+                                            label={
+                                                <span className="min-w-0">
+                                                    {project.name}
+                                                    {project.client && (
+                                                        <span className="text-faint">
+                                                            {" "}
+                                                            · {project.client}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            }
+                                            checked={user.projectIds.includes(project.id)}
+                                            onChange={() => toggleProject(project.id)}
+                                            disabled={busy}
+                                        />
+                                    </div>
+                                ))
+                            )}
+                        </ListGroup>
+                    ) : (
+                        <>
+                            {/* The checkbox says WHETHER, the segmented control
+                                HOW MUCH; View/Edit appears once the section is on. */}
+                            <ListGroup header="Access">
+                                {SECTIONS.map((section) => {
+                                    const tier = user.access[section];
+                                    const accent = accentForSection(section);
+                                    return (
+                                        <div key={section} className={rowClass}>
+                                            <Checkbox
+                                                className={checkboxClass}
+                                                label={
+                                                    <span className="flex min-w-0 items-center gap-2">
+                                                        <span
+                                                            aria-hidden
+                                                            className="size-2 shrink-0 rounded-full bg-line-strong transition-opacity duration-150"
+                                                            style={{
+                                                                ...(accent
+                                                                    ? { backgroundColor: accentVar(accent) }
+                                                                    : {}),
+                                                                opacity: tier ? 1 : 0.3,
+                                                            }}
+                                                        />
+                                                        {shortLabel(section)}
+                                                    </span>
+                                                }
+                                                checked={Boolean(tier)}
+                                                onChange={() =>
+                                                    setSection(section, tier ? null : "write")
+                                                }
+                                                disabled={busy}
+                                            />
+                                            {tier && (
+                                                <Segmented
+                                                    size="sm"
+                                                    label={`${shortLabel(section)} access level`}
+                                                    options={[
+                                                        { key: "read", label: "View" },
+                                                        { key: "write", label: "Edit" },
+                                                    ]}
+                                                    value={tier}
+                                                    disabled={busy}
+                                                    onChange={(level) => setSection(section, level)}
+                                                />
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </ListGroup>
+                            <ListGroup footer="Full write access everywhere, plus the Admin page.">
+                                <div className={rowClass}>
+                                    <Checkbox
+                                        className={checkboxClass}
+                                        label="Admin"
+                                        checked={user.is_admin}
+                                        onChange={() => apply(user.access, !user.is_admin)}
+                                        disabled={busy || isSelf}
+                                    />
+                                </div>
+                            </ListGroup>
+                        </>
+                    )}
+
+                    <ListGroup>
+                        <ListCell
+                            title="Color"
+                            leading={<Palette className="size-[18px]" aria-hidden />}
+                            trailing={
+                                <span className="flex items-center gap-2">
+                                    <span
+                                        aria-hidden
+                                        className="size-3 shrink-0 rounded-full"
+                                        style={{
+                                            backgroundColor: memberColorCss(user.id, user.color),
+                                        }}
+                                    />
+                                    {colorName(user.color ?? defaultColorKey(user.id))}
+                                </span>
+                            }
+                            chevron
+                            onClick={() => setColorOpen(true)}
+                        />
+                        <ListCell
+                            title="Password"
+                            leading={<KeyRound className="size-[18px]" aria-hidden />}
+                            chevron
+                            onClick={() => setPasswordOpen(true)}
+                        />
+                        {!isSelf && (
+                            <ListCell
+                                title="Delete user"
+                                leading={<Trash2 className="size-[18px] text-danger" aria-hidden />}
+                                destructive
+                                onClick={() => setConfirmingDelete(true)}
+                            />
+                        )}
+                    </ListGroup>
+                </div>
+            </Sheet>
+
+            <Sheet
+                open={colorOpen}
+                onClose={() => setColorOpen(false)}
+                title={`${name}\u2019s color`}
+                footer={
+                    <button
+                        type="button"
+                        onClick={() => setColorOpen(false)}
+                        className={buttonClasses("primary", "md", "w-full text-base")}
+                    >
+                        Done
+                    </button>
+                }
+            >
+                <div className="pb-2">
+                    <AdminColorPicker userId={user.id} current={user.color} />
+                </div>
+            </Sheet>
+
+            <Sheet
+                open={passwordOpen}
+                onClose={() => {
+                    setPasswordOpen(false);
+                    setNewPassword("");
+                }}
+                title="Set a password"
+                dismissible={!busy}
+                footer={
+                    <Button
+                        type="submit"
+                        form={passwordFormId}
+                        variant="primary"
+                        disabled={busy}
+                        aria-busy={busy}
+                        className="w-full text-base"
+                    >
+                        {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                        Set password
+                    </Button>
+                }
+            >
+                <form
+                    id={passwordFormId}
+                    className="pb-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        run(() => setUserPassword(user.id, newPassword), {
+                            success: "Password set.",
+                            onSuccess: () => {
+                                setNewPassword("");
+                                setPasswordOpen(false);
+                            },
+                        });
+                    }}
+                >
+                    <Field
+                        label="New temporary password"
+                        htmlFor={passwordFieldId}
+                        hint="At least 8 characters. Share it with them privately."
+                    >
+                        <Input
+                            id={passwordFieldId}
+                            type="text"
+                            autoComplete="off"
+                            value={newPassword}
+                            onChange={(event) => setNewPassword(event.target.value)}
+                            minLength={8}
+                            required
+                        />
+                    </Field>
+                </form>
+            </Sheet>
+
+            <ConfirmSheet
+                open={confirmingDelete}
+                onClose={() => setConfirmingDelete(false)}
+                title={deleteTitle(user)}
+                message={DELETE_MESSAGE}
+                confirmLabel="Delete"
+                destructive
+                onConfirm={() => {
+                    // Close the editor first: on success the row, and this
+                    // sheet with it, leaves the page.
+                    onClose();
+                    run(() => deleteUser(user.id), { success: "User deleted." });
+                }}
+            />
+        </>
     );
 }

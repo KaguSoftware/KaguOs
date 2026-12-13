@@ -36,9 +36,9 @@ export function StageRail({
   const doneCount = stops.filter((s) => s.done).length;
   const dot = size === "sm" ? "size-2" : "size-2.5";
 
-  return (
+  const rail = (
     <ol
-      className={cn("flex items-center", className)}
+      className={cn("flex items-center", href && className)}
       aria-label={`Stages: ${doneCount} of ${stops.length} cleared`}
     >
       {stops.map((stop, index) => {
@@ -90,6 +90,10 @@ export function StageRail({
               </a>
             ) : (
               <span className="flex size-6 items-center justify-center" title={stop.title}>
+                <span className="sr-only">
+                  {stop.title}
+                  {stop.done ? ", cleared" : stop.current ? ", you're here" : ""}
+                </span>
                 {mark}
               </span>
             )}
@@ -97,5 +101,24 @@ export function StageRail({
         );
       })}
     </ol>
+  );
+
+  if (href) return rail;
+
+  // Inert stops name themselves only in a hover tooltip, which touch doesn't
+  // have: there the names are spelled out under the rail instead (hidden from
+  // screen readers, which already read each stop's sr-only name).
+  return (
+    <div className={cn("min-w-0", className)}>
+      {rail}
+      <p aria-hidden className="mt-1.5 hidden text-xs text-faint touch:line-clamp-2">
+        {stops.map((stop, index) => (
+          <span key={stop.id}>
+            {index > 0 && " · "}
+            <span className={stop.current ? "text-muted" : undefined}>{stop.title}</span>
+          </span>
+        ))}
+      </p>
+    </div>
   );
 }

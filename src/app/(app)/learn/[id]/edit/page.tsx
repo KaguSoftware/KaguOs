@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/data/session";
@@ -117,6 +118,7 @@ export default async function EditSprintPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         View sprint
+        <LinkPending />
       </Link>
       <PageHeader title="Edit sprint" back={`/learn/${id}`} description={(sprint as Sprint).title} />
 
@@ -161,7 +163,7 @@ export default async function EditSprintPage({
 
       <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-6">
         <DuplicateSprintButton sprintId={id} />
-        <DeleteSprintButton sprintId={id} />
+        <DeleteSprintButton sprintId={id} title={(sprint as Sprint).title} />
       </div>
     </>
   );

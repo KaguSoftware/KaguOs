@@ -147,7 +147,7 @@ export function PortalLinks({
                     a gap doing the separating rather than a " · " welded into
                     the text: a middot is bidi-neutral and lands at the wrong
                     end of an Arabic line. */}
-                <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[calc(11px*var(--text-scale,1))] text-faint rtl:font-sans">
+                <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs text-faint rtl:font-sans">
                   {host && <bdi className="truncate">{host}</bdi>}
                   {systemTitle && <bdi>{t.partOf(systemTitle)}</bdi>}
                 </span>

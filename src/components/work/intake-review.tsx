@@ -368,7 +368,7 @@ export function IntakeReview({
               if (group.length === 0) return null;
               return (
                 <div key={due}>
-                  <p className="mb-1.5 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+                  <p className="mb-1.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
                     Still open · Week {WEEK_NUM[due]}
                     {due === "week1" && " · unlocks the build"}
                   </p>
@@ -414,7 +414,7 @@ export function IntakeReview({
           keeps in a tooltip). */}
       <div className="sticky top-0 z-20 -mx-1 border-b border-line bg-bg/95 px-1 py-3 backdrop-blur-md max-md:top-[calc(var(--navbar-h)+var(--switcher-h))] max-md:py-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:gap-x-2">
-          <span className="flex items-center gap-1.5 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint max-md:hidden">
+          <span className="flex items-center gap-1.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint max-md:hidden">
             <ListFilter className="size-3.5" aria-hidden />
             Show
           </span>
@@ -468,7 +468,7 @@ export function IntakeReview({
                   href={`#s-${section.key}`}
                   aria-disabled={!shown}
                   className={cn(
-                    "chrome pressable rounded px-1.5 py-0.5 font-mono text-[calc(11px*var(--text-scale,1))] transition-colors duration-150",
+                    "chrome pressable rounded px-1.5 py-0.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs transition-colors duration-150",
                     "max-md:inline-flex max-md:min-h-11 max-md:shrink-0 max-md:items-center max-md:gap-1.5 max-md:px-2.5 max-md:text-xs",
                     shown
                       ? "text-muted hover:bg-raised hover:text-ink"
@@ -496,11 +496,13 @@ export function IntakeReview({
         </p>
       ) : (
         visibleSections.map((section) => (
-          // Phone: clear the nav bar, the switcher and the sticky controls.
+          // Phone: clear the sticky controls (two 44px rows). The nav bar and
+          // switcher are already cleared by the root scroll-padding-top that
+          // the (app) layout sets, so adding them here would land too low.
           <section
             key={section.key}
             id={`s-${section.key}`}
-            className="scroll-mt-20 max-md:scroll-mt-[calc(var(--navbar-h)+var(--switcher-h)+7.5rem)]"
+            className="scroll-mt-20 max-md:scroll-mt-[7.5rem]"
           >
             <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line pb-2.5">
               <span className="font-mono text-[calc(13px*var(--text-scale,1))] tracking-wider text-primary-dim">
@@ -518,7 +520,7 @@ export function IntakeReview({
                   {section.titleAr}
                 </span>
               )}
-              <span className="ms-auto shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+              <span className="ms-auto shrink-0 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
                 Week {WEEK_NUM[section.due]}
               </span>
             </header>
@@ -540,7 +542,7 @@ export function IntakeReview({
       )}
 
       {pack.header?.submitted_at && (
-        <p className="font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint">
+        <p className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint">
           Sent by the client · they can still edit it
         </p>
       )}

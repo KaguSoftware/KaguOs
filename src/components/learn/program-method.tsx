@@ -43,7 +43,7 @@ export function ProgramMethod({
           aria-controls="program-method-body"
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
-            "flex w-full cursor-pointer items-center justify-between gap-3 chrome pressable rounded-lg px-4 py-3 text-start hover:bg-raised/50 touch:min-h-11",
+            "flex w-full cursor-pointer items-center justify-between gap-3 chrome pressable rounded-lg px-4 py-3 text-start transition-colors duration-150 hover:bg-raised/50 touch:min-h-11",
             open && "rounded-b-none border-b border-line"
           )}
         >

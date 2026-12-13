@@ -31,8 +31,8 @@ function preview(m: Message, meId: string) {
  * WHY THIS IS A LAYOUT. Threads used to be reached by navigating from an inbox
  * page to a thread page and back via a arrow, so every switch tore down the
  * thread, re-authorized a websocket, replayed the route fade, and flashed the
- * generic three-block skeleton from `(app)/loading.tsx` — a silhouette shaped
- * like the dashboard, not a chat. A layout is rendered by the parent segment's
+ * app's generic loading skeleton (a silhouette shaped like the dashboard, not
+ * a chat; that app-wide loading file has since been removed). A layout is rendered by the parent segment's
  * router slot and is NOT inside the node keyed on `[userId]`, so it survives
  * thread-to-thread navigation untouched. Only the right pane changes.
  */
@@ -100,7 +100,7 @@ export default async function MessagesLayout({
     //                        <html> by useGlobalKeyboardInset in the composer)
     // so the composer at the pane's foot always sits just above whichever of the
     // three is lowest. The home indicator is the composer's own padding
-    // (PANE_FOOT_PB in composer.tsx). iOS keeps the layout viewport full height
+    // (PANE_FOOT_PB in lib/messages-shared.ts). iOS keeps the layout viewport full height
     // under the keyboard, so 100dvh does not shrink by itself; --kb is what does it.
     // --header-h is the old phone top bar, the fallback until --navbar-h exists.
     // md+: the sidebar replaces both bars and there is no on-screen keyboard.

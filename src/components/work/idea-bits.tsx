@@ -17,6 +17,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { useAction } from "@/lib/use-action";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { usePendingPush } from "@/components/shell/route-progress";
 
 export type VoteState = {
   /** This user's current vote: 1 up, -1 down, 0 none. */
@@ -42,7 +43,7 @@ export function VoteControl({
   size?: "sm" | "md";
 }) {
   const [, startTransition] = useTransition();
-  const router = useRouter();
+  const push = usePendingPush();
   const toast = useToast();
   const [local, setLocal] = useState(state);
 
@@ -75,7 +76,7 @@ export function VoteControl({
       }
       if (result?.promotedProjectId) {
         toast.success("Voted in. Opening the new project.");
-        router.push(`/work/projects/${result.promotedProjectId}`);
+        push(`/work/projects/${result.promotedProjectId}`);
       }
     });
   }
@@ -113,7 +114,7 @@ export function VoteControl({
       <span
         className={cn(
           "flex w-full items-center justify-center border-y border-line font-mono tabular-nums",
-          size === "sm" ? "py-0.5 text-[calc(11px*var(--text-scale,1))]" : "py-1 text-xs",
+          size === "sm" ? "py-0.5 text-[calc(11px*var(--text-scale,1))] touch:text-xs" : "py-1 text-xs",
           net > 0 ? "text-primary-dim" : net < 0 ? "text-danger" : "text-muted"
         )}
         aria-label={`Net score ${net}`}
@@ -167,7 +168,7 @@ export function PromoteProgress({
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-[calc(11px*var(--text-scale,1))]">
+      <div className="flex items-center justify-between text-[calc(11px*var(--text-scale,1))] touch:text-xs">
         {blocked ? (
           <span className="font-medium text-danger">
             Blocked: {down} {down === 1 ? "veto" : "vetoes"}
@@ -290,10 +291,13 @@ export function EditableIdeaBody({
 
 export function IdeaActions({
   ideaId,
+  title,
   status,
   canDelete,
 }: {
   ideaId: string;
+  /** Names the idea in the phone's delete confirm. */
+  title: string;
   status: "open" | "promoted" | "archived" | "rejected";
   canDelete: boolean;
 }) {
@@ -341,6 +345,8 @@ export function IdeaActions({
           size="sm"
           disabled={pending}
           confirmLabel="Really delete?"
+          sheetTitle={`Delete “${title}”?`}
+          sheetMessage="Its votes and comments go with it. This can't be undone."
           onConfirm={() => run(() => deleteIdea(ideaId), { success: "Idea deleted." })}
         >
           <Trash2 className="size-3.5" aria-hidden />

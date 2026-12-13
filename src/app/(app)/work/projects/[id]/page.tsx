@@ -1,7 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ClipboardList, Lightbulb, MonitorSmartphone } from "lucide-react";
+import {
+  ArrowLeft,
+  ClipboardList,
+  ExternalLink,
+  GitBranch,
+  Globe,
+  Lightbulb,
+  MonitorSmartphone,
+} from "lucide-react";
 import { requireSection, canAccess } from "@/lib/data/session";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { getIntakeSummaries } from "@/lib/data/intake";
@@ -10,10 +19,12 @@ import { PageHeader } from "@/components/shell/page-header";
 import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
 import { isAssistantOwner, markFor } from "@/lib/assistant/urgent";
 import { Panel, PanelHeader } from "@/components/ui/panel";
+import { ListCell, ListGroup } from "@/components/ui/list-cell";
 import { LinkButton } from "@/components/ui/link-button";
 import { ProgressMeter } from "@/components/portal/progress-meter";
 import { EditProjectForm } from "@/components/work/project-form";
 import { ProjectActions } from "@/components/work/project-actions";
+import { ProjectPageMenu } from "@/components/work/project-page-menu";
 import { ProjectSecrets } from "@/components/work/project-secrets";
 import { formatRelative } from "@/lib/utils";
 import type { Project, ProjectSecret } from "@/lib/types";
@@ -124,6 +135,14 @@ export default async function ProjectPage({
   // Majed only: "Mark urgent" pushes to his phone when someone else changes the project.
   const urgentMark = ctx.isAdmin && !ctx.showcase && (await isAssistantOwner()) ? await markFor("project", id) : undefined;
 
+  const { repo_url: repoUrl, prod_url: prodUrl } = project as Project;
+  // Phone rows for the links the edit form only offers as inputs: tappable,
+  // opening in a new tab, the host shown as the value.
+  const externalLinks = [
+    { key: "prod", label: "Production", url: prodUrl, icon: <Globe className="size-4" aria-hidden /> },
+    { key: "repo", label: "Repository", url: repoUrl, icon: <GitBranch className="size-4" aria-hidden /> },
+  ].filter((link): link is typeof link & { url: string } => Boolean(link.url));
+
   return (
     <>
       {/* Desktop only: on a phone `back` puts the chevron in the nav bar. */}
@@ -133,29 +152,73 @@ export default async function ProjectPage({
       >
         <ArrowLeft className="size-3.5" aria-hidden />
         All projects
+        <LinkPending />
       </Link>
       <PageHeader
         title={project.name}
         text
         back="/work"
         description={project.client ? `Client: ${project.client}` : "Internal project"}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {urgentMark !== undefined && <MarkUrgentButton entity="project" entityId={id} markId={urgentMark} />}
-            <LinkButton href={`/work/projects/${id}/ideas`} variant="outline">
-              <Lightbulb className="size-3.5" aria-hidden />
-              Ideas
-              {/* The count only appears once there's something to see — a "0"
-                  next to every project's button is noise, not information. */}
-              {ideaCount > 0 && (
-                <span className="font-mono text-[calc(11px*var(--text-scale,1))] tabular-nums text-faint">
-                  {ideaCount}
-                </span>
-              )}
-            </LinkButton>
-          </div>
+        // Phone: one ⋯ in the nav bar (ProjectPageMenu, hidden at md) and
+        // Ideas as a row below. Desktop: the same buttons as before, in the
+        // same slot (they're hidden below md, so the nav bar never shows them).
+        actions={
+          <>
+            <ProjectPageMenu
+              projectId={id}
+              projectName={project.name}
+              prodUrl={prodUrl}
+              repoUrl={repoUrl}
+              urgentMark={urgentMark}
+            />
+            <div className="flex flex-wrap items-center gap-2 max-md:hidden">
+              {urgentMark !== undefined && <MarkUrgentButton entity="project" entityId={id} markId={urgentMark} />}
+              <LinkButton href={`/work/projects/${id}/ideas`} variant="outline">
+                <Lightbulb className="size-3.5" aria-hidden />
+                Ideas
+                {/* The count only appears once there's something to see — a "0"
+                    next to every project's button is noise, not information. */}
+                {ideaCount > 0 && (
+                  <span className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs tabular-nums text-faint">
+                    {ideaCount}
+                  </span>
+                )}
+              </LinkButton>
+            </div>
+          </>
         }
       />
+
+      <ListGroup className="mb-6 md:hidden">
+        <ListCell
+          href={`/work/projects/${id}/ideas`}
+          leading={<Lightbulb className="size-4" aria-hidden />}
+          title="Ideas"
+          trailing={
+            ideaCount > 0 ? (
+              <span className="font-mono tabular-nums">{ideaCount}</span>
+            ) : null
+          }
+        />
+        {externalLinks.map((link) => (
+          <a
+            key={link.key}
+            href={link.url}
+            target="_blank"
+            rel="noreferrer"
+            className="block"
+          >
+            <ListCell
+              leading={link.icon}
+              title={link.label}
+              subtitle={<span className="break-all">{hostOf(link.url)}</span>}
+              trailing={<ExternalLink className="size-4 text-faint" aria-hidden />}
+              chevron={false}
+              className="pressable cursor-pointer transition-colors duration-150 hover:bg-raised active:bg-raised"
+            />
+          </a>
+        ))}
+      </ListGroup>
 
       {sourceIdea && (
         <p className="mb-4 flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
@@ -166,6 +229,7 @@ export default async function ProjectPage({
             className="pressable min-w-0 break-words text-muted underline-offset-2 hover:text-ink hover:underline touch:underline"
           >
             {sourceIdea.title}
+            <LinkPending />
           </Link>
         </p>
       )}
@@ -258,8 +322,18 @@ export default async function ProjectPage({
         {canSeeSecrets && (
           <ProjectSecrets projectId={project.id} secrets={secrets} />
         )}
-        <ProjectActions projectId={project.id} />
+        <ProjectActions projectId={project.id} projectName={project.name} />
       </div>
     </>
   );
+}
+
+/** "github.com/kagu/app" from "https://github.com/kagu/app/", for a row's value. */
+function hostOf(url: string) {
+  try {
+    const u = new URL(url);
+    return (u.host + u.pathname).replace(/\/$/, "");
+  } catch {
+    return url;
+  }
 }

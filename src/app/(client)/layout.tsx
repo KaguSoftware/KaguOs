@@ -6,7 +6,6 @@ import { ToastProvider } from "@/components/ui/toast";
 import { NativeSession } from "@/components/shell/native-session";
 import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import { LanguageToggle } from "@/components/portal/language-toggle";
-import { phoneCopy } from "@/components/portal/phone-copy";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { dict } from "@/lib/i18n";
 import { TEXT_SIZE_COOKIE, parseTextSize, textScaleCss } from "@/lib/text-size";
@@ -102,7 +101,6 @@ export default async function ClientLayout({
   const locale = parseLocale(jar.get(LOCALE_COOKIE)?.value);
   const textSize = parseTextSize(jar.get(TEXT_SIZE_COOKIE)?.value);
   const t = dict(locale);
-  const phone = phoneCopy(locale);
   const packed = portal.projects.filter((project) => hasPack(project.intake_pack));
 
   return (
@@ -132,7 +130,7 @@ export default async function ClientLayout({
             signOut: t.signOut,
             back: t.accountBack,
             language: t.language,
-            packsBadge: phone.packsToFinish(counts.packsOpen),
+            packsBadge: t.packsToFinish(counts.packsOpen),
             overdueBadge: t.pastDueCount(counts.overdue),
             navDashboard: t.navDashboard,
             navDashboardHint: t.navDashboardHint,
@@ -181,7 +179,7 @@ export default async function ClientLayout({
           {/* The owner / tagline line is a website's footer; the phone app
               doesn't carry one. */}
           <footer className="hidden border-t border-line px-8 py-5 md:block">
-            <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 font-mono text-[calc(11px*var(--text-scale,1))] uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
+            <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint rtl:font-sans rtl:normal-case rtl:tracking-normal">
               <span>{t.footerOwner}</span>
               <span>{t.footerWhat}</span>
             </div>

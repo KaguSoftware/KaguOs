@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/input";
 import { ActionSheet, Sheet, type SheetAction } from "@/components/ui/sheet";
 import { ActionMenu, menuItemClass } from "@/components/messages/action-menu";
 import { MAX_REPORT_REASON } from "@/components/messages/moderation";
+import { isTouchDevice } from "@/lib/use-touch";
 import { buttonClasses } from "@/lib/utils";
 
 /**
@@ -19,7 +20,9 @@ import { buttonClasses } from "@/lib/utils";
  *
  * On touch the menu is a long-press on the bubble (see use-bubble-press.ts and
  * MessageActionSheet below), so the button is visually hidden there: a ⋯ beside
- * every line was clutter a phone doesn't need. It stays in the accessibility
+ * every line was clutter a phone doesn't need. The visible touch path without
+ * the gesture is a tap on the bubble, which shows its time and a ⋯ beside it
+ * (thread.tsx) opening the same sheet. This one stays in the accessibility
  * tree, so VoiceOver and Switch Control still reach the same sheet without the
  * gesture; tapping it calls `onOpenSheet` instead of opening the popover.
  */
@@ -126,12 +129,15 @@ function MenuBody({
         </label>
         <Textarea
           id={`report-${messageId}`}
-          autoFocus
+          // Mounted only once the menu opens (never in the server render), so
+          // reading the device here can't cause a hydration mismatch. No
+          // keyboard thrown up on touch before the form has been read.
+          autoFocus={!isTouchDevice()}
           value={reason}
           maxLength={MAX_REPORT_REASON}
           onChange={(e) => setReason(e.target.value)}
           placeholder="What's wrong with it? (optional)"
-          className="min-h-16 text-[calc(13px*var(--text-scale,1))]"
+          className="min-h-16 text-[calc(13px*var(--text-scale,1))] touch:text-base"
         />
         <p className="text-xs text-faint">
           An admin will see the message, who sent it, and your note.

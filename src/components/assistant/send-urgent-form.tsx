@@ -29,7 +29,7 @@ export function SendUrgentForm() {
         });
       }}
     >
-      <label htmlFor="urgent-message" className="block text-[13px] text-muted">
+      <label htmlFor="urgent-message" className="block text-[calc(13px*var(--text-scale,1))] text-muted">
         What&rsquo;s urgent?
       </label>
       <textarea
@@ -40,7 +40,7 @@ export function SendUrgentForm() {
         rows={3}
         required
         placeholder="The client site is down"
-        className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-[16px] text-ink touch:min-h-11 placeholder:text-faint focus:border-primary-dim focus:outline-none"
+        className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-[calc(16px*var(--text-scale,1))] text-ink touch:min-h-11 placeholder:text-faint focus:border-primary-dim focus:outline-none"
       />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <p className="text-xs text-faint">Goes straight to Majed&rsquo;s phone as a push. At most 5 every 10 minutes.</p>

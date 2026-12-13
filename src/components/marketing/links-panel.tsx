@@ -6,11 +6,10 @@ import { createMarketingLink, deleteMarketingLink } from "@/lib/actions/marketin
 import { useAction } from "@/lib/use-action";
 import { isTouchDevice } from "@/lib/use-touch";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { Button } from "@/components/ui/button";
+import { Button, ConfirmButton } from "@/components/ui/button";
 import { CreateForm, CreateOverlay } from "@/components/ui/create";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { UrlInput } from "@/components/ui/typed-inputs";
 import type { MarketingLink } from "@/lib/types";
 
@@ -113,18 +112,24 @@ function LinkRow({ link, canWrite }: { link: MarketingLink; canWrite: boolean })
         )}
       </div>
       {canWrite && (
-        <button
-          type="button"
+        // Two steps like every other delete: click again on desktop, a confirm
+        // sheet on touch. On desktop it keeps the quiet faint X it always had,
+        // hidden until the row is hovered or it has focus (it keeps focus
+        // while armed, so "Delete?" stays up). The name is sr-only text, not
+        // an aria-label, so the armed "Delete?" is what a screen reader hears.
+        <ConfirmButton
+          variant="ghost"
+          size="sm"
           disabled={pending}
-          onClick={() => run(() => deleteMarketingLink(link.id))}
-          aria-label={`Remove ${link.title}`}
-          className={cn(
-            "chrome pressable grid shrink-0 cursor-pointer place-items-center rounded text-faint opacity-0 transition-[color,opacity] duration-150 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 disabled:pointer-events-none",
-            "p-1 touch:size-11 touch:p-0"
-          )}
+          confirmLabel="Delete?"
+          sheetTitle={`Delete “${link.title}”?`}
+          sheetMessage="It comes off the shelf for everyone. The page it points to stays as it is."
+          onConfirm={() => run(() => deleteMarketingLink(link.id))}
+          className="h-auto cursor-pointer rounded p-1 text-faint opacity-0 transition-[color,opacity] hover:bg-transparent hover:text-danger active:scale-100 focus:opacity-100 group-hover:opacity-100 touch:size-9 touch:p-0 touch:opacity-100"
         >
           <X className="size-3.5" aria-hidden />
-        </button>
+          <span className="sr-only">Delete {link.title}</span>
+        </ConfirmButton>
       )}
     </li>
   );
