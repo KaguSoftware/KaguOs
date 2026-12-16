@@ -95,12 +95,34 @@ contracts, MCP tools) is [PLAN.md](PLAN.md); connecting Claude is [MCP.md](MCP.m
 - **OAuth for MCP** is deferred (PLAN D16). claude.ai custom connectors accept the bearer header
   today.
 
+## Addendum, 2026-12-16 (migration 0094, applied to prod)
+
+- **Partners.**
+  - Shares: Parsa 30%, Majed 30%, Saeed 10%, Kemal 10%, each linked to their Kagu OS user. The
+    company keeps the remaining 20%.
+  - Shares are each partner's cut of the *whole* profit and are editable in Reports → Partners.
+  - The database refuses active shares totalling more than 100%.
+  - Allocation writes one entry per partner and shows the company's part
+    (`allocateWithRetained`: partner parts plus the company's part sum exactly to the profit).
+- **Finance access is unchanged.** `fin_members` is still Parsa and Majed only. Saeed and Kemal
+  have partner balances but no access, and 0094 asserts this.
+- **No corrections to existing records.** 0094 restored the migrated recurring rules to exactly
+  what 0092 copied: a note had been appended to "Company fee" by hand, and it is now removed. The
+  DB suite checks this (99 checks). Corrections from here on go through the MCP connector, which
+  is audited.
+  - One judgement call, flagged: the four *seed* rules from 0093 (new rows from the brief, not
+    legacy records) stay deactivated because they duplicate legacy rules.
+- **Management is hidden.**
+  - `/management/finance` was added to `HIDDEN_NAV`. Hidden sections also lose their dashboard
+    tile (`HIDDEN_SECTIONS`).
+  - Contracts moved to **Finance → Money in → Contracts** (`/finance/contracts`). The old
+    `/management/contracts/*` URLs redirect there.
+  - The old ledger page still opens by URL, and all its data stays in the database.
+
 ## Known gaps and open questions
 
 - The kur farkı list dates a payment by when its allocation was entered, not the payment's own
   date. This is fine for now, because payments are entered on the day they arrive.
-- Partner split is a 50/50 placeholder (Parsa 5000 bp / Majed 5000 bp). Confirm it, and confirm
-  Majed's role.
 - The legacy "Company fee" carries a "breakdown to confirm with the co-founder" note.
 - On a fresh database, 0093 would seed recurring rules that duplicate the legacy ones. On prod the
   four duplicates were deactivated by hand. This only matters if the database is rebuilt.

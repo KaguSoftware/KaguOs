@@ -135,12 +135,17 @@ function SharesEditor({ partners }: { partners: FinPartner[] }) {
   const { run, pending } = useAction();
 
   const total = active.reduce((s, p) => s + toBp(values[p.id] ?? "0"), 0);
-  const valid = total === 10000;
+  // Partners hold up to 100%; the remainder is retained by the company.
+  const valid = total <= 10000;
+  const retained = 10000 - total;
   const unchanged = active.every((p) => toBp(values[p.id] ?? "0") === p.profit_share_bp);
 
   return (
     <Panel>
-      <PanelHeader title="Profit shares" summary="Must total 100%. Applies to the next allocation." />
+      <PanelHeader
+        title="Profit shares"
+        summary="Each partner's share of the whole profit. What's left stays with the company. Applies to the next allocation."
+      />
       <div className="space-y-4 px-4 py-4">
         <div className="grid gap-4 sm:grid-cols-2">
           {active.map((p) => (
@@ -161,7 +166,14 @@ function SharesEditor({ partners }: { partners: FinPartner[] }) {
             aria-live="polite"
             className={`tabular-nums text-[calc(13px*var(--text-scale,1))] ${valid ? "text-faint" : "text-danger"}`}
           >
-            Total {(total / 100).toFixed(2)}%{valid ? "" : ". It has to be exactly 100%."}
+            {valid ? (
+              <>
+                Partners {(total / 100).toFixed(2)}% ·{" "}
+                <span className="text-ink">Company keeps {(retained / 100).toFixed(2)}%</span>
+              </>
+            ) : (
+              `Partners ${(total / 100).toFixed(2)}%. That's more than 100%.`
+            )}
           </p>
           <Button
             variant="primary"
@@ -217,7 +229,7 @@ function AllocatePanel({ today }: { today: string }) {
     <Panel>
       <PanelHeader
         title="Allocate profit for a period"
-        summary="Splits the period's profit by the shares above and writes one entry per partner."
+        summary="Splits the period's profit by the shares above and writes one entry per partner. The company's part stays in the company."
       />
       <div className="space-y-4 px-4 py-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -277,6 +289,16 @@ function AllocatePanel({ today }: { today: string }) {
                       <Money minor={s.amountMinor} currency="TRY" />
                     </li>
                   ))}
+                  {preview.retainedBp > 0 && (
+                    <li className="flex items-center justify-between gap-3 py-1.5">
+                      <span className="min-w-0 truncate text-muted">
+                        Kept by the company <span className="text-faint">({formatBp(preview.retainedBp)})</span>
+                      </span>
+                      <span className="text-muted">
+                        <Money minor={preview.retainedMinor} currency="TRY" />
+                      </span>
+                    </li>
+                  )}
                 </ul>
               )}
             </div>

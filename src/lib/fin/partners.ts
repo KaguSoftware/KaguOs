@@ -48,6 +48,35 @@ export function allocateProfit(
   });
 }
 
+/** Whole of the profit, in basis points. Partner shares may total less; the rest stays with the company. */
+export const WHOLE_BP = 10000;
+
+/**
+ * Split profit between partners by their ABSOLUTE share of the whole (30% means
+ * 30% of the profit, not 30% of what the partners hold between them). Whatever
+ * the partners' shares leave over is retained by the company. Partner parts plus
+ * the retained part sum EXACTLY to the profit (largest remainder, as above).
+ * Throws RangeError when the shares total more than 100%.
+ */
+export function allocateWithRetained(
+  profitMinor: number,
+  partners: { id: string; share_bp: number }[]
+): { partners: { id: string; amountMinor: number }[]; retainedMinor: number; retainedBp: number } {
+  const total = partners.reduce((s, p) => s + p.share_bp, 0);
+  if (total > WHOLE_BP) {
+    throw new RangeError(`Partner shares total ${(total / 100).toFixed(2)}%, more than 100%`);
+  }
+  const retainedBp = WHOLE_BP - total;
+  // The company is one more claimant, so the shares are normalised by exactly 10000.
+  const COMPANY = "\u0000company";
+  const parts = allocateProfit(profitMinor, [...partners, { id: COMPANY, share_bp: retainedBp }]);
+  return {
+    partners: parts.filter((p) => p.id !== COMPANY),
+    retainedMinor: parts.find((p) => p.id === COMPANY)?.amountMinor ?? 0,
+    retainedBp,
+  };
+}
+
 /** Running balance owed to a partner: sum of POSTED entries only (void ignored). */
 export function partnerBalance(entries: { amount_minor: number; status: string }[]): number {
   let total = BigInt(0);

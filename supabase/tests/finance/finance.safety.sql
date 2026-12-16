@@ -346,3 +346,12 @@ select pg_temp.check((select count(*) from pg_tables where schemaname = 'public'
 select pg_temp.check((select count(*) from storage.buckets where id = 'finance' and not public) = 1, 'storage: private finance bucket exists');
 select pg_temp.check(not exists (select 1 from pg_policies where tablename like 'fin\_%' and cmd in ('DELETE', 'ALL')), 'policies: no DELETE policy on any fin_ table');
 select pg_temp.check(not has_function_privilege('authenticated', 'private.fin_legacy_verification()', 'execute'), 'privileges: legacy verification is not client-callable');
+
+-- 11. Partner split (0094): shares are a cut of the WHOLE, capped at 100% across active partners.
+select pg_temp.check(pg_temp.err(format('update public.fin_partners set profit_share_bp = 6000 where id = %L', :'partner')) = '23514', 'partners: active shares over 100% are refused');
+update public.fin_partners set profit_share_bp = 4000 where id = :'partner';
+select pg_temp.check((select sum(profit_share_bp) from public.fin_partners where active) = 9000, 'partners: shares under 100% are allowed (the company keeps the rest)');
+update public.fin_partners set profit_share_bp = 5000 where id = :'partner';
+select pg_temp.check(not exists (
+  select 1 from public.fin_recurring_rules f join public.recurring_items r on r.id = f.legacy_recurring_item_id
+  where f.notes is distinct from r.notes or f.source <> 'migration'), 'migration: migrated recurring rules match their legacy rows exactly');

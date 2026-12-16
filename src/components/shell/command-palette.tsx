@@ -88,11 +88,12 @@ const ALL: Command[] = [
   { id: "work-new-project", label: "New project", href: "/work/projects/new", icon: Plus, write: true, section: "work", keywords: "create add" },
   { id: "work-new-idea", label: "New idea", href: "/work/ideas/new", icon: Plus, write: true, section: "work", keywords: "create add" },
   { id: "learn", label: "Learn", hint: "Sprints & progress", href: "/learn", icon: GraduationCap, section: "learn" },
-  { id: "management", label: "Management", hint: "Finance & contracts", href: "/management/finance", icon: Landmark, section: "management" },
-  { id: "mgmt-new-txn", label: "New transaction", href: "/management/finance/new-transaction", icon: Plus, write: true, section: "management", keywords: "create add expense income" },
-  { id: "mgmt-new-contract", label: "New contract", href: "/management/contracts/new", icon: Plus, write: true, section: "management", keywords: "create add" },
-  { id: "finance", label: "Finance", hint: "Cash, invoices & reports", href: "/finance", icon: Wallet, financeOnly: true, keywords: "money cash ledger invoice" },
-  { id: "fin-new-txn", label: "New finance transaction", href: "/finance/transactions/new", icon: Plus, financeOnly: true, keywords: "create add expense income money" },
+  // Management is hidden (HIDDEN_NAV): its contracts live in Finance now, and
+  // its old ledger is copied into Finance. The old pages still open by URL.
+  { id: "finance", label: "Finance", hint: "Cash, invoices & reports", href: "/finance", icon: Wallet, financeOnly: true, keywords: "money cash ledger invoice management" },
+  { id: "fin-new-txn", label: "New transaction", href: "/finance/transactions/new", icon: Plus, financeOnly: true, keywords: "create add expense income money" },
+  { id: "fin-contracts", label: "Contracts", hint: "Agreements and PDFs", href: "/finance/contracts", icon: Landmark, financeOnly: true, keywords: "contract agreement pdf management" },
+  { id: "fin-new-contract", label: "New contract", href: "/finance/contracts/new", icon: Plus, financeOnly: true, keywords: "create add agreement" },
   { id: "fin-inbox", label: "Finance inbox", hint: "Recurring items to confirm", href: "/finance/inbox", icon: Wallet, financeOnly: true, keywords: "pending recurring confirm" },
   { id: "debug", label: "Debug", hint: "Claim-a-task board", href: "/debug", icon: Bug, section: "debug" },
   { id: "debug-new", label: "New task", href: "/debug/new", icon: Plus, write: true, section: "debug", keywords: "create add bug" },

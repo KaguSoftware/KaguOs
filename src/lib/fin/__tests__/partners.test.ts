@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocateProfit, partnerBalance } from "../partners";
+import { allocateProfit, allocateWithRetained, partnerBalance } from "../partners";
 
 const sum = (a: { amountMinor: number }[]) => a.reduce((s, x) => s + x.amountMinor, 0);
 
@@ -53,6 +53,41 @@ describe("allocateProfit", () => {
   it("rejects invalid shares", () => {
     expect(() => allocateProfit(100, [{ id: "a", share_bp: -1 }])).toThrow(RangeError);
     expect(() => allocateProfit(1.5, [{ id: "a", share_bp: 1 }])).toThrow(RangeError);
+  });
+});
+
+describe("allocateWithRetained", () => {
+  // The 2026-12-16 split: Parsa 30, co-founder 30, Saeed 10, Kemal 10; company keeps 20.
+  const split = [
+    { id: "parsa", share_bp: 3000 },
+    { id: "majed", share_bp: 3000 },
+    { id: "saeed", share_bp: 1000 },
+    { id: "kemal", share_bp: 1000 },
+  ];
+  it("gives each partner their share of the WHOLE profit; the company keeps the rest", () => {
+    const r = allocateWithRetained(100000, split);
+    expect(r.partners).toEqual([
+      { id: "parsa", amountMinor: 30000 },
+      { id: "majed", amountMinor: 30000 },
+      { id: "saeed", amountMinor: 10000 },
+      { id: "kemal", amountMinor: 10000 },
+    ]);
+    expect(r.retainedMinor).toBe(20000);
+    expect(r.retainedBp).toBe(2000);
+  });
+  it("partners plus company sum exactly, for awkward amounts and losses", () => {
+    for (let v = -999; v <= 999; v += 13) {
+      const r = allocateWithRetained(v, split);
+      expect(sum(r.partners) + r.retainedMinor).toBe(v);
+    }
+  });
+  it("shares totalling exactly 100% leave nothing retained", () => {
+    const r = allocateWithRetained(1001, [{ id: "a", share_bp: 5000 }, { id: "b", share_bp: 5000 }]);
+    expect(r.retainedMinor).toBe(0);
+    expect(sum(r.partners)).toBe(1001);
+  });
+  it("refuses shares over 100%", () => {
+    expect(() => allocateWithRetained(100, [{ id: "a", share_bp: 6000 }, { id: "b", share_bp: 5000 }])).toThrow(RangeError);
   });
 });
 

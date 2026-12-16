@@ -7,6 +7,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Briefcase,
+  FileSignature,
   FileText,
   Handshake,
   Plus,
@@ -58,6 +59,7 @@ const SUBS: Partial<Record<Area, Sub[]>> = {
     { href: "/finance/clients", label: "Clients" },
     { href: "/finance/projects", label: "Projects" },
     { href: "/finance/pipeline", label: "Pipeline" },
+    { href: "/finance/contracts", label: "Contracts" },
   ],
   out: [
     { href: "/finance/expenses", label: "Expenses & subscriptions" },
@@ -81,6 +83,7 @@ const PREFIX: [string, Area][] = [
   ["/finance/clients", "in"],
   ["/finance/projects", "in"],
   ["/finance/pipeline", "in"],
+  ["/finance/contracts", "in"],
   ["/finance/expenses", "out"],
   ["/finance/inbox", "out"],
   ["/finance/reports", "reports"],
@@ -111,6 +114,7 @@ const NEW_ITEMS = [
   { href: "/finance/expenses/recurring/new", label: "Subscription", hint: "A recurring cost", icon: ArrowUpRight },
   { href: "/finance/pipeline/new", label: "Deal", hint: "Work you might win", icon: Handshake },
   { href: "/finance/projects/new", label: "Project", hint: "Track a contract", icon: Briefcase },
+  { href: "/finance/contracts/new", label: "Contract", hint: "An agreement and its PDF", icon: FileSignature },
 ] as const;
 
 export function FinanceSubnav({ pendingCount }: { pendingCount: number }) {

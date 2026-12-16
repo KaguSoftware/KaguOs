@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data/session";
 import type { ActionResult } from "@/lib/actions/account";
 import { blockIfNotFinance } from "@/lib/fin/access";
-import { allocateProfit } from "@/lib/fin/partners";
+import { allocateWithRetained, WHOLE_BP } from "@/lib/fin/partners";
 import { pnlReport } from "@/lib/fin/reports";
 import type {
   FinCategory,
@@ -156,17 +156,18 @@ export async function savePartnerSharesAction(
     }
   }
   const total = shares.reduce((sum, s) => sum + s.share_bp, 0);
-  if (total !== 10000) {
+  // Partners hold UP TO 100%; whatever is left is retained by the company.
+  if (total > WHOLE_BP) {
     return {
       ok: false,
-      message: `Shares must total 100%. They total ${(total / 100).toFixed(2)}%.`,
+      message: `Shares can total at most 100%. They total ${(total / 100).toFixed(2)}%.`,
     };
   }
 
   // Only active partners take a share, so the stored set must be the whole active set.
   const { data: active, error: activeError } = await ctx.supabase
     .from("fin_partners")
-    .select("id")
+    .select("id, profit_share_bp")
     .eq("active", true);
   if (activeError) return { ok: false, message: activeError.message };
   const activeIds = new Set((active ?? []).map((p: { id: string }) => p.id));
@@ -174,7 +175,11 @@ export async function savePartnerSharesAction(
     return { ok: false, message: "The partner list changed. Reload and try again." };
   }
 
-  for (const s of shares) {
+  // Lower shares first, then raise: the database refuses any moment where the
+  // active shares would total more than 100%, and each update is its own write.
+  const current = new Map((active ?? []).map((p: { id: string; profit_share_bp?: number }) => [p.id, p.profit_share_bp ?? 0]));
+  const ordered = [...shares].sort((a, b) => (a.share_bp - (current.get(a.id) ?? 0)) - (b.share_bp - (current.get(b.id) ?? 0)));
+  for (const s of ordered) {
     const { error } = await ctx.supabase
       .from("fin_partners")
       .update({ profit_share_bp: s.share_bp, updated_by: ctx.userId, source: "ui" })
@@ -197,6 +202,9 @@ export type AllocationPreview =
       periodEnd: string;
       profitMinor: number;
       split: { id: string; name: string; shareBp: number; amountMinor: number }[];
+      /** What the company keeps: the profit share no partner holds. */
+      retainedMinor: number;
+      retainedBp: number;
       /** Set when this exact period already has live allocation entries. */
       alreadyAllocated: boolean;
       /** Set when nothing can be allocated (loss / zero), with the reason. */
@@ -239,10 +247,10 @@ async function computeAllocation(
   const people = (partners.data ?? []) as FinPartner[];
   if (people.length === 0) return { ok: false, message: "There are no active partners." };
   const shareTotal = people.reduce((s, p) => s + p.profit_share_bp, 0);
-  if (shareTotal !== 10000) {
+  if (shareTotal > WHOLE_BP) {
     return {
       ok: false,
-      message: `Profit shares total ${(shareTotal / 100).toFixed(2)}%, not 100%. Fix them first.`,
+      message: `Profit shares total ${(shareTotal / 100).toFixed(2)}%, more than 100%. Fix them first.`,
     };
   }
 
@@ -267,13 +275,18 @@ async function computeAllocation(
       : null;
 
   let amounts: { id: string; amountMinor: number }[];
+  let retainedMinor = 0;
   try {
-    amounts = blocked
-      ? people.map((p) => ({ id: p.id, amountMinor: 0 }))
-      : allocateProfit(
-          profitMinor,
-          people.map((p) => ({ id: p.id, share_bp: p.profit_share_bp }))
-        );
+    if (blocked) {
+      amounts = people.map((p) => ({ id: p.id, amountMinor: 0 }));
+    } else {
+      const r = allocateWithRetained(
+        profitMinor,
+        people.map((p) => ({ id: p.id, share_bp: p.profit_share_bp }))
+      );
+      amounts = r.partners;
+      retainedMinor = r.retainedMinor;
+    }
   } catch (e) {
     return { ok: false, message: e instanceof RangeError ? e.message : "Could not split the profit." };
   }
@@ -284,7 +297,17 @@ async function computeAllocation(
     amountMinor: amounts.find((a) => a.id === p.id)?.amountMinor ?? 0,
   }));
 
-  return { ok: true, periodStart, periodEnd, profitMinor, split, alreadyAllocated, blocked };
+  return {
+    ok: true,
+    periodStart,
+    periodEnd,
+    profitMinor,
+    split,
+    retainedMinor,
+    retainedBp: WHOLE_BP - shareTotal,
+    alreadyAllocated,
+    blocked,
+  };
 }
 
 /** Read-only: what allocating this period would write. */

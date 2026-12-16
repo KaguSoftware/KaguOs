@@ -315,7 +315,7 @@ export function ContractsPanel({ contracts }: { contracts: Contract[] }) {
           {contracts.map((contract) => (
             <li key={contract.id}>
               <Link
-                href={`/management/contracts/${contract.id}`}
+                href={`/finance/contracts/${contract.id}`}
                 className="chrome pressable flex items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-raised/60 active:bg-raised/60"
               >
                 {/* No wrap: a long title wraps inside its own column and the

@@ -95,6 +95,13 @@ Also in this change:
 - **Comms / Marketing / Messages are HIDDEN from all nav** (`HIDDEN_NAV` in
   `src/lib/nav-groups.ts`). The code is kept: remove an href there to bring one back.
 
+Addendum (0094, applied to prod and recorded in history):
+- Partners: Parsa 30 / Majed 30 / Saeed 10 / Kemal 10, and the company keeps 20. A DB cap stops
+  active shares going over 100%.
+- `fin_members` is unchanged (Parsa and Majed only).
+- **Management hidden.** Contracts now live at `/finance/contracts`, and old URLs redirect there.
+  Hidden sections also drop their dashboard tiles.
+
 To do outside the code:
 - Set `CRON_SECRET` (and check `SUPABASE_SERVICE_ROLE_KEY`) in Vercel Production env.
 - The MCP domain in MCP.md is a placeholder.

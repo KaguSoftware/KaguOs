@@ -152,7 +152,19 @@ export function visibleNav({ sections, isAdmin, showcase, finance = false }: Nav
  * switcher) while they're not in use. The routes and code stay; a direct link
  * still opens them. Remove an href here to bring it back.
  */
-export const HIDDEN_NAV: ReadonlySet<string> = new Set(["/comms", "/marketing", "/messages"]);
+export const HIDDEN_NAV: ReadonlySet<string> = new Set([
+  "/comms",
+  "/marketing",
+  "/messages",
+  // Management (old ledger + contracts): the ledger is copied into Finance and
+  // contracts moved to /finance/contracts (2026-12-16). Data stays in the DB.
+  "/management/finance",
+]);
+
+/** The sections behind HIDDEN_NAV, for surfaces keyed by section (dashboard tiles). */
+export const HIDDEN_SECTIONS: ReadonlySet<string> = new Set(
+  NAV.filter((item) => HIDDEN_NAV.has(item.href) && item.section).map((item) => item.section as string)
+);
 
 // ---------------------------------------------------------------------------
 // Phone tabs
