@@ -518,6 +518,22 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* `touch-action` is NOT inherited, and the browser only intersects it up to
+ * the nearest scroll container. So the value on <html> above never reached
+ * anything inside an `overflow: auto` pane (the main column, sheets, lists,
+ * the chat thread), which fell back to `auto` and could still be
+ * double-tap-zoomed in the installed PWA. Setting it on every element closes
+ * that. It's in @layer base so Tailwind's `touch-none` / `touch-pan-x`
+ * utilities (layered later) still win where a surface handles its own
+ * gestures, e.g. the lightbox's own pinch. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    touch-action: pan-x pan-y;
+  }
+}
+
 /* No rubber-band / pull-to-refresh bounce at the document edge. Only the
  * root element's value applies to the viewport, so it has to be on <html>;
  * body keeps it for browsers that propagate it from there. */
@@ -619,8 +635,11 @@ h3 {
  * Deliberately UNLAYERED and without !important: Tailwind's utilities live in
  * @layer utilities, and any unlayered rule beats every layered one regardless
  * of specificity, so `text-sm` / `text-[13px]` on a field lose to this. Inline
- * style attributes would still win (none are used for field sizes). */
-@media (hover: none) {
+ * style attributes would still win (none are used for field sizes).
+ * `pointer: coarse` too: a touch device that also reports hover (an iPad with
+ * a trackpad or Pencil, some Android tablets) still focus-zooms on a small
+ * field, and `(hover: none)` alone missed it. */
+@media (hover: none), (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]),
   textarea,
   select,

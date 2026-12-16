@@ -14,6 +14,7 @@ import {
   Megaphone,
   MessagesSquare,
   ShieldCheck,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { AccentKey } from "@/lib/section-accent";
@@ -35,6 +36,9 @@ export type NavItem = {
   icon: LucideIcon;
   section?: Section;
   adminOnly?: boolean;
+  /** Finance v2: shown ONLY to `fin_members`. Deliberately not a `section`:
+      admins and showcase do not get it (docs/finance-v2/PLAN.md D2, D16). */
+  financeOnly?: boolean;
   /** The selected-state colour. One hue per section, so the tab you're on is
       identifiable by colour alone, before you've read the label. The values
       live in globals.css; this is only the key — see lib/section-accent.ts. */
@@ -51,6 +55,13 @@ export const NAV: NavItem[] = [
     icon: Landmark,
     section: "management",
     accent: "management",
+  },
+  {
+    href: "/finance",
+    label: "Finance",
+    icon: Wallet,
+    accent: "management",
+    financeOnly: true,
   },
   { href: "/debug", label: "Debug", icon: Bug, section: "debug", accent: "debug" },
   {
@@ -119,6 +130,8 @@ export type NavAccess = {
   sections: readonly Section[];
   isAdmin: boolean;
   showcase: boolean;
+  /** Is this person in `fin_members`? Absent = no. */
+  finance?: boolean;
 };
 
 /**
@@ -126,11 +139,20 @@ export type NavAccess = {
  * (Dashboard) is always shown; admins and showcase see everything; everyone
  * else sees the sections they're a member of.
  */
-export function visibleNav({ sections, isAdmin, showcase }: NavAccess): NavItem[] {
-  return NAV.filter(
-    (item) => !item.section || isAdmin || showcase || sections.includes(item.section)
-  );
+export function visibleNav({ sections, isAdmin, showcase, finance = false }: NavAccess): NavItem[] {
+  return NAV.filter((item) => {
+    // Finance is its own gate: not section membership, not admin, not showcase.
+    if (item.financeOnly) return finance && !showcase;
+    return !item.section || isAdmin || showcase || sections.includes(item.section);
+  });
 }
+
+/**
+ * Sections hidden from every navigation surface (sidebar, phone tabs, section
+ * switcher) while they're not in use. The routes and code stay; a direct link
+ * still opens them. Remove an href here to bring it back.
+ */
+export const HIDDEN_NAV: ReadonlySet<string> = new Set(["/comms", "/marketing", "/messages"]);
 
 // ---------------------------------------------------------------------------
 // Phone tabs
@@ -162,7 +184,7 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "business",
     label: "Business",
     icon: Briefcase,
-    hrefs: ["/management/finance", "/marketing", "/comms"],
+    hrefs: ["/management/finance", "/finance", "/marketing", "/comms"],
   },
 ];
 
@@ -195,8 +217,12 @@ export type PhoneTab = {
  *   accent of that section, which is also the one it lights up for.
  * - More is always last, and always present: Account and sign-out live there.
  */
-export function phoneTabs(access: NavAccess, last: LastSections = {}): PhoneTab[] {
-  const visible = visibleNav(access);
+export function phoneTabs(
+  access: NavAccess,
+  last: LastSections = {},
+  hidden: ReadonlySet<string> = HIDDEN_NAV
+): PhoneTab[] {
+  const visible = visibleNav(access).filter((item) => !hidden.has(item.href));
   const tabs: PhoneTab[] = [];
   for (const group of NAV_GROUPS) {
     const items = group.hrefs

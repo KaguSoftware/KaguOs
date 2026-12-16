@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { LinkPending, isPlainClick, usePendingPush } from "@/components/shell/route-progress";
-import { Check, MessageCircle, Phone, Smile, X } from "lucide-react";
+import { Check, ChevronRight, MessageCircle, Phone, Smile, X } from "lucide-react";
 import { updateMyStatus } from "@/lib/actions/account";
 import { Input } from "@/components/ui/input";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
@@ -936,6 +936,101 @@ function TeammateRow({
  * label), and available-to-call. My status opens a modal editor; teammates are
  * read-only with a hover card for detail, sorted online-first then callable.
  */
+/**
+ * Whether the sidebar's Team list is folded away — per device, like the other
+ * sidebar prefs that describe one screen rather than one person.
+ *
+ * Read through useSyncExternalStore with a "folded" server snapshot (folded is the default): the server
+ * can't see localStorage, so it renders the list folded, and React re-renders with
+ * the stored value right after hydration, before paint, rather than via a
+ * setState-in-effect, which flashes and which this repo's lint rule forbids.
+ */
+const TEAM_OPEN_KEY = "kagu:sidebar-team-open";
+const teamOpenListeners = new Set<() => void>();
+
+function subscribeTeamOpen(listener: () => void) {
+  teamOpenListeners.add(listener);
+  return () => teamOpenListeners.delete(listener);
+}
+
+function readTeamOpen() {
+  try {
+    return localStorage.getItem(TEAM_OPEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeTeamOpen(open: boolean) {
+  try {
+    localStorage.setItem(TEAM_OPEN_KEY, open ? "1" : "0");
+  } catch {
+    // Private mode / storage full: the toggle still works for this page view.
+  }
+  teamOpenListeners.forEach((l) => l());
+}
+
+function useTeamOpen() {
+  return useSyncExternalStore(subscribeTeamOpen, readTeamOpen, () => false);
+}
+
+/** The "TEAM" header as a disclosure button: the label, a count, a chevron. */
+function TeamToggle({
+  open,
+  meta,
+  controls,
+}: {
+  open: boolean;
+  meta?: string;
+  controls: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => writeTeamOpen(!open)}
+      aria-expanded={open}
+      aria-controls={controls}
+      className="chrome group flex w-full items-center gap-1.5 rounded-md px-2 pb-1 pt-1 text-left transition-colors duration-150 hover:bg-raised/60"
+    >
+      <ChevronRight
+        className={cn(
+          "size-3 shrink-0 text-faint transition-transform duration-200 ease-mac motion-reduce:transition-none",
+          open && "rotate-90"
+        )}
+        aria-hidden
+      />
+      <span className="text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint group-hover:text-muted">
+        Team
+      </span>
+      {meta && (
+        <span className="ml-auto font-mono text-[calc(10px*var(--text-scale,1))] tabular-nums text-faint">
+          {meta}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/**
+ * Folds its children with a grid-rows 0fr↔1fr transition: animates to the
+ * content's real height without measuring it, and the rows below slide rather
+ * than jump. `inert` when closed, so hidden rows can't be tabbed into.
+ */
+function TeamFold({ id, open, children }: { id: string; open: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      id={id}
+      inert={!open}
+      className={cn(
+        "grid transition-[grid-template-rows] duration-300 ease-mac motion-reduce:transition-none",
+        open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+      )}
+    >
+      <div className="min-h-0 space-y-0.5 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
 export function SidebarPresence({
   people,
   meId,
@@ -970,6 +1065,8 @@ export function SidebarPresence({
 
   const [editing, setEditing] = useState(false);
   const [session, setSession] = useState(0);
+  const teamOpen = useTeamOpen();
+  const foldId = useId();
 
   const me = people.find((p) => p.id === meId);
 
@@ -1038,9 +1135,8 @@ export function SidebarPresence({
     }
     return (
       <div className="space-y-0.5 border-t border-line px-2 py-2">
-        <p className="px-2 pb-1 pt-1 text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
-          Team
-        </p>
+        <TeamToggle open={teamOpen} meta={String(roster.length)} controls={foldId} />
+        <TeamFold id={foldId} open={teamOpen}>
         {roster.map((p) => (
           <div
             key={p.id}
@@ -1058,6 +1154,7 @@ export function SidebarPresence({
             </span>
           </div>
         ))}
+        </TeamFold>
       </div>
     );
   }
@@ -1107,15 +1204,27 @@ export function SidebarPresence({
 
   return (
     <div className="space-y-0.5 border-t border-line px-2 py-2">
-      <p className="flex items-baseline justify-between px-2 pb-1 pt-1">
-        <span className="text-[calc(11px*var(--text-scale,1))] font-medium uppercase tracking-wide text-faint">
-          Team
-        </span>
-        <span className="font-mono text-[calc(10px*var(--text-scale,1))] text-faint">
-          {onlineCount}/{people.length} online
-        </span>
-      </p>
+      <TeamToggle
+        open={teamOpen}
+        meta={`${onlineCount}/${people.length} online`}
+        controls={foldId}
+      />
 
+      {/* The status editor sits OUTSIDE the fold: it's a portaled modal/sheet,
+          and folding the list mid-edit must not unmount it. */}
+      {me && (
+        <StatusModal
+          key={session}
+          open={editing}
+          me={me}
+          now={now}
+          pending={pending}
+          onSet={setStatus}
+          onClose={() => setEditing(false)}
+        />
+      )}
+
+      <TeamFold id={foldId} open={teamOpen}>
       {me && (
         <>
           <PresenceRow
@@ -1133,23 +1242,13 @@ export function SidebarPresence({
               setEditing(true);
             }}
           />
-          {/* Kept mounted so the touch sheet can slide out; the key resets
-              the draft on every open (see StatusButton). */}
-          <StatusModal
-            key={session}
-            open={editing}
-            me={me}
-            now={now}
-            pending={pending}
-            onSet={setStatus}
-            onClose={() => setEditing(false)}
-          />
         </>
       )}
 
       {others.map((p) => (
         <TeammateRow key={p.id} person={p} live={stateOf(p.id)} now={now} />
       ))}
+      </TeamFold>
     </div>
   );
 }

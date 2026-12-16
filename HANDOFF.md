@@ -70,6 +70,40 @@ Contracts w/ PDFs), **Debug** (everyone: per-project boards, self-claim-only, re
 - Chart colors are validated (dataviz skill): income `oklch(0.62 0.13 160)`, expense
   `oklch(0.55 0.16 25)` — L band 0.48–0.67 on dark; re-validate any new chart palette.
 
+## Current status (2026-12-16)
+
+### 🟢 FINANCE V2 + MCP CONNECTOR + PWA ZOOM FIX (2026-12-16)
+
+Status:
+- tsc clean · lint 0 errors · vitest 387 · DB safety suite 96 · build green.
+- **Migrations 0091–0093 APPLIED to prod, history repaired, and legacy totals verified (0
+  mismatches).**
+- Screens checked by eye at desktop and phone size.
+
+What it is:
+- New `/finance`, private to `fin_members` (Parsa and Majed). The old `/management/finance` is
+  untouched.
+- MCP server at `/api/mcp` (bearer `kfin_` keys made in Finance → Settings → API keys).
+- Daily TCMB cron at `/api/cron/finance`.
+- **Full write-up, manual test steps and open questions:
+  [docs/finance-v2/PHASE-REPORT.md](docs/finance-v2/PHASE-REPORT.md).** The contract is
+  [docs/finance-v2/PLAN.md](docs/finance-v2/PLAN.md).
+
+Also in this change:
+- PWA zoom killed (`touch-action: pan-x pan-y` in base, 16px input floor on touch).
+- Sidebar Team panel is collapsible and folded by default.
+- **Comms / Marketing / Messages are HIDDEN from all nav** (`HIDDEN_NAV` in
+  `src/lib/nav-groups.ts`). The code is kept: remove an href there to bring one back.
+
+To do outside the code:
+- Set `CRON_SECRET` (and check `SUPABASE_SERVICE_ROLE_KEY`) in Vercel Production env.
+- The MCP domain in MCP.md is a placeholder.
+
+Gotchas:
+- PostgREST returns `numeric` rates as JSON **numbers**. `parseDecimal` accepts both.
+- Run vitest from `C:\…` with a capital C.
+- `SUPABASE_ACCESS_TOKEN` was rotated on 2026-12-16 (the old one returned 401).
+
 ## Current status (2026-09-24)
 
 ### 🟢 TESTING SECTION (2026-09-24) — build green · lint clean in touched files · **migration 0085 APPLIED to prod + history repaired (2026-09-24)** · DB loop smoke-tested in a rolled-back txn (create → note → done⇒retest → reopen → pass) · UI not yet live-driven

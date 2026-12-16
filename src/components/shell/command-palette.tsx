@@ -18,6 +18,7 @@ import {
   Search,
   ShieldCheck,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { searchContent, type SearchHit } from "@/lib/actions/search";
@@ -42,6 +43,8 @@ type Command = {
   icon: LucideIcon;
   section?: Section;
   adminOnly?: boolean;
+  /** Finance v2 members only (not section/admin based). */
+  financeOnly?: true;
   /** A "New …" command: needs write access to its section, not just sight of it. */
   write?: true;
   keywords?: string;
@@ -88,6 +91,9 @@ const ALL: Command[] = [
   { id: "management", label: "Management", hint: "Finance & contracts", href: "/management/finance", icon: Landmark, section: "management" },
   { id: "mgmt-new-txn", label: "New transaction", href: "/management/finance/new-transaction", icon: Plus, write: true, section: "management", keywords: "create add expense income" },
   { id: "mgmt-new-contract", label: "New contract", href: "/management/contracts/new", icon: Plus, write: true, section: "management", keywords: "create add" },
+  { id: "finance", label: "Finance", hint: "Cash, invoices & reports", href: "/finance", icon: Wallet, financeOnly: true, keywords: "money cash ledger invoice" },
+  { id: "fin-new-txn", label: "New finance transaction", href: "/finance/transactions/new", icon: Plus, financeOnly: true, keywords: "create add expense income money" },
+  { id: "fin-inbox", label: "Finance inbox", hint: "Recurring items to confirm", href: "/finance/inbox", icon: Wallet, financeOnly: true, keywords: "pending recurring confirm" },
   { id: "debug", label: "Debug", hint: "Claim-a-task board", href: "/debug", icon: Bug, section: "debug" },
   { id: "debug-new", label: "New task", href: "/debug/new", icon: Plus, write: true, section: "debug", keywords: "create add bug" },
   { id: "testing", label: "Testing", hint: "What works, what doesn't", href: "/testing", icon: FlaskConical, section: "testing", keywords: "qa check test checklist" },
@@ -108,12 +114,15 @@ export function CommandPalette({
   writeSections,
   isAdmin,
   showcase,
+  finance = false,
 }: {
   sections: Section[];
   /** Sections you can CHANGE, not just see — gates the "New …" commands. */
   writeSections: Section[];
   isAdmin: boolean;
   showcase: boolean;
+  /** In fin_members: unlocks the Finance commands. */
+  finance?: boolean;
 }) {
   const router = useRouter();
   const touch = useIsTouch();
@@ -142,6 +151,7 @@ export function CommandPalette({
   const available = useMemo(
     () =>
       ALL.filter((c) => {
+        if (c.financeOnly) return finance && !showcase;
         if (c.adminOnly) return isAdmin;
         // A "New …" command that lands on a form the user can't submit is worse
         // than a missing one, so those need the write tier (0053).
@@ -150,7 +160,7 @@ export function CommandPalette({
         if (c.section) return isAdmin || sections.includes(c.section);
         return true;
       }),
-    [sections, writeSections, isAdmin]
+    [sections, writeSections, isAdmin, finance, showcase]
   );
 
   // Nav actions as unified Items (always shown).

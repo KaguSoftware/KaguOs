@@ -21,6 +21,7 @@ import {
   ADMIN_ITEM,
   ASSISTANT_ITEM,
   URGENT_ITEM,
+  HIDDEN_NAV,
   isActive,
   phoneTabs,
   serializeLastSections,
@@ -143,6 +144,7 @@ export function Sidebar({
   defaultCollapsed,
   lastSections,
   canStatus,
+  finance = false,
 }: {
   sections: Section[];
   isAdmin: boolean;
@@ -163,9 +165,13 @@ export function Sidebar({
   lastSections: LastSections;
   /** Status-section access (0052): live dots, statuses, and the status editor. */
   canStatus: boolean;
+  /** In `fin_members` — shows the Finance destination (see lib/fin/access.ts). */
+  finance?: boolean;
 }) {
   const pathname = usePathname();
-  const visible = visibleNav({ sections, isAdmin, showcase });
+  const visible = visibleNav({ sections, isAdmin, showcase, finance }).filter(
+    (item) => !HIDDEN_NAV.has(item.href)
+  );
 
   // Desktop only — the phone has a tab bar instead, with nothing to
   // collapse. Seeded from the cookie so there's no expand-then-snap
@@ -207,7 +213,7 @@ export function Sidebar({
   useEffect(() => {
     document.cookie = `${TAB_LAST_COOKIE}=${serializeLastSections(last)}; path=/; max-age=${TAB_LAST_COOKIE_MAX_AGE}; SameSite=Lax`;
   }, [last]);
-  const tabs = phoneTabs({ sections, isAdmin, showcase }, last);
+  const tabs = phoneTabs({ sections, isAdmin, showcase, finance }, last);
 
   return (
     <>
