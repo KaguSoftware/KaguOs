@@ -67,6 +67,8 @@ Write (`finance:write`, `readOnlyHint: false`; all take `confirm`, default **fal
 | `confirm_recurring_item` | Pending recurring row to posted, optionally new amount / date |
 | `create_deal`, `update_deal_stage` | Won deals convert to a project + milestones |
 | `add_recurring_rule` | Rules create PENDING rows; a person confirms them |
+| `update_recurring_rule` | Changes a rule from now on: only the fields given, plus a required reason (added to the rule's notes, dated). History and existing pending rows untouched |
+| `end_recurring_rule` | Sets an end date (reason required). Never deletes; marks the rule inactive when no occurrence is left, and reports pending rows dated after the end |
 | `reverse_transaction` | `destructiveHint: true`. Adds an opposite entry; deletes nothing |
 | `resolve_review_flag` | Closes a review flag with a required note (audited). The flagged record is never touched |
 

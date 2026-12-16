@@ -101,7 +101,7 @@ describe("MCP auth", () => {
     const { tools } = await c.listTools();
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["add_recurring_rule", "cash_forecast", "cashflow_report", "confirm_recurring_item", "create_deal", "finance_overview", "finance_reference_data", "get_fx_rate", "list_deals", "list_invoices", "list_review_flags", "list_transactions", "partner_balances", "pnl_report", "project_profitability", "receivables_aging", "record_invoice", "record_invoice_payment", "record_transaction", "resolve_review_flag", "reverse_transaction", "search_finance", "update_deal_stage", "upcoming_recurring"].sort()
+      ["add_recurring_rule", "cash_forecast", "cashflow_report", "confirm_recurring_item", "create_deal", "end_recurring_rule", "finance_overview", "finance_reference_data", "get_fx_rate", "list_deals", "list_invoices", "list_review_flags", "list_transactions", "partner_balances", "pnl_report", "project_profitability", "receivables_aging", "record_invoice", "record_invoice_payment", "record_transaction", "resolve_review_flag", "reverse_transaction", "search_finance", "update_deal_stage", "update_recurring_rule", "upcoming_recurring"].sort()
     );
     const by = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(by.finance_overview.annotations?.readOnlyHint).toBe(true);
@@ -306,6 +306,63 @@ describe("MCP write tools", () => {
     expect(writes(s)).toBe(n);
     expect((await call(c, "add_recurring_rule", { ...rule, confirm: true })).text).toContain("SAVED");
     expect(s.db.rows("fin_recurring_rules").at(-1)).toMatchObject({ description: "Figma", source: "mcp", auto_post: false });
+    await c.close();
+  });
+
+  it("update_recurring_rule: preview, confirm, only given fields change, reason kept, never deletes", async () => {
+    const { s, c } = await writer();
+    const rule = s.db.rows("fin_recurring_rules")[0];
+    const id = rule.id as string;
+    const before = s.db.rows("fin_recurring_rules").length;
+    const n = writes(s);
+
+    const pv = await call(c, "update_recurring_rule", { rule_id: id, amount_minor: 15000, reason: "Price went up" });
+    expect(pv.text).toContain("PREVIEW");
+    expect(pv.text).toContain("amount_minor 12000 → 15000");
+    expect(writes(s)).toBe(n);
+    expect(rule.amount_minor).toBe(12000);
+
+    expect((await call(c, "update_recurring_rule", { rule_id: id, amount_minor: 15000, reason: "Price went up", confirm: true })).text).toContain("SAVED");
+    expect(rule).toMatchObject({ amount_minor: 15000, currency: "USD", interval: "monthly", next_date: "2026-12-20", source: "mcp" });
+    expect(rule.notes).toContain("Price went up");
+    expect(s.db.rows("fin_recurring_rules")).toHaveLength(before);
+
+    // Errors write nothing: no change, missing reason, custom interval without months, end before next.
+    const m = writes(s);
+    expect((await call(c, "update_recurring_rule", { rule_id: id, amount_minor: 15000, reason: "x", confirm: true })).isError).toBe(true);
+    expect((await call(c, "update_recurring_rule", { rule_id: id, amount_minor: 1, confirm: true })).isError).toBe(true);
+    expect((await call(c, "update_recurring_rule", { rule_id: id, interval: "custom", reason: "x", confirm: true })).isError).toBe(true);
+    expect((await call(c, "update_recurring_rule", { rule_id: id, end_date: "2026-12-01", reason: "x", confirm: true })).isError).toBe(true);
+    expect(writes(s)).toBe(m);
+
+    // Switching to custom with months sets both.
+    expect((await call(c, "update_recurring_rule", { rule_id: id, interval: "custom", interval_months: 3, reason: "Quarterly now", confirm: true })).text).toContain("SAVED");
+    expect(rule).toMatchObject({ interval: "custom", interval_months: 3 });
+    await c.close();
+  });
+
+  it("end_recurring_rule: sets an end date, retires the rule when nothing is left, never deletes", async () => {
+    const { s, c } = await writer();
+    const rule = s.db.rows("fin_recurring_rules")[0];
+    const id = rule.id as string;
+    const n = writes(s);
+
+    expect((await call(c, "end_recurring_rule", { rule_id: id, end_date: "2027-03-31", reason: "Cancelled" })).text).toContain("PREVIEW");
+    expect(writes(s)).toBe(n);
+    expect((await call(c, "end_recurring_rule", { rule_id: id, end_date: "2027-03-31" })).isError).toBe(true); // reason required
+
+    const later = await call(c, "end_recurring_rule", { rule_id: id, end_date: "2027-03-31", reason: "Cancelled", confirm: true });
+    expect(later.text).toContain("SAVED");
+    expect(later.text).toContain("still runs until 2027-03-31");
+    expect(rule).toMatchObject({ end_date: "2027-03-31", active: true, source: "mcp" });
+
+    // Ending earlier than the next due date retires it. Ending later than an existing end is refused.
+    expect((await call(c, "end_recurring_rule", { rule_id: id, end_date: "2027-06-30", reason: "x", confirm: true })).isError).toBe(true);
+    expect((await call(c, "end_recurring_rule", { rule_id: id, end_date: "2026-12-19", reason: "Stopped now", confirm: true })).text).toContain("SAVED");
+    expect(rule).toMatchObject({ end_date: "2026-12-19", active: false });
+    expect(rule.notes).toContain("Stopped now");
+    expect((await call(c, "end_recurring_rule", { rule_id: id, end_date: "2026-12-18", reason: "again", confirm: true })).isError).toBe(true);
+    expect(s.db.rows("fin_recurring_rules")).toHaveLength(1);
     await c.close();
   });
 

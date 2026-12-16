@@ -3,4 +3,10 @@ export { getOrFetchRate, fetchAndStoreTcmb, fetchTcmbBulletin, storeBulletin, ty
 export { recordTransaction, reverseTransaction, voidTransaction, confirmRecurringItem, resolveFx } from "./transactions";
 export { recordInvoice, recordInvoicePayment, nextInternalNumber } from "./invoices";
 export { createDeal, updateDealStage, addRecurringRule } from "./deals";
-export { materializeRecurring, type MaterializeResult } from "./recurring";
+export {
+  materializeRecurring,
+  updateRecurringRule,
+  endRecurringRule,
+  type MaterializeResult,
+  type RuleChangePlan,
+} from "./recurring";

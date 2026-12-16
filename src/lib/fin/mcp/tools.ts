@@ -29,20 +29,25 @@ import {
   recordTransactionSchema,
   reverseTransactionSchema,
   updateDealStageSchema,
+  updateRecurringRuleSchema,
+  endRecurringRuleSchema,
   uuid,
 } from "../schemas";
 import {
   addRecurringRule,
   confirmRecurringItem,
   createDeal,
+  endRecurringRule,
   recordInvoice,
   recordInvoicePayment,
   recordTransaction,
   reverseTransaction,
   updateDealStage,
+  updateRecurringRule,
   todayIstanbul,
   type Actor,
   type FinDb,
+  type RuleChangePlan,
   type WriteResult,
 } from "../service";
 import type { ApiScope, FinAccount, FinCategory, FinCounterparty, FinProject } from "../types";
@@ -497,6 +502,34 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
         const r = p as Record<string, unknown>;
         return `"${r.description}" ${r.direction} ${money(r.amount_minor, r.currency)} ${r.interval}, next ${r.next_date}`;
       }),
+  });
+
+  const ruleSummary = (p: unknown) => {
+    const r = p as RuleChangePlan;
+    const parts = Object.entries(r.changes).map(([k, v]) => `${k} ${String(v.from ?? "none")} → ${String(v.to ?? "none")}`);
+    return `"${r.description}": ${parts.join(", ")} (reason: ${r.reason})`;
+  };
+
+  define({
+    name: "update_recurring_rule",
+    title: "Change a recurring rule",
+    description: `Change a recurring rule from now on: pass rule_id plus only the fields to change (null clears an optional field), and a reason. Posted history is never touched, and pending rows the rule already created keep their values (confirm or void them separately). The reason is added to the rule's notes with the date, and every change is in the audit log. To stop a rule use end_recurring_rule. Find rule ids with upcoming_recurring (days=366 lists every active rule). ${UNITS} ${WRITE_NOTE}`,
+    scope: "finance:write",
+    input: updateRecurringRuleSchema.extend({ confirm }),
+    annotations: WRITE_ANN,
+    run: async ({ confirm: ok, ...input }, c) =>
+      describeWrite("Rule change", await updateRecurringRule(c.db, c.actor, input, { confirm: ok }, c.today), ruleSummary),
+  });
+
+  define({
+    name: "end_recurring_rule",
+    title: "End a recurring rule",
+    description: `Stop a recurring rule by setting its end date. Nothing is deleted: the rule and its history stay. No pending rows are created after end_date, and if no occurrence is left the rule is marked inactive. Pending rows already dated after end_date are reported, not removed. A reason is required; it is added to the rule's notes and the audit log. ${WRITE_NOTE}`,
+    scope: "finance:write",
+    input: endRecurringRuleSchema.extend({ confirm }),
+    annotations: WRITE_ANN,
+    run: async ({ confirm: ok, ...input }, c) =>
+      describeWrite("End rule", await endRecurringRule(c.db, c.actor, input, { confirm: ok }, c.today), ruleSummary),
   });
 
   define({

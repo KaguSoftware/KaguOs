@@ -106,6 +106,9 @@ class Query implements PromiseLike<{ data: unknown; error: Err; count?: number |
   is(c: string, v: unknown) {
     return this.f((r) => (v === null ? r[c] == null : r[c] === v));
   }
+  gt(c: string, v: unknown) {
+    return this.f((r) => (r[c] as string | number) > (v as string | number));
+  }
   gte(c: string, v: unknown) {
     return this.f((r) => (r[c] as string | number) >= (v as string | number));
   }

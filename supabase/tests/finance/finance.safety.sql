@@ -375,3 +375,17 @@ begin;
 select pg_temp.act_as(:'sam');
 select pg_temp.check(not exists (select 1 from public.fin_review_flags), 'flags: a non-member sees none');
 rollback;
+
+-- 13. Recurring rule edits over MCP (service role): audited with the member and source mcp, never deletable.
+begin;
+select pg_temp.act_service();
+select id as mcp_rule from public.fin_recurring_rules order by id limit 1 \gset
+update public.fin_recurring_rules set end_date = next_date, notes = 'ended via MCP', updated_by = :'majed', source = 'mcp' where id = :'mcp_rule';
+reset role;
+select pg_temp.check((select actor = :'majed'::uuid and source = 'mcp' and new ->> 'notes' = 'ended via MCP' and old ->> 'notes' is distinct from 'ended via MCP'
+  from public.fin_audit_log where table_name = 'fin_recurring_rules' and row_id = :'mcp_rule'::uuid and action = 'update' order by id desc limit 1),
+  'rules: an MCP edit is audited with the member, source mcp, and before/after');
+select pg_temp.act_service();
+select pg_temp.check(pg_temp.err(format('delete from public.fin_recurring_rules where id = %L', :'mcp_rule')) = '23001', 'rules: even service_role cannot delete a rule');
+reset role;
+rollback;

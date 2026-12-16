@@ -160,3 +160,35 @@ export const addRecurringRuleSchema = z.object({
   notes: z.string().trim().max(1000).nullish(),
 });
 export type AddRecurringRuleInput = z.input<typeof addRecurringRuleSchema>;
+
+/** Change a rule from now on. Only the fields given change; `null` clears an optional field. */
+export const updateRecurringRuleSchema = z
+  .object({
+    rule_id: uuid,
+    description: z.string().trim().min(1).max(300).optional(),
+    amount_minor: amountMinor.optional(),
+    currency: currencyCode.optional(),
+    interval: z.enum(["monthly", "yearly", "custom"]).optional(),
+    interval_months: z.number().int().min(1).max(120).optional(),
+    anchor_day: z.number().int().min(1).max(31).nullish(),
+    next_date: dateString.optional(),
+    end_date: dateString.nullish(),
+    category_id: uuid.nullish(),
+    account_id: uuid.nullish(),
+    counterparty_id: uuid.nullish(),
+    fin_project_id: uuid.nullish(),
+    kdv_bp: basisPoints.nullish(),
+    notes: z.string().trim().max(1000).nullish(),
+    reason: z.string().trim().min(1, "A reason is required.").max(500),
+  })
+  .strict();
+export type UpdateRecurringRuleInput = z.input<typeof updateRecurringRuleSchema>;
+
+export const endRecurringRuleSchema = z
+  .object({
+    rule_id: uuid,
+    end_date: dateString,
+    reason: z.string().trim().min(1, "A reason is required.").max(500),
+  })
+  .strict();
+export type EndRecurringRuleInput = z.input<typeof endRecurringRuleSchema>;
