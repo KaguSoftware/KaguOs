@@ -168,6 +168,11 @@ export type FinTransaction = FinStamp & {
   recurring_due_on: string | null;
   import_hash: string | null;
   legacy_transaction_id: string | null;
+  // Migration 0095 import fields. Optional so fixtures built before it still type-check.
+  receipt_number?: string | null;
+  invoice_number?: string | null;
+  payment_method?: string | null;
+  notes?: string | null;
 };
 
 export type FinInvoicePayment = FinStamp & {

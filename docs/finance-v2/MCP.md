@@ -6,12 +6,13 @@ over the Model Context Protocol. Streamable HTTP, bearer API key.
 ## Endpoint
 
 ```
-https://<your-vercel-domain>/api/mcp
+https://kagu-os.vercel.app/api/mcp
 ```
 
-The production host is not recorded in the repo. `mobile/README.md` uses the
-placeholder `https://kagu-os.vercel.app`; use whatever domain the Vercel project
-serves (Project > Domains). Preview deployments work too, with their own URL.
+Production (Vercel project `kagu-os`). Without a key it answers 401 with a
+`WWW-Authenticate` header pointing at
+`https://kagu-os.vercel.app/.well-known/oauth-protected-resource`. Local dev:
+`http://localhost:3000/api/mcp`.
 
 ## 1. Create an API key in KaguOS
 
@@ -27,7 +28,7 @@ serves (Project > Domains). Preview deployments work too, with their own URL.
 
 Customize > Connectors > **Add custom connector** > paste the URL above >
 authentication **Authorization: Bearer** (API key) > paste the key > save.
-Claude Code: `claude mcp add --transport http kaguos-finance https://<domain>/api/mcp --header "Authorization: Bearer kfin_..."`.
+Claude Code: `claude mcp add --transport http kaguos-finance https://kagu-os.vercel.app/api/mcp --header "Authorization: Bearer kfin_..."`.
 
 Never put the key in the URL. The server only reads the `Authorization` header.
 
@@ -66,6 +67,11 @@ Write (`finance:write`, `readOnlyHint: false`; all take `confirm`, default **fal
 | `create_deal`, `update_deal_stage` | Won deals convert to a project + milestones |
 | `add_recurring_rule` | Rules create PENDING rows; a person confirms them |
 | `reverse_transaction` | `destructiveHint: true`. Adds an opposite entry; deletes nothing |
+| `resolve_review_flag` | Closes a review flag with a required note (audited). The flagged record is never touched |
+
+`list_review_flags` (read) lists records flagged for a second look: partner loans or
+reimbursements logged as expenses, and possible double counts. Fix the record with the
+tools above, then resolve the flag saying what was done.
 
 **Write safety.** `confirm=false` returns a PREVIEW of the exact row(s) and saves nothing.
 `confirm=true` writes, stamps `source='mcp'` and the key owner as actor, and returns the ids.

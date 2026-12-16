@@ -39,7 +39,15 @@ export default async function FinanceOverviewPage() {
   }
 
   const today = todayInIstanbul();
-  const snapshot = await loadLedgerSnapshot(ctx, ref.settings);
+  const [snapshot, flagCount] = await Promise.all([
+    loadLedgerSnapshot(ctx, ref.settings),
+    // Open review flags (migration findings, later Claude ones): a head count only.
+    ctx.supabase
+      .from("fin_review_flags")
+      .select("id", { count: "exact", head: true })
+      .is("resolved_at", null)
+      .then((r) => r.count ?? 0),
+  ]);
   const v = buildOverviewView(today, ref.settings, snapshot);
   const o = v.overview;
 
@@ -78,6 +86,7 @@ export default async function FinanceOverviewPage() {
             { key: "overdue", count: overdue, label: overdue === 1 ? "invoice overdue" : "invoices overdue", href: "/finance/invoices?status=overdue", tone: "danger" },
             { key: "pending", count: pending, label: pending === 1 ? "payment to confirm" : "payments to confirm", href: "/finance/inbox" },
             { key: "drafts", count: drafts, label: drafts === 1 ? "draft invoice to send" : "draft invoices to send", href: "/finance/invoices?status=draft" },
+            { key: "review", count: flagCount, label: flagCount === 1 ? "record to review" : "records to review", href: "/finance/review" },
             { key: "verify", count: toVerify, label: toVerify === 1 ? "subscription to verify" : "subscriptions to verify", href: "/finance/expenses" },
           ]}
         />

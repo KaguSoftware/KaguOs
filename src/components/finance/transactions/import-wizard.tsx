@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Loader2, Upload } from "lucide-react";
+import { Download, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Field } from "@/components/ui/field";
@@ -16,11 +16,23 @@ import {
   type AccountOption,
   type CategoryOption,
 } from "@/components/finance/shell";
-import { importHash, mapStatementRows, parseStatement } from "@/lib/fin/csv";
-import type { StatementDateFormat, StatementMapping } from "@/lib/fin/csv";
+import {
+  importHash,
+  isKaguFormat,
+  kaguRowsFromParsed,
+  mapStatementRows,
+  parseStatement,
+  planKaguImport,
+} from "@/lib/fin/csv";
+import type { KaguRefs, KaguRowPlan, KaguStatus, StatementDateFormat, StatementMapping } from "@/lib/fin/csv";
 import { formatDateTR } from "@/lib/fin/format";
-import { findExistingImportHashes, importTransactions } from "@/lib/fin/actions/transactions";
-import { cn } from "@/lib/utils";
+import {
+  findExistingImportHashes,
+  importKaguRows,
+  importTransactions,
+  loadKaguImportRefs,
+} from "@/lib/fin/actions/transactions";
+import { buttonClasses, cn } from "@/lib/utils";
 
 const DATE_FORMATS: { value: StatementDateFormat; label: string }[] = [
   { value: "DD.MM.YYYY", label: "DD.MM.YYYY (31.12.2026)" },
@@ -40,6 +52,14 @@ function guess(headers: string[], words: string[]): string {
 
 type Status = "ok" | "duplicate" | "error";
 
+const KAGU_LABEL: Record<KaguStatus, { text: string; tone: string }> = {
+  ready: { text: "Ready", tone: "text-muted" },
+  warning: { text: "Warning", tone: "text-amber" },
+  duplicate_existing: { text: "Duplicate (in KaguOS)", tone: "text-amber" },
+  duplicate_file: { text: "Duplicate (earlier in file)", tone: "text-amber" },
+  error: { text: "Error", tone: "text-danger" },
+};
+
 export function ImportWizard({
   accounts,
   categories,
@@ -53,7 +73,9 @@ export function ImportWizard({
 
   const [fileName, setFileName] = useState("");
   const [parsed, setParsed] = useState<{ headers: string[]; rows: string[][] } | null>(null);
-  const [accountId, setAccountId] = useState(accounts.find((a) => !a.archived_at)?.id ?? "");
+  const [accountId, setAccountId] = useState(
+    (accounts.find((a) => !a.archived_at && a.currency === "TRY") ?? accounts.find((a) => !a.archived_at))?.id ?? "",
+  );
   const [categoryId, setCategoryId] = useState("");
   const [dateCol, setDateCol] = useState("");
   const [descCol, setDescCol] = useState("");
@@ -65,6 +87,7 @@ export function ImportWizard({
   const [existing, setExisting] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [kagu, setKagu] = useState<{ rows: string[][]; refs: KaguRefs } | null>(null);
 
   const account = accounts.find((a) => a.id === accountId);
   const columnOptions = useMemo(
@@ -82,6 +105,22 @@ export function ImportWizard({
       toast.error("That file has no rows to import.");
       return;
     }
+    if (isKaguFormat(p.headers)) {
+      const refs = await loadKaguImportRefs();
+      if (!refs) {
+        toast.error("Could not load accounts and categories. Try again.");
+        return;
+      }
+      const rows = kaguRowsFromParsed(p.headers, p.rows);
+      const hashes = planKaguImport(rows, refs, new Set()).flatMap((r) => (r.mapped ? [r.mapped.hash] : []));
+      const found = await findExistingImportHashes(hashes);
+      setFileName(file.name);
+      setParsed(p);
+      setKagu({ rows, refs });
+      setExisting(new Set(found));
+      return;
+    }
+    setKagu(null);
     setFileName(file.name);
     setParsed(p);
     setDateCol(guess(p.headers, ["date", "tarih"]));
@@ -119,6 +158,43 @@ export function ImportWizard({
       return { ...r, hash };
     });
   }, [parsed, mapping, accountId]);
+
+  const kaguPlan: KaguRowPlan[] = useMemo(
+    () => (kagu ? planKaguImport(kagu.rows, kagu.refs, existing) : []),
+    [kagu, existing]
+  );
+  const kaguReady = kaguPlan.filter((r) => r.status === "ready" || r.status === "warning");
+  const kaguCount = (st: KaguStatus) => kaguPlan.filter((r) => r.status === st).length;
+
+  async function runKaguImport() {
+    if (!kagu) return;
+    setImporting(true);
+    let imported = 0;
+    let skipped = 0;
+    let failed = 0;
+    let rules = 0;
+    for (let i = 0; i < kaguReady.length; i += 100) {
+      const chunk = kaguReady.slice(i, i + 100);
+      const res = await importKaguRows(chunk.map((r) => kagu.rows[r.rowIndex]));
+      if (!res.ok) {
+        toast.error(res.message);
+        break;
+      }
+      imported += res.imported;
+      skipped += res.skipped;
+      failed += res.failed;
+      rules += res.rulesCreated;
+    }
+    setImporting(false);
+    if (imported > 0) {
+      toast.success(
+        `Imported ${imported} ${imported === 1 ? "transaction" : "transactions"}${rules ? `, ${rules} recurring ${rules === 1 ? "rule" : "rules"}` : ""}${skipped ? `, skipped ${skipped} duplicates` : ""}${failed ? `, ${failed} failed` : ""}.`
+      );
+      push("/finance/transactions");
+    } else {
+      toast.error(failed ? `Nothing imported: ${failed} rows failed.` : "Nothing new to import.");
+    }
+  }
 
   const classified = lines.map((l) => {
     const status: Status = l.error || l.amountMinor === 0 ? "error" : l.hash && existing.has(l.hash) ? "duplicate" : "ok";
@@ -185,15 +261,15 @@ export function ImportWizard({
   return (
     <div className="grid gap-6">
       <Panel>
-        <PanelHeader title="1. Pick the statement" summary="Bank CSV, any delimiter" />
-        <div className="grid gap-4 p-4 sm:grid-cols-2">
-          <Field label="Account" htmlFor="imp-account" hint="Imported rows use this account and its currency.">
-            <AccountDropdown id="imp-account" accounts={accounts} value={accountId} onChange={setAccountId} allowNone={false} />
+        <PanelHeader title="1. Pick the file" summary="Bank CSV or KaguOS format" />
+        <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 *:min-w-0">
+          <Field label="Account" htmlFor="imp-account" hint={kagu ? "Not used: each KaguOS row names its own account." : "Imported rows use this account and its currency."}>
+            <AccountDropdown id="imp-account" accounts={accounts} value={accountId} onChange={setAccountId} allowNone={false} disabled={!!kagu} />
           </Field>
-          <Field label="Category for every row" htmlFor="imp-cat" hint="Optional. You can recategorise later.">
-            <CategoryDropdown id="imp-cat" categories={categories} value={categoryId} onChange={setCategoryId} />
+          <Field label="Category for every row" htmlFor="imp-cat" hint={kagu ? "Not used: each KaguOS row names its own category." : "Optional. You can recategorise later."}>
+            <CategoryDropdown id="imp-cat" categories={categories} value={categoryId} onChange={setCategoryId} disabled={!!kagu} />
           </Field>
-          <div className="flex items-center gap-3 sm:col-span-2">
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <input
               ref={fileInput}
               type="file"
@@ -210,14 +286,24 @@ export function ImportWizard({
               <Upload className="size-3.5" aria-hidden />
               {parsed ? "Choose another file" : "Choose CSV file"}
             </Button>
-            <span className="truncate text-sm text-muted">
-              {fileName ? `${fileName} · ${parsed?.rows.length ?? 0} rows` : "No file chosen"}
-            </span>
+            <a
+              href="/finance-import-template.csv"
+              download
+              className={buttonClasses("ghost", "sm", "shrink-0")}
+            >
+              <Download className="size-3.5" aria-hidden />
+              Download template
+            </a>
+            {fileName && (
+              <span className="w-full min-w-0 truncate text-sm text-muted">
+                {`${fileName} · ${parsed?.rows.length ?? 0} rows${kagu ? " · KaguOS format" : ""}`}
+              </span>
+            )}
           </div>
         </div>
       </Panel>
 
-      {parsed && (
+      {parsed && !kagu && (
         <Panel>
           <PanelHeader title="2. Map the columns" />
           <div className="grid gap-4 p-4 sm:grid-cols-2">
@@ -252,7 +338,63 @@ export function ImportWizard({
         </Panel>
       )}
 
-      {parsed && mapping && (
+      {kagu && (
+        <Panel>
+          <PanelHeader
+            title="2. Preview"
+            summary={
+              <span className="tabular-nums">
+                {kaguCount("ready")} ready · {kaguCount("warning")} warnings · {kaguCount("duplicate_existing")} in KaguOS ·{" "}
+                {kaguCount("duplicate_file")} repeated · {kaguCount("error")} errors
+              </span>
+            }
+          />
+          <ul className="max-h-[28rem] divide-y divide-line overflow-y-auto">
+            {kaguPlan.slice(0, 300).map((r) => {
+              const m = r.mapped;
+              const label = KAGU_LABEL[r.status];
+              const importable = r.status === "ready" || r.status === "warning";
+              const notes = [
+                r.error,
+                ...(m?.warnings ?? []),
+                m?.newVendor ? "new vendor" : null,
+                r.ruleExists ? "recurring rule exists" : m?.recurring ? "adds recurring rule" : null,
+              ].filter((x): x is string => !!x);
+              return (
+                <li key={r.rowIndex} className={cn("flex items-start gap-3 px-4 py-2 text-sm", !importable && "opacity-60")}>
+                  <span className="w-[5.25rem] shrink-0 tabular-nums text-muted">{m ? formatDateTR(m.date) : "—"}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-ink">{m ? m.description || m.vendor || "—" : (kagu.rows[r.rowIndex][1] || kagu.rows[r.rowIndex][2] || "—")}</span>
+                    {notes.length > 0 && <span className="block truncate text-xs text-faint">{notes.join(" · ")}</span>}
+                  </span>
+                  <span className={cn("shrink-0 text-xs", label.tone)}>{label.text}</span>
+                  <span className="shrink-0 text-right">
+                    {m && (
+                      <Money minor={m.direction === "in" ? m.amountMinor : -m.amountMinor} currency={m.currency} tone="auto" signed />
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {kaguPlan.length > 300 && (
+            <p className="border-t border-line px-4 py-2 text-xs text-faint">
+              Showing the first 300 of {kaguPlan.length} rows. All ready rows are imported.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3 border-t border-line p-4">
+            <Button variant="primary" disabled={importing || kaguReady.length === 0} onClick={runKaguImport}>
+              {importing && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+              Import {kaguReady.length} {kaguReady.length === 1 ? "transaction" : "transactions"}
+            </Button>
+            <p className="text-[calc(13px*var(--text-scale,1))] text-faint">
+              Rows with a receipt number are matched on it; others on date, vendor, amount and currency.
+            </p>
+          </div>
+        </Panel>
+      )}
+
+      {parsed && !kagu && mapping && (
         <Panel>
           <PanelHeader
             title="3. Preview"

@@ -3,7 +3,9 @@
 import { z } from "zod";
 import type { ActionResult } from "@/lib/actions/account";
 import { recordTransactionSchema, type RecordTransactionInput } from "@/lib/fin/schemas";
+import { KAGU_COLUMNS, planKaguImport, type KaguRefs } from "@/lib/fin/csv";
 import {
+  addRecurringRule,
   recordTransaction,
   reverseTransaction,
   voidTransaction,
@@ -289,4 +291,173 @@ export async function importTransactions(input: {
   }
   refresh();
   return { ok: true, imported, skipped, failed };
+}
+
+// ---------------------------------------------------------------------------
+// KaguOS-format CSV import
+// ---------------------------------------------------------------------------
+
+/** Reference data the KaguOS format resolves names against (accounts, categories, vendors, active rules). */
+export async function loadKaguImportRefs(): Promise<KaguRefs | null> {
+  const { stop, ctx } = await guard();
+  if (stop || !ctx) return null;
+  const db = ctx.supabase;
+  const [accounts, categories, counterparties, rules] = await Promise.all([
+    db.from("fin_accounts").select("id,name,currency,archived_at").is("archived_at", null),
+    db.from("fin_categories").select("id,name,slug,kind,archived_at").is("archived_at", null),
+    db.from("fin_counterparties").select("id,name,archived_at").limit(5000),
+    db
+      .from("fin_recurring_rules")
+      .select("description,direction,amount_minor,currency,interval,interval_months,counterparty_id")
+      .eq("active", true)
+      .limit(5000),
+  ]);
+  if (accounts.error || categories.error || counterparties.error || rules.error) return null;
+  return {
+    accounts: (accounts.data ?? []) as KaguRefs["accounts"],
+    categories: (categories.data ?? []) as KaguRefs["categories"],
+    counterparties: (counterparties.data ?? []) as KaguRefs["counterparties"],
+    rules: ((rules.data ?? []) as KaguRefs["rules"]).map((r) => ({ ...r, amount_minor: Number(r.amount_minor) })),
+  };
+}
+
+export type KaguImportRowResult = {
+  /** Index into the rows array of this request. */
+  index: number;
+  status: "imported" | "skipped" | "failed";
+  message?: string;
+  newVendor?: boolean;
+  ruleCreated?: boolean;
+};
+
+export type KaguImportResult =
+  | { ok: true; imported: number; skipped: number; failed: number; rulesCreated: number; vendorsCreated: number; results: KaguImportRowResult[] }
+  | { ok: false; message: string };
+
+const kaguRowsSchema = z.array(z.array(z.string().max(2000)).length(KAGU_COLUMNS.length)).max(500);
+
+/**
+ * Import KaguOS-format rows. The client sends the RAW cell text (canonical
+ * column order); everything is re-mapped, re-deduplicated and re-validated here.
+ * Sequential: each write may hit TCMB, and vendors/rules created by an earlier
+ * row must be visible to the next.
+ */
+export async function importKaguRows(rawRows: string[][]): Promise<KaguImportResult> {
+  const { stop, ctx } = await guard();
+  if (stop || !ctx) return { ok: false, message: stop?.message ?? "Not allowed." };
+  const parsedRows = kaguRowsSchema.safeParse(rawRows);
+  if (!parsedRows.success) return { ok: false, message: "Send at most 500 rows of 15 columns each." };
+  if (parsedRows.data.length === 0) return { ok: false, message: "Nothing to import." };
+  const refs = await loadKaguImportRefs();
+  if (!refs) return { ok: false, message: "Could not load accounts and categories." };
+
+  const existing = new Set(await findExistingImportHashes(planKaguImport(parsedRows.data, refs, new Set()).flatMap((p) => (p.mapped ? [p.mapped.hash] : []))));
+  const plan = planKaguImport(parsedRows.data, refs, existing);
+  const actor = { userId: ctx.userId, source: "import" as const };
+  const vendorIds = new Map<string, string>();
+  const results: KaguImportRowResult[] = [];
+  let imported = 0, skipped = 0, failed = 0, rulesCreated = 0, vendorsCreated = 0;
+
+  for (const p of plan) {
+    const i = p.rowIndex;
+    if (p.status === "error" || !p.mapped) {
+      failed++;
+      results.push({ index: i, status: "failed", message: p.error ?? "Unreadable row" });
+      continue;
+    }
+    if (p.status === "duplicate_existing" || p.status === "duplicate_file") {
+      skipped++;
+      results.push({ index: i, status: "skipped", message: p.status === "duplicate_file" ? "Duplicate earlier in this file" : "Already in KaguOS" });
+      continue;
+    }
+    const m = p.mapped;
+    let counterpartyId = m.counterpartyId;
+    let createdVendor = false;
+    if (!counterpartyId && m.vendor !== "") {
+      const key = m.vendor.toLowerCase();
+      counterpartyId = vendorIds.get(key) ?? null;
+      if (!counterpartyId) {
+        const { data, error } = await ctx.supabase
+          .from("fin_counterparties")
+          .insert({
+            name: m.vendor,
+            type: m.direction === "in" ? "client" : "vendor",
+            created_by: actor.userId,
+            updated_by: actor.userId,
+            source: "import",
+          })
+          .select("id")
+          .single();
+        if (error || !data) {
+          failed++;
+          results.push({ index: i, status: "failed", message: `Could not create vendor: ${error?.message ?? "unknown error"}` });
+          continue;
+        }
+        counterpartyId = data.id as string;
+        vendorIds.set(key, counterpartyId);
+        vendorsCreated++;
+        createdVendor = true;
+      }
+    }
+    const res = await recordTransaction(
+      ctx.supabase,
+      actor,
+      {
+        occurred_on: m.date,
+        direction: m.direction,
+        account_id: m.accountId,
+        amount_minor: m.amountMinor,
+        currency: m.currency,
+        category_id: m.categoryId ?? undefined,
+        counterparty_id: counterpartyId ?? undefined,
+        description: m.description ?? undefined,
+        status: "posted",
+        import_hash: m.hash,
+        receipt_number: m.receiptNumber ?? undefined,
+        invoice_number: m.invoiceNumber ?? undefined,
+        payment_method: m.paymentMethod ?? undefined,
+        notes: m.notes ?? undefined,
+      },
+      { confirm: true }
+    );
+    if (!res.ok) {
+      if (res.error.startsWith("Duplicate import")) {
+        skipped++;
+        results.push({ index: i, status: "skipped", message: "Already in KaguOS" });
+      } else {
+        failed++;
+        results.push({ index: i, status: "failed", message: res.error });
+      }
+      continue;
+    }
+    imported++;
+    let ruleCreated = false;
+    let message: string | undefined;
+    if (m.recurring && !p.ruleExists) {
+      const rule = await addRecurringRule(
+        ctx.supabase,
+        actor,
+        {
+          description: m.description ?? (m.vendor || "Recurring charge"),
+          direction: m.direction,
+          amount_minor: m.amountMinor,
+          currency: m.currency,
+          interval: m.recurring.interval,
+          interval_months: m.recurring.interval === "custom" ? m.recurring.intervalMonths : undefined,
+          next_date: m.recurring.nextDate,
+          category_id: m.categoryId,
+          account_id: m.accountId,
+          counterparty_id: counterpartyId,
+        },
+        { confirm: true }
+      );
+      if (rule.ok) {
+        ruleCreated = true;
+        rulesCreated++;
+      } else message = `Transaction imported, but the recurring rule failed: ${rule.error}`;
+    }
+    results.push({ index: i, status: "imported", message, newVendor: createdVendor, ruleCreated });
+  }
+  refresh();
+  return { ok: true, imported, skipped, failed, rulesCreated, vendorsCreated, results };
 }

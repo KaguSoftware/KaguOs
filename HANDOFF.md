@@ -102,9 +102,25 @@ Addendum (0094, applied to prod and recorded in history):
 - **Management hidden.** Contracts now live at `/finance/contracts`, and old URLs redirect there.
   Hidden sections also drop their dashboard tiles.
 
+Follow-up brief (0095, applied to prod and recorded in history). Report:
+[docs/finance-v2/PHASE-1-REPORT.md](docs/finance-v2/PHASE-1-REPORT.md).
+- `fin_review_flags`: five legacy records are flagged (three partner payouts logged as
+  expenses, plus Company fee vs the 26 Aug payment). Flags never change records.
+  - Surfaces: `/finance/review`, the overview "Needs you" list, banners on each record, MCP
+    `list_review_flags` and `resolve_review_flag`.
+- KaguOS CSV import format with de-duplication: see
+  [docs/finance-v2/IMPORT.md](docs/finance-v2/IMPORT.md).
+- Fast entry: "Add another after saving" on the new-transaction form.
+- `fin_transactions` gains `receipt_number`, `invoice_number`, `payment_method` and `notes`.
+  They can be edited on posted rows.
+- `/.well-known/oauth-protected-resource` is live, ready for the Phase 3 OAuth hook.
+- "Money and totals add up" is `src/lib/fin/__tests__/totals.test.ts`. The KaguOS tasks with
+  that title are Touch Padel's, not Finance's.
+- Status: vitest 426 · DB suite 105 · build green.
+
 To do outside the code:
 - Set `CRON_SECRET` (and check `SUPABASE_SERVICE_ROLE_KEY`) in Vercel Production env.
-- The MCP domain in MCP.md is a placeholder.
+- MCP endpoint: `https://kagu-os.vercel.app/api/mcp`.
 
 Gotchas:
 - PostgREST returns `numeric` rates as JSON **numbers**. `parseDecimal` accepts both.

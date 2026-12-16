@@ -101,7 +101,7 @@ describe("MCP auth", () => {
     const { tools } = await c.listTools();
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["add_recurring_rule", "cash_forecast", "cashflow_report", "confirm_recurring_item", "create_deal", "finance_overview", "finance_reference_data", "get_fx_rate", "list_deals", "list_invoices", "list_transactions", "partner_balances", "pnl_report", "project_profitability", "receivables_aging", "record_invoice", "record_invoice_payment", "record_transaction", "reverse_transaction", "search_finance", "update_deal_stage", "upcoming_recurring"].sort()
+      ["add_recurring_rule", "cash_forecast", "cashflow_report", "confirm_recurring_item", "create_deal", "finance_overview", "finance_reference_data", "get_fx_rate", "list_deals", "list_invoices", "list_review_flags", "list_transactions", "partner_balances", "pnl_report", "project_profitability", "receivables_aging", "record_invoice", "record_invoice_payment", "record_transaction", "resolve_review_flag", "reverse_transaction", "search_finance", "update_deal_stage", "upcoming_recurring"].sort()
     );
     const by = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(by.finance_overview.annotations?.readOnlyHint).toBe(true);
@@ -113,6 +113,24 @@ describe("MCP auth", () => {
     }
     const props = (by.record_transaction.inputSchema as { properties: Record<string, { default?: unknown }> }).properties;
     expect(props.confirm.default).toBe(false);
+    await c.close();
+  });
+
+  it("review flags: list open ones, preview, then resolve with a note; the record is untouched", async () => {
+    const FLAG = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    s.db.seed("fin_review_flags", [
+      { id: FLAG, record_table: "fin_transactions", record_id: "t-x", kind: "reclassify_partner_ledger", note: "Partner loan logged as expense", resolved_at: null, resolution_note: null, created_at: "2026-12-16T00:00:00Z" },
+    ]);
+    const before = JSON.stringify(s.db.rows("fin_transactions"));
+    const c = await connect(s, s.writeKey);
+    expect((await call(c, "list_review_flags")).json.flags).toHaveLength(1);
+    expect((await call(c, "resolve_review_flag", { id: FLAG, note: "Checked" })).text).toContain("PREVIEW");
+    expect(s.db.rows("fin_review_flags")[0].resolved_at).toBeNull();
+    expect((await call(c, "resolve_review_flag", { id: FLAG, note: "Moved to partner ledger", confirm: true })).text).toContain("SAVED");
+    expect(s.db.rows("fin_review_flags")[0]).toMatchObject({ resolution_note: "Moved to partner ledger", source: "mcp" });
+    expect((await call(c, "list_review_flags")).json.flags).toHaveLength(0);
+    expect((await call(c, "resolve_review_flag", { id: FLAG, note: "again", confirm: true })).isError).toBe(true);
+    expect(JSON.stringify(s.db.rows("fin_transactions"))).toBe(before);
     await c.close();
   });
 

@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/privacy", "/terms", "/support", "/delete-account"];
 
 /** Endpoints that authenticate themselves (bearer API key / CRON_SECRET), not by session cookie. */
-const SELF_AUTH_PATHS = ["/api/mcp", "/api/cron/"];
+const SELF_AUTH_PATHS = ["/api/mcp", "/api/cron/", "/.well-known/oauth-protected-resource"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });

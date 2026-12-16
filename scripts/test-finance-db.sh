@@ -29,10 +29,12 @@ psql_in < "$root/supabase/migrations/0091_finance_v2.sql"
 psql_in < "$root/supabase/migrations/0092_finance_v2_legacy.sql"
 psql_in < "$root/supabase/migrations/0093_finance_v2_seed.sql"
 psql_in < "$root/supabase/migrations/0094_finance_partners.sql"
+psql_in < "$root/supabase/migrations/0095_finance_import_and_flags.sql"
 # Idempotency: a second run of the legacy migration, the seed and the partner split must change nothing.
 psql_in < "$root/supabase/migrations/0092_finance_v2_legacy.sql"
 psql_in < "$root/supabase/migrations/0093_finance_v2_seed.sql"
 psql_in < "$root/supabase/migrations/0094_finance_partners.sql"
+psql_in < "$root/supabase/migrations/0095_finance_import_and_flags.sql"
 
 output="$(psql_in < "$root/supabase/tests/finance/finance.safety.sql" 2>&1)" || { echo "$output" | grep -E 'ok:|FAILED|ERROR|DETAIL|CONTEXT'; exit 1; }
 echo "$output" | grep -E 'ok:|passed' | sed 's/^NOTICE:  //'

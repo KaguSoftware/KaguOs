@@ -1,0 +1,4 @@
+date,vendor,description,amount,currency,direction,category,type,interval,next_charge,receipt_number,invoice_number,payment_method,source_account,notes
+2026-12-10,Migros,Office kitchen supplies,842.50,TRY,out,Office,one_off,,,FIS-2026-1187,,card,,Bought for the December offsite
+2026-12-12,Acme GmbH,Consulting retainer December,2500,EUR,in,Consulting,one_off,,,,INV-2026-044,bank transfer,,
+2026-12-01,Figma,Design subscription,15.00,USD,out,Software,recurring,monthly,2027-01-01,,,card,,Team plan

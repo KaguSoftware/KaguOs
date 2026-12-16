@@ -83,10 +83,13 @@ export function NewTransactionForm({
   refData,
   today,
   defaultKdvBp,
+  carry,
 }: {
   refData: TransactionFormRef;
   today: string;
   defaultKdvBp: number;
+  /** Set when "Add another after saving" brought you here: keep date, direction and account. */
+  carry?: { date?: string; direction?: Direction; accountId?: string };
 }) {
   const router = useRouter();
   const push = usePendingPush();
@@ -96,14 +99,18 @@ export function NewTransactionForm({
   // and "first account" was whichever row the database returned first (the EUR
   // legacy ledger, in practice), which made every fresh form start in euros.
   const firstAccount =
+    refData.accounts.find((a) => !a.archived_at && a.id === carry?.accountId) ??
     refData.accounts.find((a) => !a.archived_at && a.currency === "TRY") ??
     refData.accounts.find((a) => !a.archived_at);
-  const [direction, setDirection] = useState<Direction>("out");
+  const [direction, setDirection] = useState<Direction>(carry?.direction ?? "out");
+  // Batch entry (a backlog of receipts): after each save, a fresh form that keeps
+  // the date, direction and account. Stays on while you keep adding.
+  const [addAnother, setAddAnother] = useState(Boolean(carry));
   const [status, setStatus] = useState<"posted" | "pending">("posted");
   const [accountId, setAccountId] = useState(firstAccount?.id ?? "");
   const [counterId, setCounterId] = useState("");
   const [currency, setCurrency] = useState(firstAccount?.currency ?? refData.currencies[0] ?? "TRY");
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(carry?.date ?? today);
   const [amountMinor, setAmountMinor] = useState<number | null>(null);
   const [kdv, setKdv] = useState("");
   const [manual, setManual] = useState(false);
@@ -151,18 +158,21 @@ export function NewTransactionForm({
       submitLabel="Record transaction"
       onCancel={() => router.back()}
       onDone={async (result) => {
-        // Receipts go up once the row exists, then you land ON that row so you
-        // can see them attached. No receipts: straight back to the list.
+        // Receipts go up once the row exists.
         if (receipts.length && result.id) {
-          const id = result.id;
-          const { last, errors } = await uploadTransactionFiles(id, receipts);
+          const { last, errors } = await uploadTransactionFiles(result.id, receipts);
           errors.forEach((e) => toast.error(e));
-          if (last) await setTransactionAttachment(id, last);
+          if (last) await setTransactionAttachment(result.id, last);
           setReceipts([]);
-          push(`/finance/transactions/${id}`);
+        }
+        if (addAnother) {
+          // A fresh form (new key) that keeps date, direction and account.
+          const q = new URLSearchParams({ again: String(Date.now()), d: date, dir: direction, acct: accountId });
+          push(`/finance/transactions/new?${q}`);
           return;
         }
-        push("/finance/transactions");
+        // With receipts you land ON the row to see them attached; otherwise the list.
+        push(receipts.length && result.id ? `/finance/transactions/${result.id}` : "/finance/transactions");
       }}
     >
       <input type="hidden" name="direction" value={direction} />
@@ -289,6 +299,12 @@ export function NewTransactionForm({
       </Field>
 
       <ReceiptPicker files={receipts} onChange={setReceipts} />
+
+      <Checkbox
+        label="Add another after saving (keeps the date, direction and account)"
+        checked={addAnother}
+        onChange={(e) => setAddAnother(e.target.checked)}
+      />
     </CreateForm>
   );
 }

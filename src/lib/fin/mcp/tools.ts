@@ -513,5 +513,63 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
       }),
   });
 
+  // ---------------------------------------------------------- review flags
+
+  define({
+    name: "list_review_flags",
+    title: "List records flagged for review",
+    description:
+      "Records flagged for a second look, e.g. a partner loan or reimbursement logged as a normal expense (kind reclassify_partner_ledger) or a possible double count (possible_double_count). A flag never changes the record. Fix the record with the normal tools (e.g. reverse_transaction, then record the right entry), then call resolve_review_flag with a note saying what was done. Default: open flags only.",
+    scope: "finance:read",
+    input: z.object({ include_resolved: z.boolean().default(false) }),
+    annotations: READ_ANN,
+    run: async (a, c) => {
+      let q = c.db
+        .from("fin_review_flags")
+        .select("id,record_table,record_id,kind,note,resolved_at,resolution_note,created_at")
+        .order("created_at", { ascending: true })
+        .limit(500);
+      if (!a.include_resolved) q = q.is("resolved_at", null);
+      const { data, error } = await q;
+      if (error) return errorOut("Could not load review flags.");
+      const flags = data ?? [];
+      return { summary: `${flags.length} ${a.include_resolved ? "" : "open "}review flag(s).`, data: { flags } };
+    },
+  });
+
+  define({
+    name: "resolve_review_flag",
+    title: "Mark a review flag as reviewed",
+    description: `Close a review flag once the record has been checked or corrected. A note saying what was decided is required and is kept in the audit log; the flagged record itself is not touched. ${WRITE_NOTE}`,
+    scope: "finance:write",
+    input: z.object({
+      id: uuid,
+      note: z.string().trim().min(3).max(1000).describe("What was checked or corrected, e.g. 'Moved to partner ledger: reversed tx … and recorded a draw'."),
+      confirm,
+    }),
+    annotations: WRITE_ANN,
+    run: async (a, c) => {
+      const { data: flag, error } = await c.db
+        .from("fin_review_flags")
+        .select("id,kind,note,resolved_at")
+        .eq("id", a.id)
+        .maybeSingle();
+      if (error) return errorOut("Could not load that flag.");
+      if (!flag) return errorOut("No review flag with that id.");
+      if (flag.resolved_at) return errorOut("That flag is already resolved.");
+      const what = `${flag.kind}: "${a.note}"`;
+      if (!a.confirm) {
+        return { summary: `PREVIEW, nothing was saved. Resolve flag ${a.id} (${what}). Call again with confirm=true to save.`, data: { preview: true, flag } };
+      }
+      const { error: upErr } = await c.db
+        .from("fin_review_flags")
+        .update({ resolved_at: new Date().toISOString(), resolution_note: a.note, updated_by: c.actor.userId, source: c.actor.source })
+        .eq("id", a.id)
+        .is("resolved_at", null);
+      if (upErr) return errorOut("Not saved: could not resolve the flag.");
+      return { summary: `SAVED. Resolved flag ${a.id} (${what}).`, data: { preview: false, ids: [a.id] } };
+    },
+  });
+
   return names;
 }

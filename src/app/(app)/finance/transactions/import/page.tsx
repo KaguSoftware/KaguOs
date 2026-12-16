@@ -18,7 +18,7 @@ export default async function ImportPage() {
       <PageHeader
         title="Import statement"
         back="/finance/transactions"
-        description="Upload a bank CSV, map its columns, preview, then import."
+        description="Upload a bank CSV (map its columns) or a KaguOS-format CSV (straight to preview), then import."
       />
       {accounts.length === 0 ? (
         <EmptyState

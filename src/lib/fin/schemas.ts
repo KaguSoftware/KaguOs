@@ -56,6 +56,10 @@ export const recordTransactionSchema = z.object({
   attachment_path: z.string().max(500).nullish(),
   status: z.enum(["posted", "pending"]).default("posted"),
   import_hash: z.string().max(200).nullish(),
+  receipt_number: z.string().trim().max(200).nullish(),
+  invoice_number: z.string().trim().max(200).nullish(),
+  payment_method: z.string().trim().max(200).nullish(),
+  notes: z.string().trim().max(1000).nullish(),
 });
 export type RecordTransactionInput = z.input<typeof recordTransactionSchema>;
 export type RecordTransactionParsed = z.output<typeof recordTransactionSchema>;

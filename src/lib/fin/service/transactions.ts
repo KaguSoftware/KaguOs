@@ -156,6 +156,12 @@ export async function buildTransactionRow(
     attachment_path: v.attachment_path ?? null,
     status: v.status,
     import_hash: v.import_hash ?? null,
+    // Optional import columns: only sent when given, so rows without them
+    // insert exactly as before.
+    ...(v.receipt_number ? { receipt_number: v.receipt_number } : {}),
+    ...(v.invoice_number ? { invoice_number: v.invoice_number } : {}),
+    ...(v.payment_method ? { payment_method: v.payment_method } : {}),
+    ...(v.notes ? { notes: v.notes } : {}),
     ...insertStamp(actor),
   };
   return { ok: true, row, warnings: fx.warnings };

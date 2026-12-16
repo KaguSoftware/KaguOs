@@ -76,6 +76,9 @@ insert into public.fin_api_keys (user_id, name, key_prefix, key_hash, scopes)
 values (:'parsa', 'Setup key', 'fk_live_abcd', 'setup-hash-000', '{finance:read}');
 insert into public.fin_invoice_payments (invoice_id, transaction_id, amount_minor, source)
 select 'f1000000-0000-0000-0000-000000000001', id, 1000, 'system' from public.fin_transactions where legacy_transaction_id is not null limit 1;
+insert into public.fin_review_flags (record_table, record_id, kind, note, source)
+select 'fin_transactions', id, 'other', 'Setup flag', 'system' from public.fin_transactions order by id limit 1
+on conflict (record_table, record_id, kind) do nothing;
 
 -- 1. A signed-in non-member sees nothing and can write nothing.
 begin;
@@ -342,7 +345,7 @@ select pg_temp.check(private.fin_round_div(1000000000000000000::numeric * 25, 10
 select pg_temp.check(pg_temp.err('select private.fin_round_div(1, 0)') = 'P0001', 'round_div: division by zero raises');
 
 -- 10. Plumbing.
-select pg_temp.check((select count(*) from pg_tables where schemaname = 'public' and tablename like 'fin\_%') = 18, 'schema: 18 fin_ tables');
+select pg_temp.check((select count(*) from pg_tables where schemaname = 'public' and tablename like 'fin\_%') = 19, 'schema: 19 fin_ tables');
 select pg_temp.check((select count(*) from storage.buckets where id = 'finance' and not public) = 1, 'storage: private finance bucket exists');
 select pg_temp.check(not exists (select 1 from pg_policies where tablename like 'fin\_%' and cmd in ('DELETE', 'ALL')), 'policies: no DELETE policy on any fin_ table');
 select pg_temp.check(not has_function_privilege('authenticated', 'private.fin_legacy_verification()', 'execute'), 'privileges: legacy verification is not client-callable');
@@ -355,3 +358,20 @@ update public.fin_partners set profit_share_bp = 5000 where id = :'partner';
 select pg_temp.check(not exists (
   select 1 from public.fin_recurring_rules f join public.recurring_items r on r.id = f.legacy_recurring_item_id
   where f.notes is distinct from r.notes or f.source <> 'migration'), 'migration: migrated recurring rules match their legacy rows exactly');
+
+-- 12. Import fields + review flags (0095): flags point at records without changing them.
+select pg_temp.check((select count(*) = 4 from information_schema.columns where table_schema = 'public' and table_name = 'fin_transactions'
+  and column_name in ('receipt_number','invoice_number','payment_method','notes')), 'import: receipt/invoice number, payment method and notes columns exist');
+begin;
+select pg_temp.act_as(:'parsa');
+select pg_temp.check(pg_temp.err(format('update public.fin_transactions set notes = ''checked'', receipt_number = ''R-1'' where id = %L',
+  (select id from public.fin_transactions where status = 'posted' order by id limit 1))) = 'none', 'import: notes and receipt number stay editable on a posted row');
+select pg_temp.check(pg_temp.err(format('update public.fin_transactions set amount_minor = amount_minor + 1 where id = %L',
+  (select id from public.fin_transactions where status = 'posted' order by id limit 1))) = '23001', 'import: the amount of a posted row is still immutable');
+select pg_temp.check(pg_temp.err('update public.fin_review_flags set resolved_at = now(), resolution_note = ''done''') = 'none', 'flags: a member can resolve a flag');
+select pg_temp.check(pg_temp.err('delete from public.fin_review_flags') <> 'none' and exists (select 1 from public.fin_review_flags), 'flags: a member cannot delete a flag');
+rollback;
+begin;
+select pg_temp.act_as(:'sam');
+select pg_temp.check(not exists (select 1 from public.fin_review_flags), 'flags: a non-member sees none');
+rollback;

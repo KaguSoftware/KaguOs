@@ -12,6 +12,7 @@ import { loadRefData } from "@/components/finance/shell/ref-data";
 import { Attachment, DetailsEditor, StatusActions } from "@/components/finance/transactions/detail-actions";
 import { formatBp, formatDateTR } from "@/lib/fin/format";
 import type { FinAuditEntry, FinTransaction } from "@/lib/fin/types";
+import { ReviewFlagBanner, type ReviewFlagView } from "@/components/finance/shell/review-flags";
 
 export const metadata: Metadata = { title: "Transaction" };
 
@@ -55,7 +56,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
   const ctx = await requireFinance();
   const db = ctx.supabase;
 
-  const [txRes, ref, audit, members, related] = await Promise.all([
+  const [txRes, ref, audit, members, related, flags] = await Promise.all([
     selectOrThrow(db.from("fin_transactions").select("*").eq("id", id).maybeSingle(), "fin_transactions"),
     loadRefData(ctx),
     rowsOrThrow(
@@ -73,6 +74,15 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
       db.from("fin_transactions").select("id, reverses_id, occurred_on").or(`reverses_id.eq.${id},id.eq.${id}`),
       "fin_transactions (reversal)"
     ),
+    rowsOrThrow(
+      db
+        .from("fin_review_flags")
+        .select("id, kind, note, resolved_at, resolution_note")
+        .eq("record_table", "fin_transactions")
+        .eq("record_id", id)
+        .order("created_at"),
+      "fin_review_flags"
+    ) as Promise<ReviewFlagView[]>,
   ]);
   const tx = txRes.data as FinTransaction | null;
   if (!tx) notFound();
@@ -113,6 +123,9 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
         actions={undefined}
       />
       <div className="grid max-w-3xl gap-6">
+        {flags.map((f) => (
+          <ReviewFlagBanner key={f.id} flag={f} />
+        ))}
         <Panel>
           <div className="flex flex-wrap items-start justify-between gap-4 p-4">
             <div>
