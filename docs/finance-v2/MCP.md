@@ -26,8 +26,9 @@ Production (Vercel project `kagu-os`). Without a key it answers 401 with a
 
 ## 2. Add it in Claude
 
-Customize > Connectors > **Add custom connector** > paste the URL above >
-authentication **Authorization: Bearer** (API key) > paste the key > save.
+Customize > Connectors > **Add custom connector** > paste the URL above > at the
+sign-in step choose **API key** (options are OAuth, API key, No sign-in; Claude usually
+detects it, but if it suggests OAuth, switch to API key) > paste the key > save.
 Claude Code: `claude mcp add --transport http kaguos-finance https://kagu-os.vercel.app/api/mcp --header "Authorization: Bearer kfin_..."`.
 
 Never put the key in the URL. The server only reads the `Authorization` header.

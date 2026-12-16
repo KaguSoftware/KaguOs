@@ -116,14 +116,8 @@ https://kagu-os.vercel.app/api/mcp
 **Add the connector in Claude:**
 1. Go to **Customize → Connectors → Add custom connector**.
 2. Name: `KaguOS`. URL: `https://kagu-os.vercel.app/api/mcp`.
-3. Authentication: **API key** (sent as `Authorization: Bearer`). Paste the `kfin_…` key and save.
+3. Sign-in step: choose **API key**. Claude usually picks the right option on its own; if it suggests OAuth, switch it to API key. Paste the `kfin_…` key and save.
 4. Test it in a chat: "What's our available cash?" should call `finance_overview`.
-
-**If the claude.ai dialog only offers OAuth and has no API-key field**, the key still works in two places:
-- Claude Code: `claude mcp add --transport http kaguos-finance https://kagu-os.vercel.app/api/mcp --header "Authorization: Bearer kfin_..."`
-- Claude Desktop's config
-
-Phase 3 OAuth (E) removes the need for a key.
 
 **To revoke**, use the same page. The key stops working immediately.
 
