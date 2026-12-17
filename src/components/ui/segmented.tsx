@@ -73,7 +73,7 @@ export function Segmented<T extends string>({
               onChange(option.key);
             }}
             className={cn(
-              "chrome pressable transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 touch:min-h-11",
+              "chrome pressable tabular-nums transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 touch:min-h-11",
               size === "sm"
                 ? "px-2.5 py-1 text-[calc(12px*var(--text-scale,1))]"
                 : "px-3 py-1.5 text-[calc(13px*var(--text-scale,1))]",
