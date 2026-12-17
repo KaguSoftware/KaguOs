@@ -550,6 +550,7 @@ body {
      this is the size inherited by anything that never names one. */
   font-size: calc(0.9375rem * var(--text-scale, 1));
   line-height: 1.5;
+  font-kerning: normal;
 }
 
 /* The faint brand-hued light pooling from the top — depth, not decoration.
@@ -586,6 +587,10 @@ h1,
 h2,
 h3 {
   text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 /* Semantic z-scale: dropdown(10) < sticky(20) < backdrop(30) < modal(40) < toast(50) */
