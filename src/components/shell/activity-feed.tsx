@@ -100,7 +100,7 @@ export function ActivityFeed({
       </header>
 
       {visible.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
+        <p className="mx-auto max-w-[44ch] px-4 py-6 text-center text-pretty text-[calc(13px*var(--text-scale,1))] text-faint">
           {kind
             ? "Nothing of that kind yet."
             : "Nothing yet. As the team claims tasks, posts ideas, and logs work, it shows up here."}
@@ -148,7 +148,7 @@ export function ActivityFeed({
             <button
               type="button"
               onClick={() => setShown((n) => n + PAGE)}
-              className="pressable chrome w-full border-t border-line px-4 py-2 touch:min-h-11 text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
+              className="pressable chrome w-full border-t border-line px-4 py-2 touch:min-h-11 text-[calc(13px*var(--text-scale,1))] text-muted tabular-nums transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
             >
               Show more ({filtered.length - visible.length} older)
             </button>
