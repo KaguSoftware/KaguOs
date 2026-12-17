@@ -89,7 +89,7 @@ export default async function LoginPage({
               {t.loginAccountDeleted}
             </p>
           )}
-          <p className="mb-6 mt-6 text-sm text-muted">{t.loginBlurb}</p>
+          <p className="mb-6 mt-6 text-pretty text-sm text-muted">{t.loginBlurb}</p>
           <LoginForm
             labels={{
               email: t.loginEmail,
@@ -99,7 +99,7 @@ export default async function LoginPage({
               wrongCredentials: t.loginWrongCredentials,
             }}
           />
-          <p className="mt-6 text-[calc(13px*var(--text-scale,1))] text-faint">
+          <p className="mt-6 text-pretty text-[calc(13px*var(--text-scale,1))] text-faint">
             {t.loginNoAccount}
           </p>
           {/* The stores want the privacy policy reachable before sign-in. */}
