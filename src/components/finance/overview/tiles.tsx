@@ -61,7 +61,7 @@ export function OverviewTiles(p: OverviewTilesProps) {
           <p className="mt-1 text-[calc(40px*var(--text-scale,1))] font-semibold leading-none tracking-[-0.02em] max-md:text-[calc(34px*var(--text-scale,1))]">
             <Money minor={p.availableCashTryMinor} currency="TRY" whole tone={p.availableCashTryMinor < 0 ? "expense" : "plain"} />
           </p>
-          <p className={cn("mt-3 leading-relaxed text-faint", T12)}>
+          <p className={cn("mt-3 leading-relaxed text-faint [text-wrap:pretty]", T12)}>
             <Money minor={p.bankTryMinor} currency="TRY" whole /> in the bank
             {" − "}
             <Money minor={p.reserveTryMinor} currency="TRY" whole /> tax reserve
@@ -150,7 +150,7 @@ export function NeedsYou({ items }: { items: NeedsYouItem[] }) {
           key={i.key}
           href={i.href}
           className={cn(
-            "chrome pressable inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 transition-colors duration-150",
+            "chrome pressable inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 transition-colors duration-150 touch:min-h-11",
             T13,
             i.tone === "danger"
               ? "border-danger/40 bg-danger/10 text-ink hover:bg-danger/15"
