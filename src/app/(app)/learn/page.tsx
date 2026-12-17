@@ -248,10 +248,10 @@ export default async function LearnPage() {
                         className="pressable block rounded-lg border border-line bg-surface p-4 transition-colors duration-150 hover:border-line-strong hover:bg-raised/30"
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                          <p className="min-w-0 text-sm font-medium text-ink">
+                          <p className="min-w-0 text-sm font-medium text-ink text-balance">
                             {sprint.title}
                           </p>
-                          <p className="font-mono text-xs text-faint">
+                          <p className="font-mono text-xs tabular-nums text-faint">
                             {phase === "active"
                               ? `day ${dayOf} of ${totalDays}`
                               : daysUntil === 1
@@ -280,7 +280,7 @@ export default async function LearnPage() {
                               All goals done
                             </p>
                           )}
-                          <p className="ms-auto flex shrink-0 items-center gap-3 font-mono text-xs text-faint">
+                          <p className="ms-auto flex shrink-0 items-center gap-3 font-mono text-xs tabular-nums text-faint">
                             {goals.length > 0 && (
                               <span>
                                 {myDone}/{goals.length}
@@ -344,16 +344,16 @@ export default async function LearnPage() {
                         <div className="min-w-0 flex-1">
                           <Link
                             href={`/learn/${sprint.id}`}
-                            className="pressable text-sm font-medium text-ink underline-offset-4 hover:underline"
+                            className="pressable inline-flex items-center text-sm font-medium text-ink underline-offset-4 hover:underline touch:min-h-11"
                           >
                             {sprint.title}
                             <LinkPending />
                           </Link>
-                          <p className="mt-0.5 font-mono text-xs text-faint">
+                          <p className="mt-0.5 font-mono text-xs tabular-nums text-faint">
                             {meta.join(" · ")}
                           </p>
                           {sprint.description && (
-                            <p className="mt-2 line-clamp-2 max-w-[70ch] text-[calc(13px*var(--text-scale,1))] leading-relaxed text-muted">
+                            <p className="mt-1 line-clamp-2 max-w-[70ch] text-pretty text-[calc(13px*var(--text-scale,1))] leading-relaxed text-muted">
                               {sprint.description}
                             </p>
                           )}
@@ -370,7 +370,7 @@ export default async function LearnPage() {
                       {stops.length > 1 && (
                         <div className="mt-3 flex items-center gap-3">
                           <StageRail stops={stops} size="sm" className="min-w-0 flex-1" />
-                          <span className="shrink-0 font-mono text-xs text-faint">
+                          <span className="shrink-0 font-mono text-xs tabular-nums text-faint">
                             {sprint.sprint_participants.length} joined
                           </span>
                         </div>
@@ -407,7 +407,7 @@ export default async function LearnPage() {
                         <span className="min-w-0 flex-1 truncate text-[calc(13px*var(--text-scale,1))] text-muted">
                           {sprint.title}
                         </span>
-                        <span className="font-mono text-xs text-faint">
+                        <span className="font-mono text-xs tabular-nums text-faint">
                           {formatDate(sprint.ends_on)}
                         </span>
                         {wasMine && goals.length > 0 && (
