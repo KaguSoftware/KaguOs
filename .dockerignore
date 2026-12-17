@@ -1,0 +1,19 @@
+node_modules
+.next
+.git
+.github
+.env*
+!.env.example
+mobile
+worker
+docs
+brand
+supabase
+# scripts/ stays in the context: a test under src/ imports scripts/assistant-tunnel,
+# and `next build` type-checks every .ts the tsconfig includes.
+*.md
+.vscode
+tsconfig.tsbuildinfo
+npm-debug.log*
+Dockerfile
+.dockerignore

@@ -4,8 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 /** Routes anyone may open, signed in or not. Keep in step with app/(public). */
 const PUBLIC_PATHS = ["/privacy", "/terms", "/support", "/delete-account"];
 
-/** Endpoints that authenticate themselves (bearer API key / CRON_SECRET), not by session cookie. */
-const SELF_AUTH_PATHS = ["/api/mcp", "/api/cron/", "/.well-known/oauth-protected-resource"];
+/** Endpoints that authenticate themselves (bearer API key / CRON_SECRET), or are public probes (/api/health), not by session cookie. */
+const SELF_AUTH_PATHS = ["/api/health", "/api/mcp", "/api/cron/", "/.well-known/oauth-protected-resource"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
