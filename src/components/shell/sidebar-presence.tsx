@@ -1380,3 +1380,180 @@ export function StatusButton({
     </>
   );
 }
+
+/**
+ * The team strip pinned to the top of every screen: who's here and what they're
+ * up to, without opening anything. Rendered twice by the shell — inside the
+ * phone nav bar (under its title row) and as a sticky bar over the desktop
+ * content column — and each copy hides itself at the other breakpoint.
+ *
+ * One chip per person: avatar with the live dot and the status emoji, first
+ * name, and a one-line status (or the presence fallback). You come first and
+ * open the status editor; teammates follow online-first and open your chat
+ * with them. The count at the leading edge opens the full TeamSheet.
+ *
+ * Its height (44px) is `--teambar-h` in the (app) layout's shell CSS, keyed
+ * off `[data-team-bar]`, so content pads for it from the first paint.
+ */
+export function TeamBar({
+  people,
+  meId,
+  className,
+}: {
+  people: PresencePerson[];
+  meId: string;
+  className?: string;
+}) {
+  const { pending, run } = useAction();
+  const live = useLivePresence(meId);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30 * 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const [editing, setEditing] = useState(false);
+  const [session, setSession] = useState(0);
+  const [teamOpen, setTeamOpen] = useState(false);
+
+  const stateOf = (id: string): LiveState => live[id] ?? "offline";
+  const rank = (id: string) => ({ online: 0, away: 1, offline: 2 })[stateOf(id)];
+
+  const me = people.find((p) => p.id === meId);
+  const others = people
+    .filter((p) => p.id !== meId)
+    .sort(
+      (a, b) =>
+        rank(a.id) - rank(b.id) ||
+        Number(b.available_to_call) - Number(a.available_to_call) ||
+        a.name.localeCompare(b.name)
+    );
+  const onlineCount = people.filter((p) => stateOf(p.id) === "online").length;
+
+  const chip =
+    "chrome pressable flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 text-start transition-colors duration-150 hover:bg-raised focus-visible:bg-raised focus-visible:outline-none";
+
+  return (
+    <div data-team-bar className={cn("flex h-11 items-center gap-1", className)}>
+      <button
+        type="button"
+        onClick={() => setTeamOpen(true)}
+        aria-label={`Team: ${onlineCount} of ${people.length} online. Show everyone.`}
+        title="Show the whole team"
+        className="chrome pressable flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-mono text-[calc(11px*var(--text-scale,1))] text-faint transition-colors duration-150 hover:bg-raised hover:text-ink"
+      >
+        <span className={cn("size-2 rounded-full", onlineCount > 0 ? DOT.online : DOT.offline)} aria-hidden />
+        {onlineCount}/{people.length}
+      </button>
+      <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {me && (
+          <button
+            type="button"
+            onClick={() => {
+              if (editing) return;
+              setSession((s) => s + 1);
+              setEditing(true);
+            }}
+            aria-label="Set your status"
+            aria-haspopup="dialog"
+            className={cn(chip, editing && "bg-raised")}
+          >
+            <TeamChip person={me} live={stateOf(me.id)} now={now} label="You" />
+          </button>
+        )}
+        {others.map((p) => (
+          <Link
+            key={p.id}
+            href={`/messages/${p.id}`}
+            aria-label={`Message ${p.name}`}
+            title={[p.name, LIVE_LABEL[stateOf(p.id)], statusText(p, now)].filter(Boolean).join(" · ")}
+            className={chip}
+          >
+            <TeamChip person={p} live={stateOf(p.id)} now={now} />
+          </Link>
+        ))}
+      </div>
+      {me && (
+        <StatusModal
+          key={session}
+          open={editing}
+          me={me}
+          now={now}
+          pending={pending}
+          onSet={(fields) =>
+            run(() =>
+              updateMyStatus({
+                kind: fields.kind,
+                emoji: fields.emoji,
+                text: fields.text,
+                availableToCall: fields.call,
+                durationMs: fields.durationMs,
+              })
+            )
+          }
+          onClose={() => setEditing(false)}
+        />
+      )}
+      <TeamSheet open={teamOpen} people={people} meId={meId} onClose={() => setTeamOpen(false)} />
+    </div>
+  );
+}
+
+/** One person in the TeamBar: avatar (live dot + status emoji), name, status line. */
+function TeamChip({
+  person,
+  live,
+  now,
+  label,
+}: {
+  person: PresencePerson;
+  live: LiveState;
+  now: number;
+  label?: string;
+}) {
+  const emoji = statusEmoji(person, now);
+  const sub =
+    statusText(person, now) ??
+    (live === "online"
+      ? "Online"
+      : live === "away"
+        ? "Away"
+        : person.last_seen_at
+          ? formatRelative(person.last_seen_at, new Date(now))
+          : "Offline");
+
+  return (
+    <>
+      <span className={cn("relative shrink-0", live === "offline" && "opacity-60")} aria-hidden>
+        <span
+          style={{ backgroundColor: person.color }}
+          className="grid size-7 place-items-center rounded-full text-[calc(10px*var(--text-scale,1))] font-semibold text-bg"
+        >
+          {initials(person.name)}
+        </span>
+        <span
+          className={cn(
+            "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface",
+            DOT[live]
+          )}
+        />
+        {emoji && (
+          <span className="absolute -left-1 -top-1 grid size-4 place-items-center rounded-full border border-line bg-surface text-[calc(9px*var(--text-scale,1))] leading-none">
+            {emoji}
+          </span>
+        )}
+      </span>
+      <span className="min-w-0 max-w-28 leading-tight">
+        <span
+          className={cn(
+            "block truncate text-[calc(12px*var(--text-scale,1))] font-medium",
+            live === "offline" ? "text-muted" : "text-ink"
+          )}
+        >
+          {label ?? person.name.split(" ")[0]}
+        </span>
+        <span className="block truncate text-[calc(11px*var(--text-scale,1))] text-faint">{sub}</span>
+      </span>
+    </>
+  );
+}

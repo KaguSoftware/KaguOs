@@ -105,7 +105,7 @@ export default async function MessagesLayout({
     // under the keyboard, so 100dvh does not shrink by itself; --kb is what does it.
     // --header-h is the old phone top bar, the fallback until --navbar-h exists.
     // md+: the sidebar replaces both bars and there is no on-screen keyboard.
-    <div className="flex h-[calc(100dvh-var(--navbar-h,var(--header-h,0px))-var(--tabbar-h,0px)-var(--kb,0px))] min-h-0 flex-col md:h-dvh">
+    <div className="flex h-[calc(100dvh-var(--navbar-h,var(--header-h,0px))-var(--tabbar-h,0px)-var(--kb,0px))] min-h-0 flex-col md:h-[calc(100dvh-var(--teambar-h,0px))]">
       {/* Renders nothing once this device has answered — see alerts-prompt.tsx. */}
       <ChatAlertsPrompt />
       <MessagesPanes

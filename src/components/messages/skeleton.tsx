@@ -111,7 +111,7 @@ function ThreadListSkeleton() {
 export function MessagesSkeleton({ pathname }: { pathname: string }) {
   const inThread = pathname !== "/messages";
   return (
-    <div className="flex h-[calc(100dvh-var(--navbar-h,var(--header-h,0px))-var(--tabbar-h,0px)-var(--kb,0px))] min-h-0 flex-col md:h-dvh">
+    <div className="flex h-[calc(100dvh-var(--navbar-h,var(--header-h,0px))-var(--tabbar-h,0px)-var(--kb,0px))] min-h-0 flex-col md:h-[calc(100dvh-var(--teambar-h,0px))]">
       <div className="flex min-h-0 flex-1">
         <aside
           aria-busy="true"
