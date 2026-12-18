@@ -10,8 +10,9 @@ import { LinkButton } from "@/components/ui/link-button";
 import { Money, StatusChip } from "@/components/finance/shell";
 import { classifyPosted, txTry } from "@/lib/fin/readutil";
 import { convertMinor } from "@/lib/fin/money";
-import { formatDateTR } from "@/lib/fin/format";
-import type { FinTransaction } from "@/lib/fin/types";
+import { formatDateTR, formatMoney } from "@/lib/fin/format";
+import type { ExpenseGroup, FinTransaction } from "@/lib/fin/types";
+import { EXPENSE_GROUP_HINT, EXPENSE_GROUP_LABEL, EXPENSE_GROUP_ORDER, groupResolver } from "@/lib/fin/groups";
 import {
   loadCategories,
   loadLatestRates,
@@ -79,12 +80,25 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const expenses = classifyPosted(transactions, categories).filter((c) => c.kind === "expense");
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const projName = new Map(projects.map((p) => [p.id, p.name]));
+  const groupOf = groupResolver(categories);
+  const zero = (): Record<ExpenseGroup, number> => ({ company_fee: 0, subscription: 0, other: 0 });
+  // Spent in range per group, split by whether the row came from a recurring rule.
+  const groupRecurring = zero();
+  const groupOneOff = zero();
   const byCat = new Map<string, number>();
   const byProject = new Map<string, number>();
   let total = 0;
+  let recurringSpent = 0;
   for (const c of expenses) {
     const v = c.sign * txTry(c.tx);
     total += v;
+    const g = groupOf(c.categoryId);
+    if (c.tx.recurring_rule_id) {
+      groupRecurring[g] += v;
+      recurringSpent += v;
+    } else {
+      groupOneOff[g] += v;
+    }
     byCat.set(c.categoryId, (byCat.get(c.categoryId) ?? 0) + v);
     const pk = c.tx.fin_project_id ?? "none";
     byProject.set(pk, (byProject.get(pk) ?? 0) + v);
@@ -106,6 +120,9 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const activeRules = rules.filter((r) => r.active);
   const outRules = activeRules.filter((r) => r.direction === "out");
   const yearlyTotal = outRules.reduce((s, r) => s + (yearlyTry(r) ?? 0), 0);
+  const groupYearly = zero();
+  for (const r of outRules) groupYearly[groupOf(r.category_id)] += yearlyTry(r) ?? 0;
+  const uncategorisedRules = outRules.filter((r) => !r.category_id).length;
   const needsCheck = rules.filter((r) => r.needs_verification && r.active).length;
   // Active charges first, soonest first. Stopped ones fold away behind a link:
   // mixed in, their yearly cost read as money still going out.
@@ -114,6 +131,12 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const sorted = (showInactive ? [...rules] : activeRules).sort(
     (a, b) => Number(b.active) - Number(a.active) || a.next_date.localeCompare(b.next_date)
   );
+  const sections = EXPENSE_GROUP_ORDER.map((g) => {
+    const list = sorted.filter((r) => r.direction === "out" && groupOf(r.category_id) === g);
+    return { key: g as string, title: EXPENSE_GROUP_LABEL[g], rules: list, yearly: groupYearly[g] };
+  });
+  const incoming = sorted.filter((r) => r.direction === "in");
+  if (incoming.length > 0) sections.push({ key: "in", title: "Incoming", rules: incoming, yearly: 0 });
   const inactiveHref = (on: boolean) => {
     const q = new URLSearchParams();
     if (sp.from) q.set("from", from);
@@ -132,13 +155,45 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       />
       <div className="space-y-6">
         <div className={needsCheck > 0 ? "grid grid-cols-2 gap-3 lg:grid-cols-3" : "grid grid-cols-2 gap-3"}>
-          <Stat label="Spent in range" hint="TRY, KDV included"><Money minor={total} currency="TRY" /></Stat>
+          <Stat label="Spent in range" hint={`TRY, KDV included · ${formatMoney(recurringSpent, "TRY")} recurring, ${formatMoney(total - recurringSpent, "TRY")} one-off`}><Money minor={total} currency="TRY" /></Stat>
           <Stat label="Recurring per year" hint={`${outRules.length} active outgoing`}><Money minor={yearlyTotal} currency="TRY" /></Stat>
           {/* Only when there is something to check: a "0" tile is a figure with nothing to say. */}
           {needsCheck > 0 && <Stat label="To verify" hint="Subscriptions flagged as unsure">{needsCheck}</Stat>}
         </div>
 
         <ExpenseRange today={today} from={from} to={to} />
+
+        <Panel>
+          <PanelHeader title="By group" summary="Spent in this range, and what the recurring charges add up to over a year" />
+          <div className="hidden grid-cols-[1.6fr_1fr_1fr_1fr_1fr] gap-x-4 border-b border-line px-4 py-2 text-[calc(11px*var(--text-scale,1))] font-medium tracking-wide text-faint uppercase md:grid">
+            <span>Group</span>
+            <span className="text-right">Spent</span>
+            <span className="text-right">Recurring</span>
+            <span className="text-right">One-off</span>
+            <span className="text-right">Recurring per year</span>
+          </div>
+          <ul>
+            {EXPENSE_GROUP_ORDER.map((g) => (
+              <li
+                key={g}
+                className="grid grid-cols-2 gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-sm last:border-b-0 md:grid-cols-[1.6fr_1fr_1fr_1fr_1fr] md:items-center"
+              >
+                <div className="col-span-2 min-w-0 md:col-span-1">
+                  <p className="font-medium text-ink">{EXPENSE_GROUP_LABEL[g]}</p>
+                  <p className="text-[calc(12px*var(--text-scale,1))] text-faint">{EXPENSE_GROUP_HINT[g]}</p>
+                </div>
+                <p className="md:text-right"><span className="text-faint md:hidden">Spent </span><Money minor={groupRecurring[g] + groupOneOff[g]} currency="TRY" /></p>
+                <p className="text-right"><span className="text-faint md:hidden">Recurring </span><Money minor={groupRecurring[g]} currency="TRY" /></p>
+                <p className="md:text-right"><span className="text-faint md:hidden">One-off </span><Money minor={groupOneOff[g]} currency="TRY" /></p>
+                <p className="text-right"><span className="text-faint md:hidden">Per year </span><Money minor={groupYearly[g]} currency="TRY" /></p>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-line px-4 py-2 text-[calc(12px*var(--text-scale,1))] text-faint">
+            A payment counts as recurring when it was posted from a subscription. The group comes from its category
+            {" "}(<Link href="/finance/settings/categories" className="underline-offset-2 hover:underline">set it here</Link>); uncategorised spending counts as other.
+          </p>
+        </Panel>
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Panel>
@@ -154,7 +209,11 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         <Panel>
           <PanelHeader
             title="Recurring"
-            summary="Subscriptions and repeating charges"
+            summary={
+              uncategorisedRules > 0
+                ? `Grouped by what they're for · ${uncategorisedRules} with no category count as other`
+                : "Grouped by what they're for"
+            }
             action={
               inactiveCount > 0 ? (
                 <Link
@@ -184,7 +243,17 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             />
           ) : (
             <div>
-              {sorted.map((r) => {
+              {sections.filter((sec) => sec.rules.length > 0).map((sec) => (
+                <section key={sec.key}>
+                  <header className="flex items-baseline justify-between gap-3 border-b border-line bg-raised/50 px-4 py-1.5 text-[calc(12px*var(--text-scale,1))]">
+                    <span className="font-medium text-muted">{sec.title}</span>
+                    {sec.key !== "in" && (
+                      <span className="text-faint">
+                        <Money minor={sec.yearly} currency="TRY" /> a year
+                      </span>
+                    )}
+                  </header>
+              {sec.rules.map((r) => {
                 const yearly = yearlyTry(r);
                 return (
                   <RowLink
@@ -199,7 +268,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                         {!r.active && <StatusChip tone="faint">Stopped</StatusChip>}
                       </p>
                       <p className="text-[calc(12px*var(--text-scale,1))] text-faint">
-                        {r.direction === "in" ? "Incoming" : "Outgoing"} ·{" "}
+                        {(r.category_id && catName.get(r.category_id)) || "No category"} ·{" "}
                         {r.interval === "custom" ? `every ${r.interval_months} months` : r.interval}
                       </p>
                     </div>
@@ -215,6 +284,8 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                   </RowLink>
                 );
               })}
+                </section>
+              ))}
             </div>
           )}
         </Panel>

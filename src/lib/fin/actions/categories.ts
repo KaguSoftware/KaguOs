@@ -11,6 +11,8 @@ const categorySchema = z.object({
   kind: z.enum(["income", "expense", "transfer", "equity"]),
   parent_id: z.string().uuid().nullable(),
   sort_order: z.number().int().min(0).max(100000),
+  // Expense categories only. Null = take the parent's group (else "other").
+  expense_group: z.enum(["company_fee", "subscription", "other"]).nullable(),
 });
 
 export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -22,8 +24,10 @@ export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<A
     kind: text(fd, "kind") || "expense",
     parent_id: opt(fd, "parent_id") ?? null,
     sort_order: intField(fd, "sort_order") ?? 0,
+    expense_group: opt(fd, "expense_group") ?? null,
   });
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (parsed.data.kind !== "expense") parsed.data.expense_group = null;
   if (id && parsed.data.parent_id === id) return { ok: false, message: "A category can't be its own parent." };
   const stamp = { updated_by: ctx.userId, source: "ui" as const };
   if (id) {

@@ -77,10 +77,15 @@ export function allocateWithRetained(
   };
 }
 
-/** Running balance owed to a partner: sum of POSTED entries only (void ignored). */
-export function partnerBalance(entries: { amount_minor: number; status: string }[]): number {
+/**
+ * Running balance owed to a partner: sum of POSTED entries only (void ignored).
+ * Project payouts are settled against a project share (lib/fin/payouts.ts), not
+ * against the company-wide split, so they never count here.
+ */
+export function partnerBalance(entries: { amount_minor: number; status: string; kind?: string }[]): number {
   let total = BigInt(0);
   for (const e of entries) {
+    if (e.kind === "project_payout") continue;
     if (e.status === "posted") total += BigInt(assertMinor(e.amount_minor));
   }
   return bigToMinor(total);

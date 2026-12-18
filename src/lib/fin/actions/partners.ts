@@ -118,6 +118,8 @@ export async function reversePartnerEntryAction(entryId: string): Promise<Action
     amount_minor: -original.amount_minor,
     period_start: original.period_start,
     period_end: original.period_end,
+    // A project payout's reversal stays on the same project (0096 check).
+    ...(original.fin_project_id ? { fin_project_id: original.fin_project_id } : {}),
     note: `Reversal${original.note ? `: ${original.note}` : ""}`.slice(0, 500),
     status: "posted",
     reverses_id: original.id,
@@ -135,6 +137,10 @@ export async function reversePartnerEntryAction(entryId: string): Promise<Action
 
   revalidatePath("/finance/partners");
   revalidatePath("/finance/reports");
+  if (original.fin_project_id) {
+    revalidatePath("/finance/payouts");
+    revalidatePath(`/finance/projects/${original.fin_project_id}`);
+  }
   return { ok: true, message: "Entry reversed." };
 }
 

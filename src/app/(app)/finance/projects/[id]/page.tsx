@@ -23,6 +23,11 @@ import { ProjectForm } from "@/components/finance/revenue/project-form";
 import { MilestonesSection } from "@/components/finance/revenue/milestones-section";
 import { ArchiveButton } from "@/components/finance/revenue/archive-button";
 import { Stat } from "@/components/finance/revenue/ui";
+import { TeamSharesSection } from "@/components/finance/revenue/team-shares-section";
+import { ClientScheduleSection, type LinkCandidate } from "@/components/finance/revenue/client-schedule-section";
+import { loadPartners, loadProjectPayouts, loadSchedules, loadShares } from "@/components/finance/revenue/shares-data";
+import { projectBasis, projectPayouts } from "@/lib/fin/payouts";
+import { todayIst } from "@/components/finance/revenue/calc";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -30,7 +35,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const ctx = await requireFinance();
 
-  const [projects, counterparties, invoices, payments, transactions, categories, milestones, settings, kagu] =
+  const [projects, counterparties, invoices, payments, transactions, categories, milestones, settings, kagu, shares, partners, payouts, accounts] =
     await Promise.all([
       loadProjects(ctx.supabase),
       loadCounterparties(ctx.supabase),
@@ -41,6 +46,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       loadMilestones(ctx.supabase, id),
       loadSettings(ctx.supabase),
       rowsOrThrow(ctx.supabase.from("projects").select("id, name").order("name"), "projects"),
+      loadShares(ctx.supabase, id),
+      loadPartners(ctx.supabase),
+      loadProjectPayouts(ctx.supabase, id),
+      rowsOrThrow(ctx.supabase.from("fin_accounts").select("id, name, currency, archived_at").order("name"), "fin_accounts"),
     ]);
 
   const project = projects.find((p) => p.id === id);
@@ -62,6 +71,26 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     .slice(0, 25);
 
   const currency = project.currency ?? "TRY";
+
+  // Team shares: earned / paid / owed per person on this project.
+  const basis = projectBasis(project, transactions as FinTransaction[], categories);
+  const payoutRows = projectPayouts({ projectId: id, basisMinor: basis.basisMinor, shares, partners, ledger: payouts });
+  const people = partners.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name }));
+
+  // Client schedule: the portal's payment plan for the linked Kagu OS project.
+  const today = todayIst();
+  const schedule = await loadSchedules(ctx.supabase, project.project_id ? [project.project_id] : []);
+  const linked = new Set(schedule.rows.map((r) => r.fin_transaction_id).filter(Boolean));
+  const candidates: LinkCandidate[] = (transactions as FinTransaction[])
+    .filter(
+      (t) =>
+        t.direction === "in" &&
+        !t.reverses_id &&
+        !linked.has(t.id) &&
+        (t.fin_project_id === id || (!t.fin_project_id && project.counterparty_id != null && t.counterparty_id === project.counterparty_id))
+    )
+    .map((t) => ({ id: t.id, occurred_on: t.occurred_on, amount_minor: t.amount_minor, currency: t.currency, description: t.description }));
+  const kaguName = (kagu as { id: string; name: string }[]).find((k) => k.id === project.project_id)?.name ?? null;
 
   return (
     <>
@@ -98,6 +127,26 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           projectCurrency={project.currency}
           currencies={settings.enabled_currencies}
           milestones={milestones}
+        />
+
+        <ClientScheduleSection
+          finProjectId={project.id}
+          workProjectId={project.project_id}
+          workProjectName={kaguName}
+          plans={schedule.plans}
+          rows={schedule.rows}
+          today={today}
+          accounts={accounts as { id: string; name: string; currency: string; archived_at: string | null }[]}
+          candidates={candidates}
+        />
+
+        <TeamSharesSection
+          projectId={project.id}
+          basis={basis}
+          rows={payoutRows}
+          people={people}
+          shares={shares.map((s) => ({ partner_id: s.partner_id, share_bp: s.share_bp, active: s.active, notes: s.notes }))}
+          payouts={payouts}
         />
 
         <Panel>
