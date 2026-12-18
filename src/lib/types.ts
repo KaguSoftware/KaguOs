@@ -1355,6 +1355,8 @@ export type ProjectPaymentInstallment = {
   status: InstallmentStatus;
   paid_on: string | null;
   invoice_id: string | null;
+  /** The Finance ledger row that recorded this payment (0096). Missing before 0096. */
+  fin_transaction_id?: string | null;
   note: string | null;
   created_at: string;
   updated_at: string;

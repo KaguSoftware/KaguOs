@@ -59,6 +59,10 @@ export type FinAccount = FinStamp & {
 
 export type CategoryKind = "income" | "expense" | "transfer" | "equity";
 
+/** What an expense category is for. A child with none takes its parent's (lib/fin/groups.ts). */
+export type ExpenseGroup = "company_fee" | "subscription" | "other";
+export const EXPENSE_GROUPS: ExpenseGroup[] = ["company_fee", "subscription", "other"];
+
 export type FinCategory = FinStamp & {
   name: string;
   kind: CategoryKind;
@@ -66,6 +70,8 @@ export type FinCategory = FinStamp & {
   slug: string | null;
   sort_order: number;
   archived_at: string | null;
+  /** Expense categories only; null = inherit from the parent, else "other". */
+  expense_group?: ExpenseGroup | null;
 };
 
 export type CounterpartyType = "client" | "vendor" | "both";
@@ -97,6 +103,19 @@ export type FinProject = FinStamp & {
   hours: number | null;
   notes: string | null;
   archived_at: string | null;
+  /** What per-project shares are a cut of. Missing on databases before 0096: read as "revenue". */
+  payout_basis?: PayoutBasis;
+};
+
+export type PayoutBasis = "revenue" | "profit";
+
+/** One person's cut of one project (0096), separate from the company-wide split. */
+export type FinProjectShare = FinStamp & {
+  fin_project_id: string;
+  partner_id: string;
+  share_bp: number;
+  active: boolean;
+  notes: string | null;
 };
 
 export type MilestoneStatus = "planned" | "invoiced" | "paid";
@@ -235,7 +254,11 @@ export type FinPartner = FinStamp & {
   notes: string | null;
 };
 
-export type PartnerEntryKind = "capital_in" | "draw" | "profit_allocation" | "adjustment";
+/**
+ * `project_payout` is money paid to a person for their share of one project
+ * (fin_project_id set). It is kept out of the company-wide partner balance.
+ */
+export type PartnerEntryKind = "capital_in" | "draw" | "profit_allocation" | "adjustment" | "project_payout";
 
 export type FinPartnerLedgerEntry = FinStamp & {
   partner_id: string;
@@ -249,6 +272,8 @@ export type FinPartnerLedgerEntry = FinStamp & {
   note: string | null;
   status: "posted" | "void";
   reverses_id: string | null;
+  /** Set only on project_payout rows (0096). */
+  fin_project_id?: string | null;
 };
 
 export type ReserveEntryKind = "auto_income" | "auto_reversal" | "release" | "manual";

@@ -29,6 +29,7 @@ const KIND_LABEL: Record<PartnerEntryKind, string> = {
   draw: "Draw",
   profit_allocation: "Profit allocation",
   adjustment: "Adjustment",
+  project_payout: "Project payout",
 };
 
 export function PartnersView({

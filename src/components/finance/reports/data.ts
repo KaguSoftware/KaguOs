@@ -94,7 +94,7 @@ export async function loadReportData(db: FinDb, from: string, to: string, today:
       fetchAll<FinInvoice>(db, "fin_invoices"),
       fetchAll<FinInvoicePayment>(db, "fin_invoice_payments", (q) => q.eq("status", "active")),
       fetchAll<FinPartner>(db, "fin_partners"),
-      fetchAll<FinPartnerLedgerEntry>(db, "fin_partner_ledger"),
+      fetchAll<FinPartnerLedgerEntry>(db, "fin_partner_ledger", (q) => q.neq("kind", "project_payout")),
       fetchAll<FinTaxReserveEntry>(db, "fin_tax_reserve_ledger", (q) => q.order("entry_date", { ascending: false })),
       getLatestRates(db),
     ]);

@@ -63,6 +63,7 @@ const SUBS: Partial<Record<Area, Sub[]>> = {
   ],
   out: [
     { href: "/finance/expenses", label: "Expenses & subscriptions" },
+    { href: "/finance/payouts", label: "Payouts" },
     { href: "/finance/inbox", label: "To confirm" },
   ],
   reports: [
@@ -85,6 +86,7 @@ const PREFIX: [string, Area][] = [
   ["/finance/pipeline", "in"],
   ["/finance/contracts", "in"],
   ["/finance/expenses", "out"],
+  ["/finance/payouts", "out"],
   ["/finance/inbox", "out"],
   ["/finance/reports", "reports"],
   ["/finance/partners", "reports"],

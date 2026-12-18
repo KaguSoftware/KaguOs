@@ -340,7 +340,7 @@ export async function getUpcomingRecurring(db: FinDb, days = 30, today: string =
 export async function getPartnerBalances(db: FinDb) {
   const [partners, ledger] = await Promise.all([
     fetchAll<FinPartner>(db, "fin_partners"),
-    fetchAll<FinPartnerLedgerEntry>(db, "fin_partner_ledger"),
+    fetchAll<FinPartnerLedgerEntry>(db, "fin_partner_ledger", (q) => q.neq("kind", "project_payout")),
   ]);
   return partners.map((p) => {
     const mine = ledger.filter((e) => e.partner_id === p.id);

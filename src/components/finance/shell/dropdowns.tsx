@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { Dropdown } from "@/components/ui/dropdown";
 import type { DropdownOption } from "@/components/ui/dropdown";
-import type { CategoryKind } from "@/lib/fin/types";
+import type { CategoryKind, ExpenseGroup } from "@/lib/fin/types";
 
 type Common = {
   name?: string;
@@ -92,6 +92,7 @@ export type CategoryOption = {
   parent_id: string | null;
   sort_order?: number;
   archived_at?: string | null;
+  expense_group?: ExpenseGroup | null;
 };
 
 /** Depth-first flatten so children follow their parent, indented in the label. */

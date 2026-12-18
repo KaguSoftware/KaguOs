@@ -20,6 +20,8 @@ export default async function PartnersPage() {
       ctx.supabase
         .from("fin_partner_ledger")
         .select("*")
+        // Project payouts belong to /finance/payouts, not the company-wide split.
+        .neq("kind", "project_payout")
         .order("entry_date", { ascending: true })
         .order("created_at", { ascending: true }),
       "fin_partner_ledger"

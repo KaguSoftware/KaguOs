@@ -17,12 +17,16 @@ import {
 } from "@/components/finance/revenue/data";
 import { ClientsTable, type ClientRow } from "@/components/finance/revenue/profit-tables";
 import { Stat } from "@/components/finance/revenue/ui";
+import { ClientsOwePanel } from "@/components/finance/revenue/clients-owe";
+import { loadSchedules } from "@/components/finance/revenue/shares-data";
+import { todayIst } from "@/components/finance/revenue/calc";
+import { rowsOrThrow } from "@/lib/data/query";
 
 export const metadata: Metadata = { title: "Clients" };
 
 export default async function ClientsPage() {
   const ctx = await requireFinance();
-  const [counterparties, projects, invoices, payments, transactions, categories, rates] = await Promise.all([
+  const [counterparties, projects, invoices, payments, transactions, categories, rates, schedule, kagu] = await Promise.all([
     loadCounterparties(ctx.supabase),
     loadProjects(ctx.supabase),
     loadInvoices(ctx.supabase),
@@ -30,7 +34,21 @@ export default async function ClientsPage() {
     loadTaggedTransactions(ctx.supabase),
     loadCategories(ctx.supabase),
     loadLatestRates(ctx.supabase),
+    loadSchedules(ctx.supabase, null),
+    rowsOrThrow(ctx.supabase.from("projects").select("id, name"), "projects") as Promise<{ id: string; name: string }[]>,
   ]);
+
+  // The client portal's schedules, named by project and, where a Finance
+  // project is linked, by client.
+  const cpName = new Map(counterparties.map((c) => [c.id, c.name]));
+  const clientOf = new Map<string, string>();
+  const finProjectOf = new Map<string, string>();
+  for (const p of projects) {
+    if (!p.project_id) continue;
+    finProjectOf.set(p.project_id, p.id);
+    const name = p.counterparty_id ? cpName.get(p.counterparty_id) : undefined;
+    if (name) clientOf.set(p.project_id, name);
+  }
 
   const profit = new Map(
     clientProfitability({ projects, counterparties, invoices, payments, transactions, categories }).map((r) => [
@@ -81,6 +99,14 @@ export default async function ClientsPage() {
           <Stat label="Outstanding"><Money minor={total("outstandingTryMinor")} currency="TRY" /></Stat>
           <Stat label="Margin"><Money minor={total("marginTryMinor")} currency="TRY" tone="auto" /></Stat>
         </div>
+        <ClientsOwePanel
+          plans={schedule.plans}
+          rows={schedule.rows}
+          today={todayIst()}
+          projectName={new Map(kagu.map((k) => [k.id, k.name]))}
+          clientOf={clientOf}
+          finProjectOf={finProjectOf}
+        />
         {rows.length === 0 ? (
           <div className="rounded-lg border border-line bg-surface">
             <EmptyState icon={Users} title="No clients yet" hint="Clients appear here once they're added as a counterparty, usually from a transaction or invoice." />

@@ -10,6 +10,7 @@ import { flattenCategories } from "@/components/finance/shell";
 import { ArchiveButton } from "@/components/finance/settings/archive-button";
 import { setCategoryArchived } from "@/lib/fin/actions/categories";
 import type { FinCategory } from "@/lib/fin/types";
+import { EXPENSE_GROUP_LABEL, groupResolver } from "@/lib/fin/groups";
 
 export const metadata: Metadata = { title: "Categories" };
 
@@ -17,6 +18,7 @@ export default async function CategoriesPage() {
   const ctx = await requireFinance();
   const categories = (await rowsOrThrow(ctx.supabase.from("fin_categories").select("*"), "fin_categories")) as FinCategory[];
   const flat = flattenCategories(categories);
+  const groupOf = groupResolver(categories);
   return (
     <>
       <PageHeader
@@ -36,7 +38,12 @@ export default async function CategoriesPage() {
                   className="flex-1"
                   href={`/finance/settings/categories/${c.id}`}
                   title={<span style={{ paddingInlineStart: `${depth * 1.25}rem` }}>{c.name}</span>}
-                  subtitle={<span style={{ paddingInlineStart: `${depth * 1.25}rem` }}>{c.kind}</span>}
+                  subtitle={
+                    <span style={{ paddingInlineStart: `${depth * 1.25}rem` }}>
+                      {c.kind}
+                      {c.kind === "expense" && ` · ${EXPENSE_GROUP_LABEL[groupOf(c.id)]}${!c.expense_group && c.parent_id ? " (from parent)" : ""}`}
+                    </span>
+                  }
                   trailing={c.archived_at ? <Badge tone="faint">Archived</Badge> : undefined}
                 />
                 <ArchiveButton
