@@ -126,7 +126,7 @@ export function Reminders({
     <section className="rounded-lg border border-line bg-surface">
       <header className="flex items-center justify-between border-b border-line px-4 py-2.5">
         <h2 className="text-[calc(18px*var(--text-scale,1))] font-semibold tracking-tight">Reminders</h2>
-        <span className="font-mono text-xs text-faint">{openCount} open</span>
+        <span className="font-mono text-xs text-faint tabular-nums">{openCount} open</span>
       </header>
 
       <form
@@ -260,7 +260,7 @@ export function Reminders({
       </form>
 
       {visible.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
+        <p className="mx-auto max-w-[44ch] px-4 py-6 text-center text-pretty text-[calc(13px*var(--text-scale,1))] text-faint">
           Nothing to remember yet. Jot a note, or share one with the team.
         </p>
       ) : (

@@ -1,0 +1,176 @@
+# Nightly encrypted off-site backup of BOTH Supabase databases -> Cloudflare R2.
+#
+# WHY: both Supabase projects are on the free tier, which has NO backups at all.
+# This job is the only copy of the data outside Supabase. It is also a rehearsal
+# of the future move to self-hosted Supabase (same dump files, same restore order).
+#
+# WHAT IT DOES (once per target: kaguos, website):
+#   1. `supabase db dump` x3 -> roles, schema, data (the method Supabase documents
+#      for backup/migration; it runs pg_dump in Docker, which ubuntu runners have).
+#   2. Sanity check: fails if a dump is suspiciously small.
+#   3. tar + gzip, then gpg symmetric AES256 encryption. Plaintext is deleted.
+#   4. Upload to R2 at <project>/<YYYY-MM-DD>/<project>-<timestamp>.tar.gz.gpg
+#   5. Optional dead-man's switch: ONE healthchecks.io ping per night from the
+#      final "report" job, success only if every target succeeded.
+#
+# REQUIRED REPOSITORY SECRETS (Settings > Secrets and variables > Actions):
+#   KAGUOS_DB_URL        Supavisor SESSION pooler string (port 5432, user postgres.<ref>)
+#                        of the KaguOs project, e.g.
+#                        postgresql://postgres.<ref>:<PASSWORD>@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres
+#   WEBSITE_DB_URL       same, for the Kagu-website project
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+#   BACKUP_PASSPHRASE    long random passphrase. LOSE IT = BACKUPS ARE UNREADABLE.
+#                        Keep a copy in a password manager, outside GitHub.
+# OPTIONAL:
+#   HEALTHCHECK_URL      healthchecks.io ping URL (shared by both targets). If a
+#                        night passes with no success ping, healthchecks alerts.
+#
+# NOTES
+#   - Why the pooler: GitHub-hosted runners are IPv4-only; the direct host
+#     db.<ref>.supabase.co is IPv6-only. The session pooler (5432) is IPv4 and
+#     supports pg_dump (the transaction pooler on 6543 does NOT).
+#   - Special characters in the DB password must be percent-encoded in the URL.
+#   - Scheduled workflows only run from the DEFAULT branch. Until this file is
+#     merged to main, only a manual "Run workflow" (workflow_dispatch) works.
+#   - If any required secret is missing the job SKIPS with a ::notice:: (green),
+#     so merging this before the accounts exist never produces red runs.
+#   - Storage bucket FILES (contracts, learn, chat-images, ...) are NOT included.
+#     This is a DATABASE-only backup. Files will be handled later with a separate
+#     job (e.g. rclone/aws s3 sync from Supabase's S3 endpoint into R2).
+#   - Retention: this job never deletes. Set an R2 lifecycle rule (e.g. expire
+#     after 30 days) in the Cloudflare dashboard.
+
+name: DB backup
+
+on:
+  schedule:
+    # 00:00 UTC = 03:00 Europe/Istanbul (UTC+3, no DST). GitHub may delay runs.
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: backup (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # one project failing must not skip the other
+      matrix:
+        target: [kaguos, website]
+    env:
+      TARGET: ${{ matrix.target }}
+      DB_URL: ${{ matrix.target == 'kaguos' && secrets.KAGUOS_DB_URL || secrets.WEBSITE_DB_URL }}
+      DB_SECRET_NAME: ${{ matrix.target == 'kaguos' && 'KAGUOS_DB_URL' || 'WEBSITE_DB_URL' }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - name: Check required secrets
+        id: check
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=""
+          [ -n "$DB_URL" ] || missing="$missing $DB_SECRET_NAME"
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET BACKUP_PASSPHRASE; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=DB backup skipped ($TARGET)::Missing repository secrets:${missing}. Add them under Settings > Secrets and variables > Actions to enable backups."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Supabase CLI
+        if: steps.check.outputs.ready == 'true'
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+
+      - name: Dump, encrypt and upload
+        if: steps.check.outputs.ready == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # Newer aws CLI sends checksum headers R2 does not accept; opt out.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+
+          work="$(mktemp -d)"
+          # Always wipe plaintext, even if a step below fails.
+          trap 'rm -rf "$work"' EXIT
+
+          date_utc="$(date -u +%F)"
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          dir="$work/$TARGET-$stamp"
+          mkdir "$dir"
+
+          echo "Dumping roles, schema and data for $TARGET..."
+          supabase db dump --db-url "$DB_URL" --role-only -f "$dir/roles.sql"
+          supabase db dump --db-url "$DB_URL" -f "$dir/schema.sql"
+          supabase db dump --db-url "$DB_URL" --data-only --use-copy -f "$dir/data.sql"
+
+          # Sanity check: an empty/failed dump must fail the job, not get uploaded.
+          check_size() { # file min_bytes
+            size=$(wc -c < "$1")
+            echo "$(basename "$1"): $size bytes"
+            if [ "$size" -lt "$2" ]; then
+              echo "::error title=Dump too small ($TARGET)::$(basename "$1") is $size bytes (< $2). Refusing to upload."
+              exit 1
+            fi
+          }
+          check_size "$dir/roles.sql" 100
+          check_size "$dir/schema.sql" 1024
+          check_size "$dir/data.sql" 1024
+
+          tar -C "$work" -czf "$work/$TARGET-$stamp.tar.gz" "$TARGET-$stamp"
+          # Passphrase goes in via stdin (fd 0), never on the command line.
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            -o "$work/$TARGET-$stamp.tar.gz.gpg" "$work/$TARGET-$stamp.tar.gz"
+
+          # Plaintext is no longer needed; remove it before touching the network.
+          rm -rf "$dir" "$work/$TARGET-$stamp.tar.gz"
+
+          key="$TARGET/$date_utc/$TARGET-$stamp.tar.gz.gpg"
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          aws s3 cp "$work/$TARGET-$stamp.tar.gz.gpg" "s3://$R2_BUCKET/$key" \
+            --endpoint-url "$endpoint"
+          # Confirm the object really exists in R2.
+          aws s3api head-object --bucket "$R2_BUCKET" --key "$key" \
+            --endpoint-url "$endpoint" > /dev/null
+          echo "Uploaded $key"
+
+  # ONE ping per night, after BOTH targets finished. (Pinging from each matrix
+  # job would race: a later "success" from one project would clear an earlier
+  # "fail" from the other, and the failure alert would never fire.)
+  report:
+    needs: backup
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+      RESULT: ${{ needs.backup.result }}
+    steps:
+      - name: Ping healthchecks.io
+        run: |
+          [ -n "${HEALTHCHECK_URL:-}" ] || { echo "HEALTHCHECK_URL not set; skipping."; exit 0; }
+          if [ "$RESULT" = "success" ]; then
+            curl -fsS -m 10 --retry 3 "${HEALTHCHECK_URL%/}"
+          else
+            curl -fsS -m 10 --retry 3 "${HEALTHCHECK_URL%/}/fail"
+          fi

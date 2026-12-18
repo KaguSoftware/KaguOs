@@ -1,3 +1,4 @@
+import { HIDDEN_SECTIONS } from "@/lib/nav-groups";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
@@ -431,7 +432,7 @@ export default async function DashboardPage() {
     }
     stats.push({
       section: "management",
-      href: "/management/finance",
+      href: "/finance",
       figures: [
         {
           value: `${net >= 0 ? "+" : ""}${formatTRY(net)}`,
@@ -467,6 +468,12 @@ export default async function DashboardPage() {
     });
   }
 
+  // A section hidden from the nav (HIDDEN_NAV) loses its dashboard tile too:
+  // Management's figures live in Finance now; Comms and Marketing are parked.
+  for (let i = stats.length - 1; i >= 0; i--) {
+    if (HIDDEN_SECTIONS.has(stats[i].section)) stats.splice(i, 1);
+  }
+
   // What actually needs this person today. Rendered above everything else.
   const [overdueRes, suggestedRes] = attentionRes ?? [];
   const overdueCount = overdueRes?.count ?? 0;
@@ -496,8 +503,8 @@ export default async function DashboardPage() {
     actions.push({ label: "New project", href: "/work/projects/new" });
   }
   if (canWrite(ctx, "management")) {
-    actions.push({ label: "New transaction", href: "/management/finance/new-transaction" });
-    actions.push({ label: "New contract", href: "/management/contracts/new" });
+    actions.push({ label: "New transaction", href: "/finance/transactions/new" });
+    actions.push({ label: "New contract", href: "/finance/contracts/new" });
   }
   if (canWrite(ctx, "marketing"))
     actions.push({ label: "New campaign", href: "/marketing/new-campaign" });
@@ -515,7 +522,7 @@ export default async function DashboardPage() {
 
   // Heavy, data-dense routes worth warming in the background from the dashboard.
   const heavyRoutes: string[] = [];
-  if (canAccess(ctx, "management")) heavyRoutes.push("/management/finance");
+  if (canAccess(ctx, "management")) heavyRoutes.push("/finance");
   if (canAccess(ctx, "debug")) heavyRoutes.push("/debug");
   // Messages qualifies on frequency rather than weight: it's checked many times
   // a day, and a cold open means a full presence + inbox wave before anything
@@ -648,7 +655,7 @@ export default async function DashboardPage() {
             )}
             {expiringContracts > 0 && (
               <Link
-                href="/management/finance?tab=contracts"
+                href="/finance/contracts"
                 className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-amber/30 bg-amber/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-amber transition-colors duration-150 hover:bg-amber/15"
               >
                 <span className="font-mono font-medium">{expiringContracts}</span>

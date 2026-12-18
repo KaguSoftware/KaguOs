@@ -307,7 +307,8 @@ export async function createContract(
   if (error || !contract) return { ok: false, message: error?.message ?? "Failed." };
 
   revalidatePath("/management/finance");
-  redirect(`/management/contracts/${contract.id}`);
+  revalidatePath("/finance/contracts");
+  redirect(`/finance/contracts/${contract.id}`);
 }
 
 export async function updateContract(
@@ -327,7 +328,8 @@ export async function updateContract(
   if (error) return { ok: false, message: error.message };
 
   revalidatePath("/management/finance");
-  revalidatePath(`/management/contracts/${id}`);
+  revalidatePath("/finance/contracts");
+  revalidatePath(`/finance/contracts/${id}`);
   return { ok: true, message: "Contract saved." };
 }
 
@@ -356,7 +358,7 @@ export async function attachContractFile(
     await ctx.supabase.storage.from("contracts").remove([existing.file_path]);
   }
 
-  revalidatePath(`/management/contracts/${contractId}`);
+  revalidatePath(`/finance/contracts/${contractId}`);
   return { ok: true, message: "File attached." };
 }
 
@@ -380,7 +382,7 @@ export async function removeContractFile(contractId: string): Promise<ActionResu
 
   await ctx.supabase.storage.from("contracts").remove([contract.file_path]);
 
-  revalidatePath(`/management/contracts/${contractId}`);
+  revalidatePath(`/finance/contracts/${contractId}`);
   return { ok: true, message: "File removed." };
 }
 
@@ -406,5 +408,6 @@ export async function deleteContract(contractId: string): Promise<ActionResult> 
   }
 
   revalidatePath("/management/finance");
-  redirect("/management/finance?tab=contracts");
+  revalidatePath("/finance/contracts");
+  redirect("/finance/contracts");
 }

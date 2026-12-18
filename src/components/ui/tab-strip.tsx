@@ -106,7 +106,7 @@ export function TabStrip<K extends string>({
               onSelect(tab.key);
             }}
             className={cn(
-              "chrome pressable shrink-0 cursor-pointer whitespace-nowrap px-3 py-2.5 touch:min-h-11 text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide transition-colors duration-150",
+              "chrome pressable shrink-0 cursor-pointer whitespace-nowrap tabular-nums px-3 py-2.5 touch:min-h-11 text-[calc(12px*var(--text-scale,1))] font-medium uppercase tracking-wide transition-colors duration-150",
               selected ? "text-ink" : "text-muted hover:text-ink"
             )}
           >

@@ -58,7 +58,7 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
         <LanguageToggle current={locale} label={t.language} />
       </div>
 
-      <h1 className="text-[clamp(34px,9vw,48px)] font-semibold leading-[1.02] tracking-[-0.04em] text-ink">
+      <h1 className="text-balance text-[clamp(34px,9vw,48px)] font-semibold leading-[1.02] tracking-[-0.04em] text-ink">
         {doc.title}
       </h1>
       <span aria-hidden className="mt-3 block h-[3px] w-12 rounded-full bg-primary" />
@@ -67,21 +67,21 @@ export async function LegalPage({ doc: key }: { doc: LegalKey }) {
         <p className="mt-2 text-xs text-faint">{t.legalTranslationNote}</p>
       )}
 
-      <p className="mt-8 text-[calc(15px*var(--text-scale,1))] leading-relaxed text-ink">{doc.intro}</p>
+      <p className="mt-8 text-pretty text-[calc(15px*var(--text-scale,1))] leading-relaxed text-ink">{doc.intro}</p>
 
       <div className="mt-10 space-y-9">
         {doc.sections.map((s) => (
           <section key={s.heading}>
-            <h2 className="mb-3 text-lg font-semibold tracking-tight text-ink">{s.heading}</h2>
+            <h2 className="mb-3 text-balance text-lg font-semibold tracking-tight text-ink">{s.heading}</h2>
             {s.paragraphs?.map((p) => (
-              <p key={p} className="mb-3 text-[calc(15px*var(--text-scale,1))] leading-relaxed text-muted">
+              <p key={p} className="mb-3 text-pretty text-[calc(15px*var(--text-scale,1))] leading-relaxed text-muted">
                 {p}
               </p>
             ))}
             {s.list && (
               <ul className="list-disc space-y-2 ps-5 text-[calc(15px*var(--text-scale,1))] leading-relaxed text-muted marker:text-faint">
                 {s.list.map((li) => (
-                  <li key={li}>{li}</li>
+                  <li key={li} className="text-pretty">{li}</li>
                 ))}
               </ul>
             )}

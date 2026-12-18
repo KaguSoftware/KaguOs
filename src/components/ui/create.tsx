@@ -159,7 +159,8 @@ export function CreateForm({
   fieldLabels: Record<string, string>;
   submitLabel: string;
   onCancel?: () => void;
-  onDone?: () => void;
+  /** Runs after a successful submit; receives the action's result (e.g. a new row's id). */
+  onDone?: (result: NonNullable<ActionResult>) => void;
   children: React.ReactNode;
 }) {
   const surface = useContext(CreateSurface);
@@ -188,7 +189,7 @@ export function CreateForm({
       formRef.current?.reset();
       confirmedRef.current = false;
       if (result.message) toast.success(result.message);
-      onDone?.();
+      onDone?.(result);
     } else {
       toast.error(result.message);
     }

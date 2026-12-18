@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  HIDDEN_NAV,
   fallbackTitle,
   groupForPath,
   moreItems,
@@ -17,22 +18,32 @@ const showcase = { sections: [], isAdmin: false, showcase: true } as const;
 const summary = (tabs: ReturnType<typeof phoneTabs>) =>
   tabs.map((t) => ({ key: t.key, label: t.label, href: t.href }));
 
+/** The grouping rules are tested with nothing hidden; HIDDEN_NAV has its own test. */
+const NONE: ReadonlySet<string> = new Set();
+
 describe("phoneTabs", () => {
+  it("hides HIDDEN_NAV sections from the tabs by default", () => {
+    const tabs = phoneTabs(admin);
+    const hrefs = tabs.flatMap((t) => t.items.map((i) => i.href));
+    for (const href of HIDDEN_NAV) expect(hrefs).not.toContain(href);
+    expect(tabs.map((t) => t.key)).not.toContain("messages");
+  });
+
   it("gives an admin all five tabs, groups opening their first section", () => {
-    expect(summary(phoneTabs(admin))).toEqual([
+    expect(summary(phoneTabs(admin, {}, NONE))).toEqual([
       { key: "home", label: "Home", href: "/" },
       { key: "build", label: "Build", href: "/work" },
       { key: "messages", label: "Messages", href: "/messages" },
       { key: "business", label: "Business", href: "/management/finance" },
       { key: "more", label: "More", href: "/more" },
     ]);
-    const build = phoneTabs(admin).find((t) => t.key === "build")!;
+    const build = phoneTabs(admin, {}, NONE).find((t) => t.key === "build")!;
     expect(build.items.map((i) => i.label)).toEqual(["Work", "Debug", "Testing"]);
     expect(build.accent).toBe("work");
   });
 
   it("turns a one-section group into that section and drops empty groups", () => {
-    const tabs = phoneTabs(debugAndChat);
+    const tabs = phoneTabs(debugAndChat, {}, NONE);
     expect(summary(tabs)).toEqual([
       { key: "home", label: "Home", href: "/" },
       { key: "build", label: "Debug", href: "/debug" },
@@ -44,7 +55,7 @@ describe("phoneTabs", () => {
   });
 
   it("shows every group in showcase mode", () => {
-    expect(phoneTabs(showcase).map((t) => t.label)).toEqual([
+    expect(phoneTabs(showcase, {}, NONE).map((t) => t.label)).toEqual([
       "Home",
       "Build",
       "Messages",
@@ -54,11 +65,11 @@ describe("phoneTabs", () => {
   });
 
   it("never exceeds five tabs", () => {
-    expect(phoneTabs(admin).length).toBeLessThanOrEqual(5);
+    expect(phoneTabs(admin, {}, NONE).length).toBeLessThanOrEqual(5);
   });
 
   it("opens the remembered section, and its accent, when it is still visible", () => {
-    const tabs = phoneTabs(admin, { build: "/testing", business: "/comms" });
+    const tabs = phoneTabs(admin, { build: "/testing", business: "/comms" }, NONE);
     const build = tabs.find((t) => t.key === "build")!;
     const business = tabs.find((t) => t.key === "business")!;
     expect(build.href).toBe("/testing");
@@ -68,7 +79,7 @@ describe("phoneTabs", () => {
 
   it("ignores a remembered section the person can no longer see", () => {
     const member = { sections: ["work", "debug"], isAdmin: false, showcase: false } as const;
-    const build = phoneTabs(member, { build: "/testing" }).find((t) => t.key === "build")!;
+    const build = phoneTabs(member, { build: "/testing" }, NONE).find((t) => t.key === "build")!;
     expect(build.href).toBe("/work");
   });
 });
@@ -133,5 +144,21 @@ describe("visibleNav", () => {
       "Messages",
     ]);
     expect(visibleNav(admin)).toHaveLength(9);
+  });
+});
+
+describe("Finance nav item (fin_members only)", () => {
+  it("is hidden from admins and showcase unless they are fin members", () => {
+    expect(visibleNav(admin).some((i) => i.href === "/finance")).toBe(false);
+    expect(visibleNav(showcase).some((i) => i.href === "/finance")).toBe(false);
+    expect(visibleNav({ ...showcase, finance: true }).some((i) => i.href === "/finance")).toBe(false);
+  });
+
+  it("shows for a fin member regardless of sections, and joins the Business tab", () => {
+    const member = { sections: [], isAdmin: false, showcase: false, finance: true } as const;
+    expect(visibleNav(member).map((i) => i.href)).toEqual(["/", "/finance"]);
+    const tabs = phoneTabs(member, {}, NONE);
+    expect(tabs.map((t) => t.label)).toEqual(["Home", "Finance", "More"]);
+    expect(groupForPath("/finance/transactions")).toBe("business");
   });
 });

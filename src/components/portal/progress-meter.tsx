@@ -55,7 +55,7 @@ export function ProgressMeter({
       >
         <div
           className={cn(
-            "h-full rounded-full transition-[width] duration-300 ease-mac",
+            "h-full rounded-full transition-[width] duration-300 ease-mac motion-reduce:transition-none",
             complete ? "bg-primary" : "bg-primary-dim"
           )}
           style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}

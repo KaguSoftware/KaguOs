@@ -12,7 +12,7 @@ const tones: Record<BadgeTone, string> = {
 };
 
 const base =
-  "chrome inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-px text-xs font-medium";
+  "chrome inline-flex items-center gap-1 whitespace-nowrap tabular-nums rounded-full border px-2 py-px text-xs font-medium";
 
 /**
  * A status pill. Given an `onClick` it becomes the control for the status it

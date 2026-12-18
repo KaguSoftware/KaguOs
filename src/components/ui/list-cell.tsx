@@ -74,7 +74,7 @@ export function ListCell({
         )}
       </span>
       {trailing != null && (
-        <span className="flex shrink-0 items-center text-sm text-muted">
+        <span className="flex shrink-0 items-center text-sm tabular-nums text-muted">
           {trailing}
         </span>
       )}

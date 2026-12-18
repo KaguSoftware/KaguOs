@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -18,6 +18,7 @@ import {
   Search,
   ShieldCheck,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { searchContent, type SearchHit } from "@/lib/actions/search";
@@ -42,6 +43,8 @@ type Command = {
   icon: LucideIcon;
   section?: Section;
   adminOnly?: boolean;
+  /** Finance v2 members only (not section/admin based). */
+  financeOnly?: true;
   /** A "New …" command: needs write access to its section, not just sight of it. */
   write?: true;
   keywords?: string;
@@ -85,9 +88,13 @@ const ALL: Command[] = [
   { id: "work-new-project", label: "New project", href: "/work/projects/new", icon: Plus, write: true, section: "work", keywords: "create add" },
   { id: "work-new-idea", label: "New idea", href: "/work/ideas/new", icon: Plus, write: true, section: "work", keywords: "create add" },
   { id: "learn", label: "Learn", hint: "Sprints & progress", href: "/learn", icon: GraduationCap, section: "learn" },
-  { id: "management", label: "Management", hint: "Finance & contracts", href: "/management/finance", icon: Landmark, section: "management" },
-  { id: "mgmt-new-txn", label: "New transaction", href: "/management/finance/new-transaction", icon: Plus, write: true, section: "management", keywords: "create add expense income" },
-  { id: "mgmt-new-contract", label: "New contract", href: "/management/contracts/new", icon: Plus, write: true, section: "management", keywords: "create add" },
+  // Management is hidden (HIDDEN_NAV): its contracts live in Finance now, and
+  // its old ledger is copied into Finance. The old pages still open by URL.
+  { id: "finance", label: "Finance", hint: "Cash, invoices & reports", href: "/finance", icon: Wallet, financeOnly: true, keywords: "money cash ledger invoice management" },
+  { id: "fin-new-txn", label: "New transaction", href: "/finance/transactions/new", icon: Plus, financeOnly: true, keywords: "create add expense income money" },
+  { id: "fin-contracts", label: "Contracts", hint: "Agreements and PDFs", href: "/finance/contracts", icon: Landmark, financeOnly: true, keywords: "contract agreement pdf management" },
+  { id: "fin-new-contract", label: "New contract", href: "/finance/contracts/new", icon: Plus, financeOnly: true, keywords: "create add agreement" },
+  { id: "fin-inbox", label: "Finance inbox", hint: "Recurring items to confirm", href: "/finance/inbox", icon: Wallet, financeOnly: true, keywords: "pending recurring confirm" },
   { id: "debug", label: "Debug", hint: "Claim-a-task board", href: "/debug", icon: Bug, section: "debug" },
   { id: "debug-new", label: "New task", href: "/debug/new", icon: Plus, write: true, section: "debug", keywords: "create add bug" },
   { id: "testing", label: "Testing", hint: "What works, what doesn't", href: "/testing", icon: FlaskConical, section: "testing", keywords: "qa check test checklist" },
@@ -108,12 +115,15 @@ export function CommandPalette({
   writeSections,
   isAdmin,
   showcase,
+  finance = false,
 }: {
   sections: Section[];
   /** Sections you can CHANGE, not just see — gates the "New …" commands. */
   writeSections: Section[];
   isAdmin: boolean;
   showcase: boolean;
+  /** In fin_members: unlocks the Finance commands. */
+  finance?: boolean;
 }) {
   const router = useRouter();
   const touch = useIsTouch();
@@ -127,6 +137,21 @@ export function CommandPalette({
   const [content, setContent] = useState<SearchHit[] | null>(null);
   const [loadingContent, setLoadingContent] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const listRef = useRef<HTMLUListElement>(null);
+  // Keyboard-only: nudge the list's own scrollTop so the row is visible.
+  // Never scrollIntoView — it scrolls every ancestor (the iOS viewport too)
+  // and would also fire on hover and plain re-renders.
+  const revealRow = (key: string | undefined) => {
+    const ul = listRef.current;
+    if (!ul || !key) return;
+    const row = document.getElementById(`${listId}-${key}`);
+    if (!row) return;
+    const u = ul.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    if (r.top < u.top) ul.scrollTop -= u.top - r.top;
+    else if (r.bottom > u.bottom) ul.scrollTop += r.bottom - u.bottom;
+  };
 
   // The cached content belongs to exactly one data world (real vs showcase).
   // When showcase mode flips, drop the cache DURING RENDER so real rows loaded
@@ -142,6 +167,7 @@ export function CommandPalette({
   const available = useMemo(
     () =>
       ALL.filter((c) => {
+        if (c.financeOnly) return finance && !showcase;
         if (c.adminOnly) return isAdmin;
         // A "New …" command that lands on a form the user can't submit is worse
         // than a missing one, so those need the write tier (0053).
@@ -150,7 +176,7 @@ export function CommandPalette({
         if (c.section) return isAdmin || sections.includes(c.section);
         return true;
       }),
-    [sections, writeSections, isAdmin]
+    [sections, writeSections, isAdmin, finance, showcase]
   );
 
   // Nav actions as unified Items (always shown).
@@ -334,10 +360,14 @@ export function CommandPalette({
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
-                  setActive((i) => Math.min(results.length - 1, i + 1));
+                  const next = Math.min(results.length - 1, active + 1);
+                  setActive(next);
+                  revealRow(results[next]?.key);
                 } else if (e.key === "ArrowUp") {
                   e.preventDefault();
-                  setActive((i) => Math.max(0, i - 1));
+                  const next = Math.max(0, active - 1);
+                  setActive(next);
+                  revealRow(results[next]?.key);
                 } else if (e.key === "Enter") {
                   e.preventDefault();
                   choose(results[active]);
@@ -349,6 +379,13 @@ export function CommandPalette({
                   : "Jump to a page, or search tasks, projects, people…"
               }
               aria-label="Search"
+              role="combobox"
+              aria-expanded={results.length > 0}
+              aria-controls={results.length > 0 ? listId : undefined}
+              aria-autocomplete="list"
+              aria-activedescendant={
+                results[active] ? `${listId}-${results[active].key}` : undefined
+              }
               // The phone keyboard's return key opens the highlighted row.
               enterKeyHint="go"
               autoCapitalize="none"
@@ -379,6 +416,10 @@ export function CommandPalette({
           </p>
         ) : (
           <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-label="Results"
             onTouchMove={dismissKeyboard}
             className="max-h-[min(20rem,50dvh)] overflow-y-auto py-1.5 max-md:max-h-none max-md:min-h-0 max-md:flex-1 max-md:overscroll-contain max-md:pb-[calc(var(--kb,0px)+var(--kb-safe,env(safe-area-inset-bottom))+0.5rem)]"
           >
@@ -394,13 +435,17 @@ export function CommandPalette({
                   : "text-sm max-md:text-[calc(15px*var(--text-scale,1))]"
               );
               return (
-                <li key={item.key}>
+                <li key={item.key} role="presentation">
                   {/* Only the HIGHLIGHTED row takes a colour, and it takes the
                       colour of where it goes. Colouring every icon would turn
                       a list you read top-to-bottom into a swatch chart; this
                       way the accent previews the destination instead. */}
                   <button
                     type="button"
+                    id={`${listId}-${item.key}`}
+                    role="option"
+                    aria-selected={i === active}
+                    tabIndex={-1}
                     onMouseEnter={() => setActive(i)}
                     onClick={() => choose(item)}
                     className={cn(

@@ -74,7 +74,7 @@ export function NumberInput({
         onBlur={handleBlur}
         placeholder={placeholder}
         className={cn(
-          "h-9 w-full rounded-md border border-line bg-raised px-3 text-right font-mono text-sm text-ink touch:h-11 touch:text-base placeholder:text-muted",
+          "h-9 w-full rounded-md border border-line bg-raised px-3 text-right font-mono text-sm tabular-nums text-ink touch:h-11 touch:text-base placeholder:text-muted",
           "transition-colors duration-150 hover:border-line-strong focus-visible:border-line-strong",
           suffix && "pr-12"
         )}

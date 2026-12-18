@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
+  // Self-contained server bundle for the Docker image (see Dockerfile).
+  output: "standalone",
   // The service worker must never be served stale from an HTTP cache, or a
   // fix to it can take up to a day to reach installed devices.
   async headers() {
@@ -31,4 +34,12 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Wrapping is harmless without Sentry env vars: source-map upload only happens
+// when SENTRY_AUTH_TOKEN (+ SENTRY_ORG/SENTRY_PROJECT) are set at build time.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: true,
+  telemetry: false,
+});

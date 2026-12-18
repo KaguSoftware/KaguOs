@@ -4,6 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 /** Routes anyone may open, signed in or not. Keep in step with app/(public). */
 const PUBLIC_PATHS = ["/privacy", "/terms", "/support", "/delete-account"];
 
+/** Endpoints that authenticate themselves (bearer API key / CRON_SECRET), or are public probes (/api/health), not by session cookie. */
+const SELF_AUTH_PATHS = ["/api/health", "/api/mcp", "/api/cron/", "/.well-known/oauth-protected-resource"];
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -51,6 +54,10 @@ export async function updateSession(request: NextRequest) {
   // reviewers and not-yet-signed-in people must be able to read the privacy
   // policy. Unlike /login, signed-in users are NOT bounced away from them.
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    return supabaseResponse;
+  }
+
+  if (SELF_AUTH_PATHS.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`))) {
     return supabaseResponse;
   }
 

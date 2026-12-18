@@ -110,6 +110,7 @@ export function accentForSection(section: Section): AccentKey | null {
  */
 const BY_PREFIX: [string, AccentKey][] = [
   ["/management", "management"],
+  ["/finance", "management"],
   ["/marketing", "marketing"],
   ["/testing", "testing"],
   ["/messages", "messages"],
