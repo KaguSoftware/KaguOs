@@ -64,8 +64,8 @@ export function VideoStudio({ src }: { src: string }) {
 
   return (
     // Fills the viewport between the shell's bars (phone: top bar and tab bar;
-    // desktop: the team bar), the same frame as Messages (messages/layout.tsx).
-    <div className="flex h-[calc(100dvh-var(--navbar-h,var(--header-h,0px))-var(--tabbar-h,0px))] min-h-0 flex-col md:h-[calc(100dvh-var(--teambar-h,0px))]">
+    // desktop: the full viewport), the same frame as Messages (messages/layout.tsx).
+    <div className="flex h-[calc(100dvh-var(--navbar-h,var(--header-h,0px))-var(--tabbar-h,0px))] min-h-0 flex-col md:h-dvh">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 md:px-6">
         <div className="mr-auto flex min-w-0 items-center gap-2.5">
           <Clapperboard className="size-4 shrink-0" style={{ color: CURRENT_ACCENT }} aria-hidden />

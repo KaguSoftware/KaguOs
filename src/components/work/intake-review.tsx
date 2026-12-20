@@ -412,7 +412,7 @@ export function IntakeReview({
           the viewport top, drops the "Show" label, and the contents strip
           scrolls sideways on its own line (with section names, which desktop
           keeps in a tooltip). */}
-      <div className="sticky top-[var(--teambar-h)] z-20 -mx-1 border-b border-line bg-bg/95 px-1 py-3 backdrop-blur-md max-md:top-[calc(var(--navbar-h)+var(--switcher-h))] max-md:py-2">
+      <div className="sticky top-0 z-20 -mx-1 border-b border-line bg-bg/95 px-1 py-3 backdrop-blur-md max-md:top-[calc(var(--navbar-h)+var(--switcher-h))] max-md:py-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-md:gap-x-2">
           <span className="flex items-center gap-1.5 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint max-md:hidden">
             <ListFilter className="size-3.5" aria-hidden />

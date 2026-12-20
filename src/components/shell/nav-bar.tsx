@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { Search } from "lucide-react";
 import { NotificationBell } from "@/components/shell/notification-bell";
-import { StatusButton, TeamBar } from "@/components/shell/sidebar-presence";
+import { StatusButton } from "@/components/shell/sidebar-presence";
 import { GroupSwitcher } from "@/components/shell/group-switcher";
 import { fallbackTitle, groupForPath, type PhoneTab } from "@/lib/nav-groups";
 import type { MembersMap, Notification, PresencePerson } from "@/lib/types";
@@ -33,9 +33,9 @@ function useScrolled() {
  * whose nav slot is fixed over this bar and hides the fallback while it's on
  * the page (see components/shell/page-header.tsx for why it's done that way).
  *
- * Its height is `--navbar-h` (44px row + the team strip's `--teambar-h` + 1px
- * hairline + the top inset), set in the (app) layout's shell CSS; the group
- * switcher, when there is one, adds `--switcher-h` under it.
+ * Its height is `--navbar-h` (44px row + 1px hairline + the top inset), set in
+ * the (app) layout's shell CSS; the group switcher, when there is one, adds
+ * `--switcher-h` under it.
  *
  * Home keeps the person's own two controls at the trailing edge: status (or
  * Search, for people without status access) and the notification bell. Search
@@ -105,15 +105,6 @@ export function NavBar({
           </div>
         )}
       </div>
-      {/* The team strip, on every screen; hidden while the keyboard is up so
-          a chat keeps its room (--teambar-h drops to 0px with it). */}
-      {status && presence && presence.length > 1 && (
-        <TeamBar
-          people={presence}
-          meId={meId}
-          className="px-1 [:root[data-kb-open]_&]:hidden"
-        />
-      )}
       {switcher && <GroupSwitcher pathname={pathname} items={switcher.items} />}
     </header>
   );

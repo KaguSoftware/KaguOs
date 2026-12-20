@@ -26,7 +26,6 @@ import { ChatLiveRefresh } from "@/components/shell/chat-live-refresh";
 import { ShellLiveRefresh } from "@/components/shell/shell-live-refresh";
 import { SectionAccentScope } from "@/components/shell/section-accent";
 import { Sidebar } from "@/components/shell/sidebar";
-import { TeamBar } from "@/components/shell/sidebar-presence";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { ShowcaseBanner } from "@/components/shell/showcase";
 import { DailyIntro } from "@/components/shell/daily-intro";
@@ -41,14 +40,8 @@ import { SECTION_LABELS, type Notification } from "@/lib/types";
  * The phone shell's geometry, published as CSS variables on <html> so any
  * screen can lay itself out against the bars without measuring them:
  *
- * - `--teambar-h`  the team presence strip (TeamBar in sidebar-presence.tsx),
- *                  44px while one is on the page, 0px otherwise (and 0px on a
- *                  phone while the keyboard is open). On a phone it sits inside
- *                  the nav bar and counts toward --navbar-h; on md+ it is a
- *                  sticky bar over the content column, so desktop sticky
- *                  elements pin under it with `top: var(--teambar-h)`.
- * - `--navbar-h`   the top nav bar: 44px row + --teambar-h + 1px hairline +
- *                  the top inset (components/shell/nav-bar.tsx). 0px on md+.
+ * - `--navbar-h`   the top nav bar: 44px row + 1px hairline + the top inset
+ *                  (components/shell/nav-bar.tsx). 0px on md+.
  * - `--switcher-h` the Build/Business section switcher under it, 52px while
  *                  one is on the page and not hidden by a drill-in
  *                  (components/shell/group-switcher.tsx). 0px otherwise.
@@ -74,15 +67,14 @@ import { SECTION_LABELS, type Notification } from "@/lib/types";
  * (Next's own scroll-to-top skips fixed elements; see the Link docs).
  */
 const SHELL_CSS = `
-:root{--teambar-h:0px;--navbar-h:0px;--switcher-h:0px;--tabbar-h:0px;--rail-w:0px;--header-h:var(--navbar-h)}
-:root:has([data-team-bar]){--teambar-h:44px}
+:root{--navbar-h:0px;--switcher-h:0px;--tabbar-h:0px;--rail-w:0px;--header-h:var(--navbar-h)}
 @media (width < 48rem){
-:root{--navbar-h:calc(45px + var(--teambar-h) + env(safe-area-inset-top));--tabbar-h:calc(49px + env(safe-area-inset-bottom));scroll-padding-top:calc(var(--navbar-h) + var(--switcher-h));scroll-padding-bottom:var(--tabbar-h)}
+:root{--navbar-h:calc(45px + env(safe-area-inset-top));--tabbar-h:calc(49px + env(safe-area-inset-bottom));scroll-padding-top:calc(var(--navbar-h) + var(--switcher-h));scroll-padding-bottom:var(--tabbar-h)}
 :root:has([data-group-switcher]):not(:has([data-nav-back])){--switcher-h:52px}
-:root[data-kb-open]{--tabbar-h:0px;--teambar-h:0px}
+:root[data-kb-open]{--tabbar-h:0px}
 }
 @media (width >= 48rem){
-:root{--rail-w:14rem;scroll-padding-top:var(--teambar-h)}
+:root{--rail-w:14rem}
 :root:has(aside[data-rail="collapsed"]){--rail-w:3.5rem}
 }`;
 
@@ -159,15 +151,6 @@ export default async function AppLayout({
 	// Same audience gate as presence, so it's null (and the badge silent) exactly
 	// where the panel is absent.
 	const unreadMessages = totalUnread(inbox);
-	// The always-on team strip: needs Status access (otherwise there's no
-	// presence to show) and at least one teammate besides you.
-	const teamBar =
-		canAccess(ctx, "status") &&
-		presence !== null &&
-		presence.length > 1 &&
-		presence.some((p) => p.id === ctx.userId)
-			? presence
-			: null;
 
 	// The first open of the day plays the intro — decided HERE, from the
 	// cookie, so it covers the app from the first paint (see lib/intro-pref.ts).
@@ -318,15 +301,6 @@ export default async function AppLayout({
 					tabIndex={-1}
 					className="min-w-0 flex-1 focus:outline-none max-md:pb-[var(--tabbar-h)] max-md:pl-[env(safe-area-inset-left)] max-md:pr-[env(safe-area-inset-right)] max-md:pt-[calc(var(--navbar-h)+var(--switcher-h))]"
 				>
-					{/* Desktop's copy of the team strip, pinned over the content
-					    column; the phone's lives in the nav bar. */}
-					{teamBar && (
-						<TeamBar
-							people={teamBar}
-							meId={ctx.userId}
-							className="sticky top-0 z-20 border-b border-line bg-bg/80 px-4 backdrop-blur-xl backdrop-saturate-150 max-md:hidden md:px-6"
-						/>
-					)}
 					{ctx.showcase && (
 						<ShowcaseBanner locked={isReviewAccount(ctx.profile.email)} />
 					)}

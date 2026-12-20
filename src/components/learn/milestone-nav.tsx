@@ -76,7 +76,7 @@ export function MilestoneNav({ milestones }: { milestones: Milestone[] }) {
       // minimum size is its content. Without it the rail below doesn't scroll,
       // it widens — six stops at their minimum are 648px, and the whole page
       // inherits that width on a 390px phone.
-      className="-mx-4 min-w-0 border-b border-line bg-bg px-4 md:sticky md:top-[var(--teambar-h)] md:z-20 md:-mx-8 md:px-8"
+      className="-mx-4 min-w-0 border-b border-line bg-bg px-4 md:sticky md:top-0 md:z-20 md:-mx-8 md:px-8"
     >
       <div className="flex items-baseline justify-between gap-4 pt-3">
         {/* Hidden from assistive tech: every word of it is already in the stop's
