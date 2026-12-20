@@ -22,6 +22,7 @@ export const ACCENT_KEYS = [
   "messages",
   "marketing",
   "comms",
+  "video",
   "admin",
 ] as const;
 
@@ -50,6 +51,7 @@ const ACCENT_HEX: Record<AccentKey, string> = {
   messages: "#2FD39E",
   marketing: "#FF5C8A",
   comms: "#A8D74A",
+  video: "#E07BEA",
   admin: "#F2665E",
 };
 
@@ -115,6 +117,7 @@ const BY_PREFIX: [string, AccentKey][] = [
   ["/testing", "testing"],
   ["/messages", "messages"],
   ["/learn", "learn"],
+  ["/video", "video"],
   ["/debug", "debug"],
   ["/comms", "comms"],
   ["/admin", "admin"],

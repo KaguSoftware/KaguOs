@@ -19,9 +19,10 @@ import { accentForPath, accentVar } from "@/lib/section-accent";
  *
  * It's also the content column, and the one client component that knows the
  * path — so it's where Messages escapes the centred column to go full-bleed
- * (`bleedClassName`): a chat is a workspace, not a page.
+ * (`bleedClassName`): a chat is a workspace, not a page. Video too: it frames
+ * the whole Kagu Video site, which brings its own layout.
  */
-const FULL_BLEED = ["/messages"];
+const FULL_BLEED = ["/messages", "/video"];
 
 export function SectionAccentScope({
   className,

@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   Bug,
+  Clapperboard,
   Contact,
   FlaskConical,
   FolderKanban,
@@ -106,6 +107,7 @@ const ALL: Command[] = [
   { id: "mkt-new-campaign", label: "New campaign", href: "/marketing/new-campaign", icon: Plus, write: true, section: "marketing", keywords: "create add" },
   { id: "comms", label: "Comms", hint: "Leads & clients", href: "/comms", icon: Contact, section: "comms", keywords: "crm contacts" },
   { id: "comms-new", label: "New contact", href: "/comms/new", icon: Plus, write: true, section: "comms", keywords: "create add lead client" },
+  { id: "video", label: "Video", hint: "Kagu Video: stories, ads, lecture videos", href: "/video", icon: Clapperboard, keywords: "kagu video studio lecture learn render reel" },
   { id: "admin", label: "Admin", hint: "Users & access", href: "/admin", icon: ShieldCheck, adminOnly: true, keywords: "team users" },
   { id: "account", label: "Account settings", href: "/account", icon: ShieldCheck, keywords: "profile name color password" },
 ];

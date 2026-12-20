@@ -35,10 +35,11 @@ One hue per destination, defined as `--sec-*` in `globals.css` and reached throu
 | `work` | `#F0EFEA` | | `marketing` | `#FF5C8A` |
 | `learn` | `#9B84FF` | | `comms` | `#A8D74A` |
 | `management` | `#6E93FF` | | `admin` | `#F2665E` |
-| `debug` | `#F5A93C` | | | |
+| `debug` | `#F5A93C` | | `video` | `#E07BEA` |
 
 The keys are NAV keys, not `Section` values: Dashboard and Admin are tabs without a section,
 `chat` is called Messages in the nav, and `status` is a gate with no destination and so no colour.
+Video (Kagu Video, framed full-bleed) has no section: the whole team sees it.
 Work is near-white on purpose — it's the default place, and reads as "no colour" beside the rest.
 
 **The rule this buys, and its limit:** hue answers *where am I*; green/amber/red still answer

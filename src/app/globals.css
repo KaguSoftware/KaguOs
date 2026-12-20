@@ -64,6 +64,7 @@
   --sec-messages: #2fd39e;
   --sec-marketing: #ff5c8a;
   --sec-comms: #a8d74a;
+  --sec-video: #e07bea;
   --sec-admin: #f2665e;
 
   /* The CURRENT page's accent, set per-route by SectionAccentScope (see

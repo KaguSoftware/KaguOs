@@ -3,6 +3,7 @@ import {
   Bot,
   Briefcase,
   Bug,
+  Clapperboard,
   Contact as ContactIcon,
   Ellipsis,
   FlaskConical,
@@ -87,6 +88,9 @@ export const NAV: NavItem[] = [
     accent: "marketing",
   },
   { href: "/comms", label: "Comms", icon: ContactIcon, section: "comms", accent: "comms" },
+  // No section: the whole team sees it. Kagu Video runs on each person's own
+  // computer (the helper), so there's nothing here to gate.
+  { href: "/video", label: "Video", icon: Clapperboard, accent: "video" },
 ];
 
 /** Admin is gated, so it lives outside NAV — but the rail, the phone's More

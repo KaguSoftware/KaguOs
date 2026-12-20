@@ -142,8 +142,9 @@ describe("visibleNav", () => {
       "Dashboard",
       "Debug",
       "Messages",
+      "Video",
     ]);
-    expect(visibleNav(admin)).toHaveLength(9);
+    expect(visibleNav(admin)).toHaveLength(10);
   });
 });
 
@@ -156,7 +157,7 @@ describe("Finance nav item (fin_members only)", () => {
 
   it("shows for a fin member regardless of sections, and joins the Business tab", () => {
     const member = { sections: [], isAdmin: false, showcase: false, finance: true } as const;
-    expect(visibleNav(member).map((i) => i.href)).toEqual(["/", "/finance"]);
+    expect(visibleNav(member).map((i) => i.href)).toEqual(["/", "/finance", "/video"]);
     const tabs = phoneTabs(member, {}, NONE);
     expect(tabs.map((t) => t.label)).toEqual(["Home", "Finance", "More"]);
     expect(groupForPath("/finance/transactions")).toBe("business");
