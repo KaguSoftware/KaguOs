@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { StopReason } from "@/lib/assistant/brain-api";
+import type { BrainView } from "@/lib/assistant/server";
 import type { AssistantUIMessage } from "@/lib/assistant/translate";
 import { CONVERSATION, SPOKEN, TURN } from "@/lib/assistant/__tests__/fixtures";
 
@@ -13,23 +14,21 @@ import { CONVERSATION, SPOKEN, TURN } from "@/lib/assistant/__tests__/fixtures";
 vi.mock("@/lib/actions/assistant", () => ({ rateTurn: async () => ({ ok: true, message: "", data: undefined }) }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ error: () => {}, success: () => {} }) }));
 
-// The page: the admin gate passes (both are admins); /v1/status says who is the owner.
-const brain = vi.hoisted(() => ({ role: "owner" as "owner" | "admin" }));
+// The page: the admin gate passes (both are admins); the Mac says who is the owner, or nothing at all.
+const brain = vi.hoisted(() => ({ view: undefined as Promise<unknown> | undefined }));
 vi.mock("@/lib/assistant/access", () => ({ requireAssistantPage: async () => ({ isAdmin: true, kind: "member" }) }));
 vi.mock("@/lib/assistant/server", () => ({
-  getBrainState: async () => ({
-    online: true,
-    brain: {},
-    status: { apiVersion: 1, contractVersion: 1, role: brain.role, tools: [], claude: { allowed: true, runs: 0, maxRuns: 50, costUsd: 0, maxUsd: 5 }, health: null, pendingDrafts: 0 },
-  }),
+  getBrainView: () => brain.view,
+  loadConversation: () => new Promise(() => {}),
 }));
 
 const { AssistantChat } = await import("../chat");
 const { default: AssistantPage } = await import("@/app/(app)/assistant/page");
 
-async function renderPage(role: "owner" | "admin"): Promise<string> {
-  brain.role = role;
-  return renderToStaticMarkup(await AssistantPage({ searchParams: Promise.resolve({}) }));
+/** The page while the Mac hasn't answered; `view` never settles. */
+async function renderPage(searchParams: { c?: string } = {}): Promise<string> {
+  brain.view = new Promise<BrainView>(() => {});
+  return renderToStaticMarkup(await AssistantPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
 function render(props: { isOwner: boolean; messages?: AssistantUIMessage[] }): string {
@@ -54,9 +53,17 @@ describe("assistant chat", () => {
     expect(html).not.toContain("Talk live");
   });
 
-  it("assistant page: /v1/status role owner gets the button; another admin (role admin) doesn't", async () => {
-    expect(await renderPage("owner")).toContain('aria-label="Start live talk"');
-    expect(await renderPage("admin")).not.toContain("Start live talk");
+  it("assistant page: opens with the box to type in while the Mac hasn't answered, and shows no owner's button yet", async () => {
+    const html = await renderPage();
+    expect(html).toContain('id="assistant-input"');
+    expect(html).toContain("Ask about your day");
+    expect(html).not.toContain("Start live talk");
+  });
+
+  it("assistant page: a reopened chat says it is opening instead of looking like an empty one", async () => {
+    const html = await renderPage({ c: CONVERSATION });
+    expect(html).toContain("Opening this chat…");
+    expect(html).not.toContain("Ask about your day");
   });
 
   it("chat: the message list makes room under itself while the live particle field is up", () => {

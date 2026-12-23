@@ -36,11 +36,24 @@ const time = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Istanbul" });
 
 /**
+ * What was decided or edited on this page, by draft id. The chat keeps the draft as it was first written, so when
+ * its screen is drawn again an approved card must not come back with its Approve button.
+ */
+const changed = new Map<string, Draft>();
+
+function current(draft: Draft, inChat: boolean): Draft {
+  const seen = draft.status === "pending" ? changed.get(draft.id) : undefined;
+  // A decision is final. An edit counts only in the chat: the Approvals tab has just been given the newest version.
+  return seen && (seen.status !== "pending" || inChat) ? seen : draft;
+}
+
+/**
  * One draft waiting for Majed: what will happen, word for word, with Approve,
  * Edit and Cancel. Approving sends the payload hash that is on screen, so the
  * brain runs exactly what was shown, or refuses with "stale".
  */
-export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft; canDecide: boolean; compact?: boolean }) {
+export function DraftCard({ draft: given, canDecide, compact }: { draft: Draft; canDecide: boolean; compact?: boolean }) {
+  const [initial] = useState(() => current(given, compact ?? false));
   const [draft, setDraft] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [payloadText, setPayloadText] = useState(() => JSON.stringify(initial.payload, null, 2));
@@ -63,6 +76,7 @@ export function DraftCard({ draft: initial, canDecide, compact }: { draft: Draft
           toast.error(result.message);
           return;
         }
+        changed.set(result.data.id, result.data);
         setDraft(result.data);
         setPayloadText(JSON.stringify(result.data.payload, null, 2));
         toast.success(result.message);

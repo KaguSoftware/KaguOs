@@ -127,6 +127,42 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
 ]);
 export type ChatEvent = z.infer<typeof ChatEventSchema>;
 
+// ── The socket (added 23 Dec) ───────────────────────────────────────────────
+
+export const SocketTicketResponseSchema = z.object({ ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: z.iso.datetime() });
+export type SocketTicketResponse = z.infer<typeof SocketTicketResponseSchema>;
+
+/** `id` is the client's own, and comes back on everything about that message. */
+const SocketMessageId = z.string().min(1).max(64);
+export const SocketClientMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("chat"),
+    id: SocketMessageId,
+    /** ChatRequest without the voice fields: strict, so a socket can never send the spoken approval. */
+    request: z.strictObject({ conversationId: ChatRequestSchema.shape.conversationId, message: ChatRequestSchema.shape.message, think: ChatRequestSchema.shape.think }),
+  }),
+  z.strictObject({ type: z.literal("stop"), id: SocketMessageId }),
+  /** Asked before a chat is sent: a phone that changed networks has a socket that looks open and is not. */
+  z.strictObject({ type: z.literal("ping") }),
+]);
+export type SocketClientMessage = z.infer<typeof SocketClientMessageSchema>;
+
+export const SocketServerMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ready"), role: z.enum(["owner", "admin"]) }),
+  z.object({ type: z.literal("pong") }),
+  /** The same events as /v1/chat, in the same order. */
+  z.object({ type: z.literal("event"), id: SocketMessageId, event: ChatEventSchema }),
+  /** Drafts waiting for Majed, sent when the number changes. Owner only. */
+  z.object({ type: z.literal("drafts"), pending: z.number().int().min(0) }),
+  /** `busy` and `renew` mean the message was not started, so it can safely go another way. */
+  z.object({ type: z.literal("error"), id: SocketMessageId.nullable(), code: z.enum(["invalid_request", "forbidden", "busy", "renew", "internal"]), message: z.string() }),
+]);
+export type SocketServerMessage = z.infer<typeof SocketServerMessageSchema>;
+
+/** What /api/assistant/socket gives the browser: the brain's ticket, plus where to use it. */
+export const SocketTicketSchema = SocketTicketResponseSchema.extend({ url: z.string().regex(/^wss?:\/\//) });
+export type SocketTicket = z.infer<typeof SocketTicketSchema>;
+
 export const ConversationResponseSchema = z.object({
   conversationId: z.uuid(),
   turns: z.array(

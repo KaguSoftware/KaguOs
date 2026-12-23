@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { loadVoiceChat, rateTurn } from "@/lib/actions/assistant";
 import type { LiveLine } from "@/lib/assistant/live-talk";
+import { assistantSocket, socketTransport } from "@/lib/assistant/socket";
 import type { AssistantUIMessage } from "@/lib/assistant/translate";
 import { haptic } from "@/lib/native-bridge";
 import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
@@ -41,7 +42,7 @@ function textOf(message: AssistantUIMessage): string {
 }
 
 /** The brain keeps the history, so each request carries only the newest message and the conversation id. */
-const transport = new DefaultChatTransport<AssistantUIMessage>({
+const serverRoute = new DefaultChatTransport<AssistantUIMessage>({
   api: "/api/assistant/chat",
   prepareSendMessagesRequest: ({ messages, body }) => {
     const last = messages[messages.length - 1];
@@ -50,19 +51,36 @@ const transport = new DefaultChatTransport<AssistantUIMessage>({
   },
 });
 
+/** Straight to the Mac when the line is open, through Kagu OS's server when it isn't. */
+const transport = socketTransport(assistantSocket, serverRoute);
+
+/**
+ * The chat last on this screen, in this page's memory only. Coming back from another tab, or a refresh after an
+ * approval, shows it at once with its draft cards, which the saved copy doesn't have.
+ */
+let recent: AssistantUIMessage[] = [];
+
 export function AssistantChat({
-  initialMessages,
+  initialMessages = [],
+  openConversation = null,
+  history = null,
   isOwner,
   offline,
 }: {
-  initialMessages: AssistantUIMessage[];
+  initialMessages?: AssistantUIMessage[];
+  /** The conversation being reopened, whose messages come in as `history`. */
+  openConversation?: string | null;
+  /** Its saved messages once they are in; `value` is null when it isn't this user's or is gone. */
+  history?: { value: AssistantUIMessage[] | null } | null;
   isOwner: boolean;
   offline: string | null;
 }) {
   const { messages, sendMessage, status, stop, error, setMessages } = useChat<AssistantUIMessage>({
-    messages: initialMessages,
+    messages: openConversation && lastConversationId(recent) === openConversation ? recent : initialMessages,
     transport,
   });
+
+  const opening = openConversation !== null && history === null && messages.length === 0;
 
   // The conversation id comes back on every answer; "New conversation" clears the messages, and with them the id.
   const conversationId = lastConversationId(messages);
@@ -78,6 +96,17 @@ export function AssistantChat({
 
   const [input, setInput] = useState("");
   const busy = status === "submitted" || status === "streaming";
+  useEffect(() => {
+    if (!busy) recent = messages;
+  }, [busy, messages]);
+  // The saved messages, once: not over a longer chat already on screen, not into an answer, not again after a refresh.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!history || busy || opened.current) return;
+    opened.current = true;
+    const saved = history.value ?? [];
+    setMessages((shown) => (shown.length >= saved.length ? shown : saved));
+  }, [history, busy, setMessages]);
   const endRef = useRef<HTMLDivElement>(null);
   const touch = useIsTouch();
 
@@ -113,7 +142,7 @@ export function AssistantChat({
 
   function submit() {
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text || busy || opening) return;
     setInput("");
     haptic();
     void sendMessage({ text }, { body: conversationId ? { conversationId } : {} });
@@ -146,7 +175,8 @@ export function AssistantChat({
         aria-live="polite"
         aria-busy={busy}
       >
-        {messages.length === 0 && liveLines.length === 0 && (
+        {opening && <p className="py-10 text-center text-[calc(15px*var(--text-scale,1))] text-muted motion-safe:animate-pulse">Opening this chat…</p>}
+        {!opening && messages.length === 0 && liveLines.length === 0 && (
           <div className="py-10 text-center text-muted">
             <p className="text-[calc(15px*var(--text-scale,1))]">Ask about your day, your projects or your mail.</p>
             <p className="mt-1 text-[calc(13px*var(--text-scale,1))] text-faint">
@@ -210,7 +240,11 @@ export function AssistantChat({
           <textarea
             id="assistant-input"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              // Checked while typing, so sending doesn't have to wait for it.
+              void assistantSocket.alive();
+            }}
             onKeyDown={(e) => {
               // Enter sends on a keyboard. On a phone Return is a new line, as in
               // Messages, and the send button sends.
@@ -233,7 +267,7 @@ export function AssistantChat({
             <Button
               type="submit"
               variant="primary"
-              disabled={!input.trim()}
+              disabled={!input.trim() || opening}
               aria-label="Send"
               // On a phone a tap here would take the focus off the box and drop the
               // keyboard after every message. Keeping it lets the next line follow.

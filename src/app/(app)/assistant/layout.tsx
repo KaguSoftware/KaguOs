@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
+import { AssistantOpenLine } from "@/components/assistant/open-line";
 import { AssistantHeader, AssistantTabs } from "@/components/assistant/tabs";
 import { requireAssistantPage } from "@/lib/assistant/access";
-import { getBrainState } from "@/lib/assistant/server";
+import { getBrainView } from "@/lib/assistant/server";
 
 export const metadata: Metadata = { title: "Assistant" };
 
-/** Admins only: everyone else gets a 404 (requireAssistantPage). */
+/** Admins only: everyone else gets a 404 (requireAssistantPage). The Mac is asked but not waited for. */
 export default async function AssistantLayout({ children }: { children: React.ReactNode }) {
   await requireAssistantPage();
-  const state = await getBrainState();
-  const isOwner = state.online && state.status.role === "owner";
   return (
     <div className="mx-auto w-full max-w-3xl">
+      <AssistantOpenLine />
       <AssistantHeader />
-      <AssistantTabs pending={state.online ? state.status.pendingDrafts : null} isOwner={isOwner} />
+      <AssistantTabs view={getBrainView()} />
       {children}
     </div>
   );

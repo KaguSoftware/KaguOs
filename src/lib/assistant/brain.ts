@@ -10,6 +10,7 @@ import {
   LiveRoomSchema,
   LiveUnavailableSchema,
   STOP_REASONS_HEADER,
+  SocketTicketResponseSchema,
   StatusResponseSchema,
   type ApiErrorCode,
   type ChatRequest,
@@ -18,6 +19,7 @@ import {
   type Draft,
   type DraftStatus,
   type LiveRoom,
+  type SocketTicket,
   type StatusResponse,
 } from "./brain-api";
 
@@ -175,6 +177,12 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
     /** A LiveKit room on Majed's Mac for the live-talk button. The brain answers only for Majed. */
     liveToken(): Promise<LiveRoom> {
       return json(LiveRoomSchema, "/v1/voice/live/token", { method: "POST", body: {} });
+    },
+
+    /** A one-time ticket for this browser's own WebSocket to the Mac, and its address. */
+    async socketTicket(): Promise<SocketTicket> {
+      const ticket = await json(SocketTicketResponseSchema, "/v1/socket/ticket", { method: "POST", body: {} });
+      return { ...ticket, url: `${base.replace(/^http/, "ws")}/v1/socket` };
     },
 
     async feedback(turnId: string, rating: "up" | "down", note?: string): Promise<void> {

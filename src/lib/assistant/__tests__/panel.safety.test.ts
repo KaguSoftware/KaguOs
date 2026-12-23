@@ -163,6 +163,42 @@ describe("assistant panel safety: chat route", () => {
   });
 });
 
+// ── 3b. The socket's ticket ─────────────────────────────────────────────────
+
+describe("assistant panel safety: socket ticket route", () => {
+  const post = async () => (await import("@/app/api/assistant/socket/route")).POST();
+
+  it("socket ticket: refuses a non-admin, a client and a signed-out caller, and never calls the brain", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    session.ctx = { isAdmin: false, kind: "member", showcase: false };
+    expect((await post()).status).toBe(403);
+    session.ctx = { isAdmin: true, kind: "client", showcase: false };
+    expect((await post()).status).toBe(403);
+    supabaseAuth.userId = null;
+    expect((await post()).status).toBe(401);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("socket ticket: asks with the caller's own token, and gives the browser a ticket but never the gate key or the login", async () => {
+    let sent: { url: string; headers: Record<string, string> } | undefined;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      sent = { url: String(url), headers: init?.headers as Record<string, string> };
+      return Response.json({ ticket: "t".repeat(43), expiresAt: "2026-12-23T10:00:00.000Z", extra: "drop me" });
+    });
+    const response = await post();
+    const text = await response.text();
+    fetchSpy.mockRestore();
+
+    expect(sent?.url).toBe("https://brain.example.com/v1/socket/ticket");
+    expect(sent?.headers.authorization).toBe("Bearer user-token");
+    expect(JSON.parse(text)).toEqual({ url: "wss://brain.example.com/v1/socket", ticket: "t".repeat(43), expiresAt: "2026-12-23T10:00:00.000Z" });
+    expect(text).not.toContain("g".repeat(40));
+    expect(text).not.toContain("user-token");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
 // ── 4. The live-talk route ──────────────────────────────────────────────────
 
 describe("assistant panel safety: live-talk route", () => {

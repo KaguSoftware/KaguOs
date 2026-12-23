@@ -2,9 +2,13 @@
 
 import { Plus } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { useEffect, useSyncExternalStore } from "react";
 import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { TabStrip } from "@/components/ui/tab-strip";
 import { usePendingPush } from "@/components/shell/route-progress";
+import { assistantSocket } from "@/lib/assistant/socket";
+import type { BrainView } from "@/lib/assistant/server";
+import { useResolved } from "./use-resolved";
 
 type Key = "/assistant" | "/assistant/chats" | "/assistant/approvals" | "/assistant/urgent";
 
@@ -30,7 +34,37 @@ export function AssistantHeader() {
   );
 }
 
-export function AssistantTabs({ pending, isOwner }: { pending: number | null; isOwner: boolean }) {
+/**
+ * Whether the Mac said last time that this is Majed's browser, so the Approvals
+ * tab is there from the start and nothing moves when the Mac answers. Only for
+ * drawing: the brain decides who can see or decide on a draft.
+ */
+const OWNER_HINT = "assistant-owner";
+const ownerHint = () => {
+  try {
+    return localStorage.getItem(OWNER_HINT) === "1";
+  } catch {
+    return false;
+  }
+};
+const noChanges = () => () => {};
+
+export function AssistantTabs({ view }: { view: Promise<BrainView> }) {
+  const known = useResolved(view)?.value;
+  const hinted = useSyncExternalStore(noChanges, ownerHint, () => false);
+  // Offline says nothing about who this is, so the hint stands.
+  const isOwner = known && !known.offline ? known.isOwner : hinted;
+  useEffect(() => {
+    if (!known || known.offline) return;
+    try {
+      localStorage.setItem(OWNER_HINT, known.isOwner ? "1" : "0");
+    } catch {
+      /* private mode: the tab comes in a moment later */
+    }
+  }, [known]);
+  // The open socket hears about a draft the moment it is written or decided.
+  const live = useSyncExternalStore(assistantSocket.subscribe, () => assistantSocket.pendingDrafts, () => null);
+  const pending = live ?? known?.pendingDrafts ?? null;
   const pathname = usePathname();
   const push = usePendingPush();
   const active: Key = pathname.startsWith("/assistant/chats")
