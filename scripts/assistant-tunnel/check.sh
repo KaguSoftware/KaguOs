@@ -4,6 +4,7 @@
 #   2. with it, /health answers
 #   3. with it but without a Kagu OS login, /v1/status is refused by the brain
 #   4. paths other than /health and /v1/ are not let through
+#   5. a WebSocket without a ticket, or with a made-up one, is refused
 #
 # Usage: ASSISTANT_BRAIN_URL=... ASSISTANT_BRAIN_KEY=... bash scripts/assistant-tunnel/check.sh
 set -uo pipefail
@@ -18,4 +19,9 @@ check "no gate key: the gate refuses" "$(code "$ASSISTANT_BRAIN_URL/health")" 40
 check "gate key: /health answers" "$(code "${auth[@]}" "$ASSISTANT_BRAIN_URL/health")" 200
 check "gate key, no Kagu OS login: brain refuses /v1/status" "$(code "${auth[@]}" "$ASSISTANT_BRAIN_URL/v1/status")" 401
 check "other paths: 404 at the gate" "$(code "${auth[@]}" "$ASSISTANT_BRAIN_URL/egress")" 404
+
+# HTTP/1.1 because an upgrade is an HTTP/1.1 thing; the made-up ticket is the right shape, so the brain refuses it.
+knock=(--http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" -H "Origin: https://kagu-os.vercel.app")
+check "socket without a ticket: the gate refuses" "$(code "${knock[@]}" "$ASSISTANT_BRAIN_URL/v1/socket")" 403
+check "socket with a made-up ticket: the brain refuses" "$(code "${knock[@]}" -H "Sec-WebSocket-Protocol: assistant.v1, ticket.$(printf 'x%.0s' {1..43})" "$ASSISTANT_BRAIN_URL/v1/socket")" 401
 exit $fail
