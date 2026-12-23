@@ -146,8 +146,21 @@ export async function deleteProject(projectId: string): Promise<ActionResult> {
   if (stop) return stop;
   const ctx = await requireSection("work");
 
+  // The row cascade drops test-account screenshot ROWS but knows nothing about
+  // storage, so read their paths first and remove the objects after.
+  const { data: shots } = await ctx.supabase
+    .from("project_test_account_images")
+    .select("file_path")
+    .eq("project_id", projectId);
+
   const { error } = await ctx.supabase.from("projects").delete().eq("id", projectId);
   if (error) return { ok: false, message: error.message };
+
+  // Best-effort: a storage hiccup must not undo or block a finished delete.
+  const paths = (shots ?? []).map((s) => s.file_path as string);
+  if (paths.length > 0) {
+    await ctx.supabase.storage.from("test-accounts").remove(paths);
+  }
 
   revalidatePath("/work");
   redirect("/work");

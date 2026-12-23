@@ -521,6 +521,7 @@ function ProjectSkeleton() {
           </div>
         </PanelSkeleton>
         <PanelSkeleton title="Credentials" action rows={2} />
+        <PanelSkeleton title="Test accounts" action rows={2} />
         <div className="flex items-center gap-3">
           <SkeletonBlock className="h-7 w-28 touch:h-9" />
         </div>

@@ -950,6 +950,51 @@ export type ProjectSecret = {
   updated_at: string;
 };
 
+/** A login for trying out the app a project builds (0097). Plain text by design. */
+export type ProjectTestAccount = {
+  id: string;
+  project_id: string;
+  /** The group it's listed under ("Admin accounts"…); null = uncategorised. */
+  category: string | null;
+  /** Optional name for this one account: "Main admin". */
+  label: string | null;
+  username: string | null;
+  password: string | null;
+  note: string | null;
+  is_demo: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/**
+ * Settings for one test-account category (0099): its shared password. Accounts
+ * whose own `password` is null use this one.
+ */
+export type ProjectTestAccountCategory = {
+  id: string;
+  project_id: string;
+  name: string;
+  password: string | null;
+  is_demo: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** A screenshot of a project's test accounts (0097), e.g. a spreadsheet of them. */
+export type ProjectTestAccountImage = {
+  id: string;
+  project_id: string;
+  /** Path within the `test-accounts` bucket: "<project_id>/<uuid>.<ext>". */
+  file_path: string;
+  width: number | null;
+  height: number | null;
+  is_demo: boolean;
+  created_by: string | null;
+  created_at: string;
+};
+
 export type ContactKind = "lead" | "client";
 export type ContactStatus =
   | "new"

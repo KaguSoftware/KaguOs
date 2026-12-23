@@ -4,6 +4,11 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (see Dockerfile).
   output: "standalone",
+  // Dev only: let a phone on the same Wi-Fi (http://192.168.x.x:3000) use the
+  // dev server. Without this, Next blocks the hot-reload socket and dev
+  // scripts for any host but localhost, so the page reload-loops and never
+  // hydrates (login just refreshes). No effect on production builds.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
   // The service worker must never be served stale from an HTTP cache, or a
   // fix to it can take up to a day to reach installed devices.
   async headers() {

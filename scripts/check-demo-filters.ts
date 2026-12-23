@@ -35,6 +35,9 @@ const DEMOABLE = [
   "sprint_question_replies", "contact_interactions",
   "sprint_stages", "sprint_practices", "sprint_resource_progress",
   "debug_task_notes", "debug_task_images", "comms_meetings", "comms_notes",
+  // Work → project detail test accounts (0097).
+  "project_test_accounts", "project_test_account_images",
+  "project_test_account_categories",
 ];
 
 /**

@@ -26,8 +26,15 @@ import { EditProjectForm } from "@/components/work/project-form";
 import { ProjectActions } from "@/components/work/project-actions";
 import { ProjectPageMenu } from "@/components/work/project-page-menu";
 import { ProjectSecrets } from "@/components/work/project-secrets";
+import { ProjectTestAccounts } from "@/components/work/project-test-accounts";
 import { formatRelative } from "@/lib/utils";
-import type { Project, ProjectSecret } from "@/lib/types";
+import type {
+  Project,
+  ProjectSecret,
+  ProjectTestAccount,
+  ProjectTestAccountCategory,
+  ProjectTestAccountImage,
+} from "@/lib/types";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -53,6 +60,9 @@ export default async function ProjectPage({
     { data: project },
     { data: sourceIdea },
     secretRows,
+    testAccountRows,
+    testCategoryRows,
+    testImageRows,
     ideaCountRes,
     clientCountRes,
   ] = await Promise.all([
@@ -88,6 +98,39 @@ export default async function ProjectPage({
             "project_secrets"
           )
         : null,
+      // Test accounts + their screenshots: same gate, same wave, same reason.
+      canSeeSecrets
+        ? rowsOrThrow(
+            ctx.supabase
+              .from("project_test_accounts")
+              .select("*")
+              .eq("project_id", id)
+              .eq("is_demo", ctx.showcase)
+              .order("created_at", { ascending: true }),
+            "project_test_accounts"
+          )
+        : null,
+      canSeeSecrets
+        ? rowsOrThrow(
+            ctx.supabase
+              .from("project_test_account_categories")
+              .select("*")
+              .eq("project_id", id)
+              .eq("is_demo", ctx.showcase),
+            "project_test_account_categories"
+          )
+        : null,
+      canSeeSecrets
+        ? rowsOrThrow(
+            ctx.supabase
+              .from("project_test_account_images")
+              .select("*")
+              .eq("project_id", id)
+              .eq("is_demo", ctx.showcase)
+              .order("created_at", { ascending: true }),
+            "project_test_account_images"
+          )
+        : null,
       // Head-only count for the Ideas button — the rows themselves live on
       // /ideas, so this page only needs the number.
       selectOrThrow(
@@ -113,6 +156,9 @@ export default async function ProjectPage({
   if (!project) notFound();
 
   const secrets = (secretRows ?? []) as ProjectSecret[];
+  const testAccounts = (testAccountRows ?? []) as ProjectTestAccount[];
+  const testCategories = (testCategoryRows ?? []) as ProjectTestAccountCategory[];
+  const testImages = (testImageRows ?? []) as ProjectTestAccountImage[];
   const ideaCount = ideaCountRes.count ?? 0;
   const clientCount = clientCountRes.count ?? 0;
 
@@ -321,6 +367,14 @@ export default async function ProjectPage({
         )}
         {canSeeSecrets && (
           <ProjectSecrets projectId={project.id} secrets={secrets} />
+        )}
+        {canSeeSecrets && (
+          <ProjectTestAccounts
+            projectId={project.id}
+            accounts={testAccounts}
+            categorySettings={testCategories}
+            images={testImages}
+          />
         )}
         <ProjectActions projectId={project.id} projectName={project.name} />
       </div>
