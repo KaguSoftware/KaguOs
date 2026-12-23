@@ -25,12 +25,31 @@ phone / browser ──▶ Kagu OS on Vercel ──▶ Tailscale Funnel ──▶
                       own access token
 ```
 
-- `src/lib/assistant/brain.ts` is the only code that calls the brain. It sends
+The chat takes a shorter way once the page is open, about 2 seconds less per message:
+
+```
+browser ──▶ POST /api/assistant/socket (admin check) ──▶ gate ──▶ brain: a ticket
+browser ──▶ wss://*.ts.net/v1/socket, with the ticket ──▶ Funnel ──▶ gate ──▶ brain
+```
+
+- `src/lib/assistant/socket.ts` keeps that WebSocket open while an assistant
+  screen is in front, and is `useChat`'s transport. When it isn't open the chat
+  goes through `/api/assistant/chat` as above. A message is never sent both
+  ways: before sending, the line is checked, and only a message the brain says
+  it did not start goes the other way.
+- The ticket is random, for one admin, works once and only for 30 seconds. The
+  browser never gets the gate key. A socket ends after 10 minutes and asks for a
+  new ticket, so the admin check is made again. It can chat, stop an answer and
+  hear how many drafts wait. Approve, edit and cancel stay server actions.
+- The page and the tabs don't wait for the Mac: they get promises
+  (`getBrainView`, `loadConversation`) and fill in.
+- `src/lib/assistant/brain.ts` is the only server code that calls the brain. It sends
   the signed-in user's own Supabase access token plus the gate key, and never
   the service role key.
 - `scripts/assistant-tunnel/gate.ts` is the gate on Majed's Mac. Tailscale
   Funnel makes the Mac reachable from the internet, so the gate refuses any
-  request without the key (403) and any path other than `/health` and `/v1/`
+  request without the key (403), except a WebSocket at exactly `/v1/socket`
+  that comes from a Kagu OS page (`GATE_ORIGINS`) with a ticket, and any path other than `/health` and `/v1/`
   (404). The brain's MCP port is never reachable. Why Tailscale and not
   Cloudflare Tunnel: a Cloudflare hostname needs the domain's DNS on
   Cloudflare, and kagusoftware.com stays on Vercel.
@@ -124,7 +143,9 @@ In the iOS/Android app it needs version 1.1.0 or newer, which adds the microphon
    - `ASSISTANT_BRAIN_KEY`: the gate key. To copy it without showing it:
      `security find-generic-password -s assistant-gate -w | tr -d '\n' | pbcopy`
 6. **Check from outside:** `bash scripts/assistant-tunnel/check.sh` with both
-   variables set. All four lines should say ok.
+   variables set. All six lines should say ok.
+   After changing `gate.ts`, copy it again (step 3) and restart it:
+   `launchctl kickstart -k gui/$(id -u)/com.majed.assistant.gate`.
 7. **Deploy**, then on the phone open Kagu OS → Assistant, ask for something
    that needs a write (such as "remind me to buy milk tomorrow") and approve
    the draft.
