@@ -28,6 +28,7 @@ export function AssistantChatScreen({
       history={conversationId ? saved : null}
       isOwner={brain?.isOwner ?? false}
       offline={brain?.offline ?? null}
+      ready={brain !== undefined}
     />
   );
 }

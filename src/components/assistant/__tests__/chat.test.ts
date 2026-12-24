@@ -31,8 +31,8 @@ async function renderPage(searchParams: { c?: string } = {}): Promise<string> {
   return renderToStaticMarkup(await AssistantPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
-function render(props: { isOwner: boolean; messages?: AssistantUIMessage[] }): string {
-  return renderToStaticMarkup(createElement(AssistantChat, { initialMessages: props.messages ?? [], isOwner: props.isOwner, offline: null }));
+function render(props: { isOwner: boolean; messages?: AssistantUIMessage[]; ready?: boolean; offline?: string }): string {
+  return renderToStaticMarkup(createElement(AssistantChat, { initialMessages: props.messages ?? [], isOwner: props.isOwner, offline: props.offline ?? null, ready: props.ready }));
 }
 
 function answer(stopReason: StopReason, text: string): AssistantUIMessage[] {
@@ -51,6 +51,23 @@ describe("assistant chat", () => {
     const html = render({ isOwner: false });
     expect(html).not.toContain("Start live talk");
     expect(html).not.toContain("Talk live");
+  });
+
+  it("start screen: Majed gets example questions about his day and his messages", () => {
+    const html = render({ isOwner: true, ready: true });
+    for (const label of ["What needs me today?", "Any new messages?", "Who pushed what this week?", "Write an email…"]) expect(html).toContain(label);
+  });
+
+  it("start screen: another admin only gets examples the Mac will answer for them", () => {
+    const html = render({ isOwner: false, ready: true });
+    expect(html).toContain("Who pushed what this week?");
+    expect(html).not.toMatch(/messages\?|today\?|WhatsApp message|Write an email/);
+  });
+
+  it("start screen: no examples before the Mac has answered, while it is offline, or in a chat", () => {
+    expect(render({ isOwner: true })).not.toContain("Example questions");
+    expect(render({ isOwner: true, ready: true, offline: "Your Mac is asleep." })).not.toContain("Example questions");
+    expect(render({ isOwner: true, ready: true, messages: answer("answered", "Two lectures.") })).not.toContain("Example questions");
   });
 
   it("assistant page: opens with the box to type in while the Mac hasn't answered, and shows no owner's button yet", async () => {

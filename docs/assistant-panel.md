@@ -16,6 +16,10 @@ pushes. The assistant itself (the "brain") runs on Majed's Mac and lives in the
 The brain makes the same checks again on every request. It verifies the Kagu OS
 login token with Supabase and reads `profiles.is_admin` as that user.
 
+An empty chat shows a few example questions once the Mac has answered
+(`src/components/assistant/start-examples.tsx`). Tapping a question sends it; "Write an email…" only starts the
+message in the box. The other admins only see the ones the Mac answers for them.
+
 ## How a message travels
 
 ```

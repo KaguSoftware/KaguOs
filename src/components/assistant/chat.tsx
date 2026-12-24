@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { ArrowUp, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -16,6 +17,7 @@ import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 import { DraftCard } from "./draft-card";
 import { LiveTalkButton } from "./live-talk-button";
+import { StartExamples } from "./start-examples";
 import { useKeyboardInset } from "./use-keyboard-inset";
 
 /** `interrupted` gets a label instead: what was said before the cut-off is a normal answer, not a failure. */
@@ -66,6 +68,7 @@ export function AssistantChat({
   history = null,
   isOwner,
   offline,
+  ready = false,
 }: {
   initialMessages?: AssistantUIMessage[];
   /** The conversation being reopened, whose messages come in as `history`. */
@@ -74,6 +77,8 @@ export function AssistantChat({
   history?: { value: AssistantUIMessage[] | null } | null;
   isOwner: boolean;
   offline: string | null;
+  /** The Mac has answered, so it is known who this is and that a question will get through. */
+  ready?: boolean;
 }) {
   const { messages, sendMessage, status, stop, error, setMessages } = useChat<AssistantUIMessage>({
     messages: openConversation && lastConversationId(recent) === openConversation ? recent : initialMessages,
@@ -140,12 +145,26 @@ export function AssistantChat({
     }
   }
 
+  function send(text: string) {
+    haptic();
+    void sendMessage({ text }, { body: conversationId ? { conversationId } : {} });
+  }
+
   function submit() {
     const text = input.trim();
     if (!text || busy || opening) return;
     setInput("");
-    haptic();
-    void sendMessage({ text }, { body: conversationId ? { conversationId } : {} });
+    send(text);
+  }
+
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** Puts the start of a message in the box, with the cursor after it. Something already typed is left alone. */
+  function startWith(text: string) {
+    if (!input.trim()) flushSync(() => setInput(text));
+    // Straight from the tap: an iPhone opens the keyboard only then.
+    const box = inputRef.current;
+    box?.focus();
+    box?.setSelectionRange(box.value.length, box.value.length);
   }
 
   function newChat() {
@@ -182,6 +201,7 @@ export function AssistantChat({
             <p className="mt-1 text-[calc(13px*var(--text-scale,1))] text-faint">
               Qwen answers by default. Start with &ldquo;ask Claude&rdquo; for harder jobs.
             </p>
+            {ready && !offline && <StartExamples isOwner={isOwner} onSend={send} onStart={startWith} />}
           </div>
         )}
         {messages.map((m) => (m.role === "user" ? <UserBubble key={m.id} text={textOf(m)} /> : <AssistantTurn key={m.id} message={m} isOwner={isOwner} streaming={busy && m.id === messages[messages.length - 1]?.id} />))}
@@ -239,6 +259,7 @@ export function AssistantChat({
           </label>
           <textarea
             id="assistant-input"
+            ref={inputRef}
             value={input}
             onChange={(e) => {
               setInput(e.target.value);
