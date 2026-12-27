@@ -21,15 +21,16 @@ import {
   setContactStatus,
   updateContact,
 } from "@/lib/actions/comms";
+import { CONTACT_STATUS_LABEL } from "@/components/comms/contact-status";
 import { CreateForm } from "@/components/ui/create";
 import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
-import { type BadgeTone } from "@/components/ui/badge";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { EmailInput, UrlInput } from "@/components/ui/typed-inputs";
 import { useAction } from "@/lib/use-action";
+import { useServerValue } from "@/lib/use-server-value";
 import { isTouchDevice } from "@/lib/use-touch";
 import { useDesktopFocus } from "@/components/work/desktop-focus";
 import { formatDate } from "@/lib/utils";
@@ -58,26 +59,6 @@ const INTERACTION_OPTIONS = (
   Object.keys(INTERACTION_META) as InteractionKind[]
 ).map((k) => ({ value: k, label: INTERACTION_META[k].label }));
 
-export const CONTACT_STATUS_LABEL: Record<ContactStatus, string> = {
-  new: "New",
-  contacted: "Contacted",
-  negotiating: "Negotiating",
-  won: "Won",
-  lost: "Lost",
-  active: "Active",
-  dormant: "Dormant",
-};
-
-export const CONTACT_STATUS_TONE: Record<ContactStatus, BadgeTone> = {
-  new: "neutral",
-  contacted: "info",
-  negotiating: "amber",
-  won: "green",
-  lost: "danger",
-  active: "green",
-  dormant: "faint",
-};
-
 const LEAD_STATUSES: ContactStatus[] = [
   "new", "contacted", "negotiating", "won", "lost",
 ];
@@ -98,7 +79,7 @@ export function ContactStatusPicker({
   status: ContactStatus;
 }) {
   const { pending, run } = useAction();
-  const [value, setValue] = useState<ContactStatus>(status);
+  const [value, lead, drop] = useServerValue(status);
 
   return (
     <Dropdown
@@ -106,13 +87,12 @@ export function ContactStatusPicker({
       value={value}
       options={statusOptions(kind)}
       disabled={pending}
-      onChange={(next) => {
-        const was = value;
+      onChange={(next) =>
         run(() => setContactStatus(contactId, next as ContactStatus), {
-          optimistic: () => setValue(next as ContactStatus),
-          rollback: () => setValue(was),
-        });
-      }}
+          optimistic: () => lead(next as ContactStatus),
+          rollback: drop,
+        })
+      }
     />
   );
 }
@@ -186,19 +166,28 @@ export function NewContactForm({
   );
 }
 
-export function EditContactPanel({ contact }: { contact: Contact }) {
-  const router = useRouter();
-  const { pending, run } = useAction();
-  const [editing, setEditing] = useState(false);
-  const [d, setD] = useState({
+/** The fields the panel edits. Status has its own picker and never rides along. */
+function contactDraft(contact: Contact) {
+  return {
     name: contact.name,
     company: contact.company ?? "",
-    kind: contact.kind,
-    status: contact.status,
     email: contact.email ?? "",
     phone: contact.phone ?? "",
     notes: contact.notes ?? "",
-  });
+  };
+}
+
+export function EditContactPanel({
+  contact,
+  canWrite,
+}: {
+  contact: Contact;
+  canWrite: boolean;
+}) {
+  const router = useRouter();
+  const { pending, run } = useAction();
+  const [editing, setEditing] = useState(false);
+  const [d, setD] = useState(() => contactDraft(contact));
 
   if (!editing) {
     return (
@@ -235,9 +224,18 @@ export function EditContactPanel({ contact }: { contact: Contact }) {
             <p className="text-faint">No details yet.</p>
           )}
         </div>
-        <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-          Edit
-        </Button>
+        {canWrite && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setD(contactDraft(contact));
+              setEditing(true);
+            }}
+          >
+            Edit
+          </Button>
+        )}
       </div>
     );
   }
@@ -289,9 +287,11 @@ export function EditContactPanel({ contact }: { contact: Contact }) {
 export function ContactLinks({
   contactId,
   links,
+  canWrite,
 }: {
   contactId: string;
   links: ContactLink[];
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -323,27 +323,29 @@ export function ContactLinks({
                 )}
                 {l.note && <p className="mt-0.5 break-words text-xs text-faint">{l.note}</p>}
               </div>
-              <ConfirmButton
-                size="sm"
-                confirmLabel="Delete?"
-                sheetTitle={`Delete “${l.label}”?`}
-                sheetMessage="The link comes off this contact. The page it points to stays as it is."
-                disabled={pending}
-                onConfirm={() =>
-                  run(() => deleteContactLink(l.id, contactId), {
-                    success: "Link deleted.",
-                    onSuccess: () => router.refresh(),
-                  })
-                }
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-              </ConfirmButton>
+              {canWrite && (
+                <ConfirmButton
+                  size="sm"
+                  confirmLabel="Delete?"
+                  sheetTitle={`Delete “${l.label}”?`}
+                  sheetMessage="The link comes off this contact. The page it points to stays as it is."
+                  disabled={pending}
+                  onConfirm={() =>
+                    run(() => deleteContactLink(l.id, contactId), {
+                      success: "Link deleted.",
+                      onSuccess: () => router.refresh(),
+                    })
+                  }
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                </ConfirmButton>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      {adding ? (
+      {!canWrite ? null : adding ? (
         <form
           className="mt-3 space-y-2 rounded-md border border-line bg-surface p-3"
           onSubmit={(e) => {
@@ -385,12 +387,14 @@ export function ContactInteractions({
   members,
   meId,
   isAdmin,
+  canWrite,
 }: {
   contactId: string;
   interactions: ContactInteraction[];
   members: MembersMap;
   meId: string;
   isAdmin: boolean;
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const { pending, run } = useAction();
@@ -400,7 +404,7 @@ export function ContactInteractions({
     <div className="p-4">
       {interactions.length === 0 && !adding ? (
         <p className="py-2 text-[calc(13px*var(--text-scale,1))] text-faint">
-          No interactions logged yet. Record the first call, email, or meeting.
+          No interactions logged yet.{canWrite && " Record the first call, email, or meeting."}
         </p>
       ) : (
         <ol className="space-y-3">
@@ -408,7 +412,7 @@ export function ContactInteractions({
             const meta = INTERACTION_META[it.kind];
             const Icon = meta.icon;
             const who = it.created_by ? members[it.created_by] : null;
-            const canDelete = isAdmin || it.created_by === meId;
+            const canDelete = canWrite && (isAdmin || it.created_by === meId);
             return (
               <li key={it.id} className="flex gap-3">
                 <span
@@ -461,7 +465,7 @@ export function ContactInteractions({
         </ol>
       )}
 
-      {adding ? (
+      {!canWrite ? null : adding ? (
         <form
           className="mt-3 space-y-2 rounded-md border border-line bg-surface p-3"
           onSubmit={(e) => {
@@ -530,7 +534,9 @@ export function DeleteContactButton({
       sheetTitle={`Delete “${name}”?`}
       sheetMessage="Their links and interaction history go with them."
       disabled={pending}
-      onConfirm={() => run(() => deleteContact(contactId))}
+      onConfirm={() =>
+        run(() => deleteContact(contactId), { success: "Contact deleted." })
+      }
     >
       <Trash2 className="size-3.5" aria-hidden />
       Delete contact

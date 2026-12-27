@@ -4,9 +4,10 @@ import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
-import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
+import { allRowsOrThrow, rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { LinkButton } from "@/components/ui/link-button";
 import { NavAction, PageHeader } from "@/components/shell/page-header";
+import { LiveRefresh } from "@/components/shell/live-refresh";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { SprintProgress } from "@/components/learn/sprint-progress";
@@ -15,8 +16,7 @@ import { ProofReview } from "@/components/learn/proof-review";
 import { JoinSprintButton } from "@/components/learn/join-sprint-button";
 import { ProgramStatsRow } from "@/components/learn/program-stats";
 import { ProgramMethod } from "@/components/learn/program-method";
-import { memberColorCss } from "@/lib/colors";
-import { demoName } from "@/lib/data/members";
+import { getLearnRoster } from "@/app/(app)/learn/people";
 import { programStats } from "@/lib/learn";
 import { formatDate, todayInIstanbul } from "@/lib/utils";
 import type {
@@ -55,7 +55,7 @@ export default async function SprintPage({
     resources,
     participants,
     goals,
-    learnMembers,
+    roster,
     questions,
     stages,
     practices,
@@ -100,13 +100,7 @@ export default async function SprintPage({
         .order("created_at"),
       "sprint_goals"
     ),
-    rowsOrThrow(
-      ctx.supabase
-        .from("section_memberships")
-        .select("user_id, profiles(id, full_name, email, color)")
-        .eq("section", "learn"),
-      "section_memberships"
-    ),
+    getLearnRoster(ctx),
     rowsOrThrow(
       ctx.supabase
         .from("sprint_questions")
@@ -147,11 +141,16 @@ export default async function SprintPage({
   const stageIds = stages.map((s) => s.id);
   const [progress, watched, replies, criteria, submissions] = await Promise.all([
     goalIds.length
-      ? rowsOrThrow(
-          ctx.supabase
-            .from("sprint_goal_progress")
-            .select("goal_id, user_id")
-            .in("goal_id", goalIds),
+      ? // Goals times people: a long program passes one response's 1000 rows.
+        allRowsOrThrow(
+          (from, to) =>
+            ctx.supabase
+              .from("sprint_goal_progress")
+              .select("goal_id, user_id", { count: "exact" })
+              .in("goal_id", goalIds)
+              .order("goal_id")
+              .order("user_id")
+              .range(from, to),
           "sprint_goal_progress"
         )
       : Promise.resolve([]),
@@ -204,30 +203,9 @@ export default async function SprintPage({
     ),
   ]);
 
-  const people = learnMembers
-    .map((m) => {
-      const profile = m.profiles as unknown as {
-        id: string;
-        full_name: string | null;
-        email: string;
-        color: string | null;
-      } | null;
-      // In showcase, the learn roster is anonymized just like the app-wide
-      // members map — real names/emails must not reach a client demo.
-      return profile
-        ? {
-            id: profile.id,
-            name: ctx.showcase
-              ? demoName(profile.id)
-              : profile.full_name || profile.email,
-            color: memberColorCss(profile.id, profile.color),
-          }
-        : null;
-    })
-    .filter((p): p is { id: string; name: string; color: string } => p !== null);
-
-  const participantIds = participants.map((p) => p.user_id);
-  const gridPeople = people.filter((p) => participantIds.includes(p.id));
+  const participantSet = new Set(participants.map((p) => p.user_id));
+  const people = roster.filter((p) => p.hasLearn || participantSet.has(p.id));
+  const gridPeople = people.filter((p) => participantSet.has(p.id));
 
   // Attachments are NOT signed here. They used to be — one batched
   // createSignedUrls call with a 1-hour TTL, baked into the markup — and that
@@ -269,8 +247,8 @@ export default async function SprintPage({
 
   // Team completion across every participant and goal, from rows already fetched.
   const totalCells = goals.length * gridPeople.length;
-  const participantSet = new Set(participantIds);
-  const doneCells = progress.filter((p) => participantSet.has(p.user_id)).length;
+  const gridIds = new Set(gridPeople.map((p) => p.id));
+  const doneCells = progress.filter((p) => gridIds.has(p.user_id)).length;
   const teamPct = totalCells > 0 ? Math.round((doneCells / totalCells) * 100) : null;
 
   // View-only members read the sprint but can't tick or enroll (0053).
@@ -388,6 +366,21 @@ export default async function SprintPage({
 
   return (
     <div className="grid gap-6">
+      {/* Progress, criteria and replies carry no sprint_id to filter on. My own
+          ticks are left out: the page already shows them. */}
+      <LiveRefresh
+        tables={[
+          { table: "sprints", filter: `id=eq.${id}` },
+          { table: "sprint_stages", filter: `sprint_id=eq.${id}` },
+          { table: "sprint_goals", filter: `sprint_id=eq.${id}` },
+          { table: "sprint_resources", filter: `sprint_id=eq.${id}` },
+          { table: "sprint_questions", filter: `sprint_id=eq.${id}` },
+          { table: "sprint_proof_submissions", filter: `sprint_id=eq.${id}` },
+          { table: "sprint_goal_progress", filter: `user_id=neq.${ctx.userId}` },
+          "sprint_proof_criteria",
+          "sprint_question_replies",
+        ]}
+      />
       <SprintProgress
         header={header}
         sprintId={sprint.id}
@@ -401,6 +394,7 @@ export default async function SprintPage({
         progress={progress}
         watched={watched as { resource_id: string }[]}
         meId={ctx.userId}
+        iParticipate={iParticipate}
         isAdmin={ctx.isAdmin}
         mayWrite={mayWrite}
         method={

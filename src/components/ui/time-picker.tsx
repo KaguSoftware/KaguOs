@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Clock, X } from "lucide-react";
 import { Sheet, labelTextFor } from "@/components/ui/sheet";
 import { haptic } from "@/lib/native-bridge";
+import { usePopoverDismiss } from "@/lib/use-popover-dismiss";
 import { usePopoverSide } from "@/lib/use-popover-side";
 import { useIsTouch } from "@/lib/use-touch";
 import { buttonClasses, cn } from "@/lib/utils";
@@ -59,7 +60,9 @@ export function TimePicker({
   const [open, setOpen] = useState(false);
   const [sheetTitle, setSheetTitle] = useState(ariaLabel);
   const touch = useIsTouch();
+  const valueId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const hourColRef = useRef<HTMLUListElement>(null);
   const minuteColRef = useRef<HTMLUListElement>(null);
   // The popover is ~200px; open it upward when the field is near the bottom
@@ -71,26 +74,7 @@ export function TimePicker({
     return ["", ""];
   }, [value]);
 
-  // Popover dismissal only. The sheet has its own and portals out of rootRef.
-  useEffect(() => {
-    if (!open || touch) return;
-    function onDown(e: MouseEvent | TouchEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, touch]);
+  usePopoverDismiss(open && !touch, rootRef, triggerRef, () => setOpen(false));
 
   // Bring the current hour/minute to the middle of each column on open,
   // scrolling the columns only.
@@ -180,6 +164,7 @@ export function TimePicker({
           it is a 44px square at the end of the field. */}
       <div className="relative">
         <button
+          ref={triggerRef}
           type="button"
           id={id}
           disabled={disabled}
@@ -187,6 +172,7 @@ export function TimePicker({
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={ariaLabel}
+          aria-describedby={valueId}
           className={cn(
             "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-raised px-3 text-left text-sm transition-colors duration-150",
             "hover:border-line-strong disabled:pointer-events-none disabled:opacity-50",
@@ -197,7 +183,9 @@ export function TimePicker({
         >
           <span className="flex items-center gap-2">
             <Clock className="size-3.5 shrink-0 text-faint" aria-hidden />
-            <span className="truncate tabular-nums">{value || placeholder}</span>
+            <span id={valueId} className="truncate tabular-nums">
+              {value || placeholder}
+            </span>
           </span>
           {showClear && <span className="size-3.5 shrink-0 touch:hidden" aria-hidden />}
         </button>
@@ -205,7 +193,11 @@ export function TimePicker({
           <button
             type="button"
             aria-label="Clear time"
-            onClick={() => onChange("")}
+            onClick={() => {
+              // This button unmounts with the value.
+              triggerRef.current?.focus({ preventScroll: true });
+              onChange("");
+            }}
             className={cn(
               "absolute end-[13px] top-1/2 -translate-y-1/2 text-faint transition-colors duration-150 hover:text-ink",
               "chrome touch:end-0 touch:top-0 touch:grid touch:size-11 touch:translate-y-0 touch:place-items-center touch:active:text-ink"

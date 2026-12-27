@@ -27,7 +27,7 @@ export default async function ContractPage({
   const ctx = await requireSection("management");
 
   const { data: contract } = await selectOrThrow(
-    ctx.supabase.from("contracts").select("*").eq("id", id).maybeSingle(),
+    ctx.supabase.from("contracts").select("*").eq("id", id).eq("is_demo", ctx.showcase).maybeSingle(),
     "contracts"
   );
   if (!contract) notFound();

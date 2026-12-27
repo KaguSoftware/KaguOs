@@ -6,6 +6,9 @@ import { ArrowUpRight, Plus } from "lucide-react";
 import { getSessionContext, canAccess, canWrite } from "@/lib/data/session";
 import { getAudienceRoster, getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
+import { isTeamMember } from "@/lib/agreed/access";
+import { isFinanceMember } from "@/lib/fin/access";
+import { getAttention } from "@/lib/agreed/data";
 import { getActivity } from "@/lib/data/activity";
 import { PageHeader } from "@/components/shell/page-header";
 import { istanbulGreeting } from "@/lib/greeting";
@@ -15,7 +18,6 @@ import { ActivityFeed } from "@/components/shell/activity-feed";
 import { Pinboard } from "@/components/shell/pinboard";
 import { PrefetchHeavy } from "@/components/shell/prefetch-heavy";
 import { ShowcaseToggle } from "@/components/shell/showcase";
-import { formatTRY, isActiveRecurring, monthlyAmount, toTRY, type FxRates } from "@/lib/finance";
 import { addDays, cn, todayInIstanbul } from "@/lib/utils";
 import { accentForSection, accentMix, accentVar } from "@/lib/section-accent";
 import {
@@ -128,25 +130,25 @@ export default async function DashboardPage() {
   const learnAttention = canAccess(ctx, "learn")
     ? (async () => {
         const today = todayInIstanbul();
-        const { data: sprint } = await selectOrThrow(
+        // Only sprints you joined: nobody else can tick their goals (0053).
+        const sprints = await rowsOrThrow(
           ctx.supabase
             .from("sprints")
-            .select("id, title, ends_on")
+            .select("id, sprint_participants!inner(user_id)")
+            .eq("sprint_participants.user_id", ctx.userId)
             .eq("is_demo", ctx.showcase)
             .lte("starts_on", today)
             .gte("ends_on", today)
-            .order("ends_on", { ascending: true })
-            .limit(1)
-            .maybeSingle(),
-          "active sprint"
+            .order("ends_on", { ascending: true }),
+          "my active sprints"
         );
-        if (!sprint) return null;
+        if (sprints.length === 0) return null;
         const [goals, mine] = await Promise.all([
           rowsOrThrow(
             ctx.supabase
               .from("sprint_goals")
-              .select("id")
-              .eq("sprint_id", sprint.id)
+              .select("id, sprint_id")
+              .in("sprint_id", sprints.map((s) => s.id))
               .eq("is_demo", ctx.showcase),
             "sprint goals"
           ),
@@ -159,8 +161,12 @@ export default async function DashboardPage() {
           ),
         ]);
         const ticked = new Set(mine.map((m) => m.goal_id));
-        const left = goals.filter((g) => !ticked.has(g.id)).length;
-        return left > 0 ? { sprintId: sprint.id, left } : null;
+        // The one ending soonest that still has something to tick.
+        for (const { id } of sprints) {
+          const left = goals.filter((g) => g.sprint_id === id && !ticked.has(g.id)).length;
+          if (left > 0) return { sprintId: id, left };
+        }
+        return null;
       })()
     : null;
 
@@ -182,19 +188,23 @@ export default async function DashboardPage() {
       );
 
   // Contracts running out inside 30 days — the one management signal with a
-  // real deadline attached.
-  const contractAttention = canAccess(ctx, "management")
-    ? selectOrThrow(
-        ctx.supabase
-          .from("contracts")
-          .select("id", { count: "exact", head: true })
-          .eq("is_demo", ctx.showcase)
-          .eq("status", "active")
-          .gte("ends_on", todayInIstanbul())
-          .lte("ends_on", addDays(todayInIstanbul(), 30)),
-        "expiring contracts count"
-      )
-    : null;
+  // real deadline attached. Finance members only: the chip opens a /finance page,
+  // which 404s for everyone else, admins included.
+  const financeMember = isFinanceMember(ctx);
+  const contractAttention = financeMember.then((yes) =>
+    yes
+      ? selectOrThrow(
+          ctx.supabase
+            .from("contracts")
+            .select("id", { count: "exact", head: true })
+            .eq("is_demo", ctx.showcase)
+            .eq("status", "active")
+            .gte("ends_on", todayInIstanbul())
+            .lte("ends_on", addDays(todayInIstanbul(), 30)),
+          "expiring contracts count"
+        )
+      : null
+  );
 
   // Open company ideas you haven't voted on. Auto-promote needs EVERYONE with
   // Work access to upvote, so one person forgetting parks an idea forever —
@@ -262,23 +272,6 @@ export default async function DashboardPage() {
       })()
     : null;
 
-  const managementStats = canAccess(ctx, "management")
-    ? Promise.all([
-        selectOrThrow(
-          ctx.supabase
-            .from("recurring_items")
-            .select("*")
-            .eq("is_demo", ctx.showcase)
-            .is("canceled_on", null),
-          "recurring_items"
-        ),
-        selectOrThrow(
-          ctx.supabase.from("fx_rates").select("currency, rate_to_try"),
-          "fx_rates"
-        ),
-      ])
-    : null;
-
   const marketingStats = canAccess(ctx, "marketing")
     ? selectOrThrow(
         ctx.supabase
@@ -320,7 +313,6 @@ export default async function DashboardPage() {
     debugRes,
     workRes,
     learnRes,
-    managementRes,
     marketingRes,
     commsRes,
     activity,
@@ -328,6 +320,8 @@ export default async function DashboardPage() {
     remindersRes,
     pinsRes,
     rosterRes,
+    agreedRes,
+    inFinance,
   ] = await Promise.all([
     attentionStats,
     learnAttention,
@@ -337,7 +331,6 @@ export default async function DashboardPage() {
     debugStats,
     workStats,
     learnStats,
-    managementStats,
     marketingStats,
     commsStats,
     getActivity(ctx),
@@ -379,6 +372,9 @@ export default async function DashboardPage() {
     // belongs to what, and props reach the client for every user who renders
     // the pinboard, not just the ones who can open the composer.
     ctx.isAdmin && !ctx.showcase ? getAudienceRoster(ctx) : null,
+    // Agreed: what I promised and is late, and what waits for my answer.
+    isTeamMember(ctx).then((yes) => (yes ? getAttention(ctx, todayInIstanbul()) : null)),
+    financeMember,
   ]);
 
   // Assemble the stat row in a stable, deliberate order once the data landed.
@@ -417,27 +413,6 @@ export default async function DashboardPage() {
       href: "/learn",
       figures: [
         { value: `${active ?? 0}`, label: active === 1 ? "sprint" : "sprints" },
-      ],
-    });
-  }
-
-  if (managementRes) {
-    const [{ data: recurring }, { data: fx }] = managementRes;
-    const rates: FxRates = {};
-    for (const r of fx ?? []) rates[r.currency as "USD" | "EUR"] = Number(r.rate_to_try);
-    let net = 0;
-    for (const item of (recurring ?? []).filter(isActiveRecurring)) {
-      const v = toTRY(monthlyAmount(item), item.currency, rates);
-      if (v !== null) net += item.type === "income" ? v : -v;
-    }
-    stats.push({
-      section: "management",
-      href: "/finance",
-      figures: [
-        {
-          value: `${net >= 0 ? "+" : ""}${formatTRY(net)}`,
-          label: "recurring/mo",
-        },
       ],
     });
   }
@@ -482,6 +457,8 @@ export default async function DashboardPage() {
   const dueReminders = reminderAttentionRes?.count ?? 0;
   const expiringContracts = contractAttentionRes?.count ?? 0;
   const unvotedIdeas = voteAttentionRes ?? 0;
+  const agreedLate = agreedRes?.late ?? 0;
+  const agreedAnswer = agreedRes?.answer ?? 0;
   // The strip renders only when it has something to say. A permanent bar
   // reading all zeros is furniture, not an answer to "what needs me".
   const needsYou =
@@ -490,7 +467,9 @@ export default async function DashboardPage() {
     goalsLeft > 0 ||
     dueReminders > 0 ||
     expiringContracts > 0 ||
-    unvotedIdeas > 0;
+    unvotedIdeas > 0 ||
+    agreedLate > 0 ||
+    agreedAnswer > 0;
 
   // Quick actions — the one-click primitives, gated by what you can CHANGE, not
   // merely reach: every one of these opens a create form, and a view-only member
@@ -502,7 +481,7 @@ export default async function DashboardPage() {
     actions.push({ label: "New idea", href: "/work/ideas/new" });
     actions.push({ label: "New project", href: "/work/projects/new" });
   }
-  if (canWrite(ctx, "management")) {
+  if (inFinance) {
     actions.push({ label: "New transaction", href: "/finance/transactions/new" });
     actions.push({ label: "New contract", href: "/finance/contracts/new" });
   }
@@ -522,7 +501,7 @@ export default async function DashboardPage() {
 
   // Heavy, data-dense routes worth warming in the background from the dashboard.
   const heavyRoutes: string[] = [];
-  if (canAccess(ctx, "management")) heavyRoutes.push("/finance");
+  if (inFinance) heavyRoutes.push("/finance");
   if (canAccess(ctx, "debug")) heavyRoutes.push("/debug");
   // Messages qualifies on frequency rather than weight: it's checked many times
   // a day, and a cold open means a full presence + inbox wave before anything
@@ -593,6 +572,26 @@ export default async function DashboardPage() {
             <span className="me-1 shrink-0 text-[calc(13px*var(--text-scale,1))] font-semibold uppercase tracking-wide text-ink">
               Needs you
             </span>
+            {agreedLate > 0 && (
+              <Link
+                href="/agreed"
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-danger/30 bg-danger/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-danger transition-colors duration-150 hover:bg-danger/15"
+              >
+                <span className="font-mono font-medium">{agreedLate}</span>
+                promised and late
+                <LinkPending />
+              </Link>
+            )}
+            {agreedAnswer > 0 && (
+              <Link
+                href="/agreed"
+                className="pressable chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-amber/30 bg-amber/10 px-2 py-1 touch:min-h-11 touch:px-3.5 text-[calc(13px*var(--text-scale,1))] text-amber transition-colors duration-150 hover:bg-amber/15"
+              >
+                <span className="font-mono font-medium">{agreedAnswer}</span>
+                waiting for your yes
+                <LinkPending />
+              </Link>
+            )}
             {overdueCount > 0 && (
               <Link
                 // ⚠️ Was `?preset=mine&sort=deadline` — but there is no `preset`
@@ -685,7 +684,7 @@ export default async function DashboardPage() {
           </span>
         )}
       </div>
-      <div className="mb-6">
+      <div id="reminders" className="mb-6 scroll-mt-4">
         <Reminders reminders={reminders} members={members} meId={ctx.userId} />
       </div>
       {/* One row of numbers, not six cards. Each section is a column of

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/data/session";
-import { rowsOrThrow } from "@/lib/data/query";
 import { CreatePage } from "@/components/ui/create";
+import { getLearnRoster } from "@/app/(app)/learn/people";
 import { SprintComposer } from "@/components/learn/sprint-composer";
 
 export const metadata: Metadata = { title: "New sprint" };
@@ -9,27 +9,7 @@ export const metadata: Metadata = { title: "New sprint" };
 export default async function NewSprintPage() {
   const ctx = await requireAdmin();
 
-  const learnMembers = await rowsOrThrow(
-    ctx.supabase
-      .from("section_memberships")
-      .select("user_id, profiles(id, full_name, email)")
-      .eq("section", "learn"),
-    "section_memberships"
-  );
-
-  const members = learnMembers
-    .map((m) => {
-      const profile = m.profiles as unknown as {
-        id: string;
-        full_name: string | null;
-        email: string;
-      } | null;
-      return profile
-        ? { id: profile.id, name: profile.full_name || profile.email }
-        : null;
-    })
-    .filter((p): p is { id: string; name: string } => p !== null)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const members = (await getLearnRoster(ctx)).filter((p) => p.hasLearn);
 
   return (
     <CreatePage

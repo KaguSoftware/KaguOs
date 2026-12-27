@@ -8,6 +8,12 @@ import type { Overview } from "@/lib/fin/overview";
 
 const T12 = "text-[calc(12px*var(--text-scale,1))]";
 
+const KIND_LABEL: Record<Overview["next30"][number]["kind"], string> = {
+  invoice: "Invoice",
+  recurring: "Recurring",
+  pending: "Awaiting confirmation",
+};
+
 export function Next30Panel({ items }: { items: Overview["next30"] }) {
   return (
     <Panel>
@@ -33,7 +39,7 @@ export function Next30Panel({ items }: { items: Overview["next30"] }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-ink">{item.label}</p>
                 <p className={`tabular-nums text-faint ${T12}`}>
-                  {formatDateTR(item.date)} · {item.kind === "invoice" ? "Invoice" : "Recurring"}
+                  {formatDateTR(item.date)} · {KIND_LABEL[item.kind]}
                 </p>
               </div>
               <div className="text-right text-sm">

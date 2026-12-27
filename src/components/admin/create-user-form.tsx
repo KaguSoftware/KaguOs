@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { createUser } from "@/lib/actions/admin";
 import type { ActionResult } from "@/lib/actions/account";
 import { SubmitButton } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import {
     SECTION_LABELS,
     type ProfileKind,
 } from "@/lib/types";
+import { useFormAction } from "@/lib/use-form-action";
 import { cn } from "@/lib/utils";
 
 function ResultNote({ result }: { result: ActionResult }) {
@@ -35,14 +36,14 @@ function ResultNote({ result }: { result: ActionResult }) {
 }
 
 export function CreateUserForm({ projects }: { projects: AdminProject[] }) {
-    const [result, action] = useActionState(createUser, null);
+    const [result, form] = useFormAction(createUser);
     // The one piece of state this form needs: which half of it to show. Both
     // halves post their own names, and the server reads only the ones belonging
     // to the chosen role — so an unmounted section can't leak a grant.
     const [kind, setKind] = useState<ProfileKind>("member");
 
     return (
-        <form action={action} className="space-y-4 p-4">
+        <form {...form} className="space-y-4 p-4">
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Email" htmlFor="new-email">
                     <EmailInput

@@ -5,11 +5,13 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   Bug,
+  CalendarDays,
   Clapperboard,
   Contact,
   FlaskConical,
   FolderKanban,
   GraduationCap,
+  Handshake,
   Landmark,
   LayoutDashboard,
   Lightbulb,
@@ -25,6 +27,8 @@ import {
 import { searchContent, type SearchHit } from "@/lib/actions/search";
 import type { Section } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
+import { useEscape } from "@/lib/use-popover-dismiss";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { RiseText } from "@/components/ui/rise-text";
@@ -46,6 +50,8 @@ type Command = {
   adminOnly?: boolean;
   /** Finance v2 members only (not section/admin based). */
   financeOnly?: true;
+  /** Agreed: team_members only. */
+  teamOnly?: true;
   /** A "New …" command: needs write access to its section, not just sight of it. */
   write?: true;
   keywords?: string;
@@ -91,6 +97,11 @@ const ALL: Command[] = [
   { id: "learn", label: "Learn", hint: "Sprints & progress", href: "/learn", icon: GraduationCap, section: "learn" },
   // Management is hidden (HIDDEN_NAV): its contracts live in Finance now, and
   // its old ledger is copied into Finance. The old pages still open by URL.
+  { id: "agreed", label: "Agreed", hint: "What you owe and what was decided", href: "/agreed", icon: Handshake, teamOnly: true, keywords: "todo to-do task decision promise my page" },
+  { id: "agreed-meetings", label: "Meetings", hint: "Open one or read a past one", href: "/agreed/meetings", icon: Handshake, teamOnly: true, keywords: "call meeting notes recap" },
+  { id: "agreed-decisions", label: "Decisions", href: "/agreed/decisions", icon: Handshake, teamOnly: true, keywords: "decided agreed why" },
+  { id: "agreed-weekly", label: "Weekly call", href: "/agreed/weekly", icon: Handshake, teamOnly: true, keywords: "week standup call review" },
+  { id: "calendar", label: "Calendar", hint: "Everything with a date", href: "/calendar", icon: CalendarDays, keywords: "month week dates deadlines due" },
   { id: "finance", label: "Finance", hint: "Cash, invoices & reports", href: "/finance", icon: Wallet, financeOnly: true, keywords: "money cash ledger invoice management" },
   { id: "fin-new-txn", label: "New transaction", href: "/finance/transactions/new", icon: Plus, financeOnly: true, keywords: "create add expense income money" },
   { id: "fin-contracts", label: "Contracts", hint: "Agreements and PDFs", href: "/finance/contracts", icon: Landmark, financeOnly: true, keywords: "contract agreement pdf management" },
@@ -99,10 +110,10 @@ const ALL: Command[] = [
   { id: "debug", label: "Debug", hint: "Claim-a-task board", href: "/debug", icon: Bug, section: "debug" },
   { id: "debug-new", label: "New task", href: "/debug/new", icon: Plus, write: true, section: "debug", keywords: "create add bug" },
   { id: "testing", label: "Testing", hint: "What works, what doesn't", href: "/testing", icon: FlaskConical, section: "testing", keywords: "qa check test checklist" },
-  { id: "marketing", label: "Marketing", hint: "Your video queue", href: "/marketing", icon: Megaphone, section: "marketing", keywords: "video creative client" },
-  { id: "mkt-clients", label: "Clients", hint: "Every client account", href: "/marketing/clients", icon: Megaphone, section: "marketing", keywords: "agency account" },
-  { id: "mkt-shoot-week", label: "Shoot week", hint: "What we're filming", href: "/marketing/shoot-week", icon: Megaphone, section: "marketing", keywords: "calendar shoot film" },
-  { id: "mkt-new-creative", label: "New video", href: "/marketing/new-creative", icon: Plus, write: true, section: "marketing", keywords: "create add creative shoot" },
+  { id: "marketing", label: "Marketing", hint: "Clients, posts & budget", href: "/marketing", icon: Megaphone, section: "marketing", keywords: "video creative client" },
+  { id: "mkt-clients", label: "Clients", hint: "Every client account", href: "/marketing?tab=clients", icon: Megaphone, section: "marketing", keywords: "agency account" },
+  { id: "mkt-schedule", label: "Post schedule", hint: "What's going out", href: "/marketing?tab=schedule", icon: Megaphone, section: "marketing", keywords: "marketing calendar shoot film" },
+  { id: "mkt-new-post", label: "New post", href: "/marketing/new-post", icon: Plus, write: true, section: "marketing", keywords: "create add video creative shoot" },
   { id: "mkt-new-client", label: "New client", href: "/marketing/clients/new", icon: Plus, write: true, section: "marketing", keywords: "create add account" },
   { id: "mkt-new-campaign", label: "New campaign", href: "/marketing/new-campaign", icon: Plus, write: true, section: "marketing", keywords: "create add" },
   { id: "comms", label: "Comms", hint: "Leads & clients", href: "/comms", icon: Contact, section: "comms", keywords: "crm contacts" },
@@ -118,6 +129,7 @@ export function CommandPalette({
   isAdmin,
   showcase,
   finance = false,
+  team = false,
 }: {
   sections: Section[];
   /** Sections you can CHANGE, not just see — gates the "New …" commands. */
@@ -126,6 +138,8 @@ export function CommandPalette({
   showcase: boolean;
   /** In fin_members: unlocks the Finance commands. */
   finance?: boolean;
+  /** In team_members: unlocks the Agreed commands. */
+  team?: boolean;
 }) {
   const router = useRouter();
   const touch = useIsTouch();
@@ -170,6 +184,7 @@ export function CommandPalette({
     () =>
       ALL.filter((c) => {
         if (c.financeOnly) return finance && !showcase;
+        if (c.teamOnly) return team && !showcase;
         if (c.adminOnly) return isAdmin;
         // A "New …" command that lands on a form the user can't submit is worse
         // than a missing one, so those need the write tier (0053).
@@ -178,7 +193,7 @@ export function CommandPalette({
         if (c.section) return isAdmin || sections.includes(c.section);
         return true;
       }),
-    [sections, writeSections, isAdmin, finance, showcase]
+    [sections, writeSections, isAdmin, finance, team, showcase]
   );
 
   // Nav actions as unified Items (always shown).
@@ -289,7 +304,6 @@ export function CommandPalette({
         if (latest.current.open) setOpen(false);
         else latest.current.show();
       }
-      if (e.key === "Escape") setOpen(false);
     }
     function onOpen() {
       latest.current.show();
@@ -306,6 +320,9 @@ export function CommandPalette({
   // way the page behind must not scroll under it (and on iOS only a
   // position-fixed body lock holds).
   useScrollLock(open);
+  useEscape(open, () => setOpen(false));
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, open);
 
   // Reset the highlight to the first hit whenever the query changes. During
   // render, not in an effect: an effect would paint one frame with the old
@@ -342,7 +359,10 @@ export function CommandPalette({
    */
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[max(1rem,min(12vh,12dvh))] max-md:items-stretch max-md:bg-bg max-md:p-0"
+      ref={dialogRef}
+      tabIndex={-1}
+      data-no-ring
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 outline-none px-4 pt-[max(1rem,min(12vh,12dvh))] max-md:items-stretch max-md:bg-bg max-md:p-0"
       onMouseDown={() => setOpen(false)}
       role="dialog"
       aria-modal="true"

@@ -37,7 +37,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       loadTaggedTransactions(ctx.supabase),
       loadCategories(ctx.supabase),
       loadSettings(ctx.supabase),
-      rowsOrThrow(ctx.supabase.from("clients").select("id, name").order("name"), "clients"),
+      rowsOrThrow(ctx.supabase.from("clients").select("id, name").eq("is_demo", ctx.showcase).order("name"), "clients"),
     ]);
 
   const cp = counterparties.find((c) => c.id === id);

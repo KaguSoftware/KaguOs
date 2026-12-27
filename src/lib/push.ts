@@ -1,4 +1,5 @@
 import "server-only";
+import { isReviewAccount } from "@/lib/data/session";
 import { createServiceClient } from "@/lib/supabase/service";
 
 /**
@@ -11,7 +12,8 @@ import { createServiceClient } from "@/lib/supabase/service";
  * have no tokens, so this is a no-op for them.
  *
  * Reads other users' tokens, which RLS forbids, so it uses the service-role
- * client. Callers have already decided WHO to notify; this only delivers.
+ * client. Callers have already decided WHO to notify; this only delivers, except
+ * to a phone that is showing the demo: a real title must not appear over it.
  */
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -30,6 +32,14 @@ export type PushPayload = {
   threadId?: string;
 };
 
+/** Expo is a third party; a stalled connection must not hold the invocation. */
+const TIMEOUT_MS = 10_000;
+
+type TokenRow = {
+  token: string;
+  profiles: { email: string; showcase_mode: boolean | null } | null;
+};
+
 type ExpoTicket = { status: "ok" | "error"; details?: { error?: string } };
 
 export async function sendPush(userIds: string[], payload: PushPayload): Promise<void> {
@@ -38,11 +48,17 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
 
   try {
     const service = createServiceClient();
-    const { data: rows } = await service
+    const { data, error } = await service
       .from("push_tokens")
-      .select("token")
+      .select("token, profiles(email, showcase_mode)")
       .in("user_id", ids);
-    const tokens = (rows ?? []).map((r) => r.token as string);
+    if (error) {
+      console.error("sendPush: read tokens", error.code);
+      return;
+    }
+    const tokens = ((data ?? []) as unknown as TokenRow[])
+      .filter((r) => r.profiles && !r.profiles.showcase_mode && !isReviewAccount(r.profiles.email))
+      .map((r) => r.token);
     if (tokens.length === 0) return;
 
     const messages = tokens.map((to) => ({
@@ -69,25 +85,34 @@ export async function sendPush(userIds: string[], payload: PushPayload): Promise
     const dead: string[] = [];
     for (let i = 0; i < messages.length; i += BATCH) {
       const chunk = messages.slice(i, i + BATCH);
-      const res = await fetch(EXPO_PUSH_URL, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(chunk),
-      });
-      if (!res.ok) continue;
-      const json = (await res.json()) as { data?: ExpoTicket[] };
-      json.data?.forEach((ticket, j) => {
-        if (ticket.status === "error" && ticket.details?.error === "DeviceNotRegistered") {
-          dead.push(chunk[j].to);
+      try {
+        const res = await fetch(EXPO_PUSH_URL, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(chunk),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          console.error("sendPush: Expo answered", res.status);
+          continue;
         }
-      });
+        const json = (await res.json()) as { data?: ExpoTicket[] };
+        json.data?.forEach((ticket, j) => {
+          if (ticket.status === "error" && ticket.details?.error === "DeviceNotRegistered") {
+            dead.push(chunk[j].to);
+          }
+        });
+      } catch (e) {
+        console.error("sendPush: batch failed", e instanceof Error ? e.name : "unknown");
+      }
     }
 
     // App uninstalled or token rotated — stop sending to it.
     if (dead.length > 0) {
       await service.from("push_tokens").delete().in("token", dead);
     }
-  } catch {
-    /* push is best-effort — never fail the caller */
+  } catch (e) {
+    // Best-effort: never fail the caller. The name only, never tokens.
+    console.error("sendPush", e instanceof Error ? e.name : "unknown");
   }
 }

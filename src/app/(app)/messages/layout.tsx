@@ -15,14 +15,13 @@ import type { Message } from "@/lib/types";
 /** One line of preview — who said it isn't needed when it's you. */
 function preview(m: Message, meId: string) {
   const mine = m.sender_id === meId ? "You: " : "";
-  // An image-only message has an empty body, so this used to render a blank
-  // preview (and a blank toast) — the row looked like it had no message at all.
-  // A task card can travel alone too (task_id is a real column, so it's on the
-  // inbox rows even though the card itself is only hydrated in the thread).
-  const body =
-    m.body ||
-    (m.images?.length ? "Sent an image" : m.task_id ? "Shared a task" : "");
-  return `${mine}${body}`;
+  // Inbox rows don't carry `images`, and don't need to: only a task card or an
+  // image can travel without words, and task_id says which. Same rule as
+  // chat-alerts.ts.
+  const body = m.body || (m.task_id ? "Shared a task" : "Sent an image");
+  // Isolated (FSI…PDI), so "You: " doesn't set the direction of an Arabic or
+  // Persian line after it.
+  return mine ? `${mine}\u2068${body}\u2069` : body;
 }
 
 /**

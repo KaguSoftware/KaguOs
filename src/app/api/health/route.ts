@@ -25,6 +25,7 @@ export async function GET() {
     const { error } = await createServiceClient()
       .from("profiles")
       .select("id", { head: true })
+      .eq("kind", "member")
       .limit(1)
       .abortSignal(AbortSignal.timeout(DB_TIMEOUT_MS));
     if (error) console.error("[health] db check failed:", error.code ?? "unknown");

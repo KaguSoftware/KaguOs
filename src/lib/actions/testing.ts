@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { blockIfReadOnly, requireSection } from "@/lib/data/session";
+import { allRowsOrThrow } from "@/lib/data/query";
 import { notifySection } from "@/lib/actions/notify";
 import {
   formatGroup,
@@ -20,6 +21,12 @@ import type {
   TestEnvironment,
   TestOutcome,
 } from "@/lib/types";
+
+/*
+ * The actions on ONE check don't revalidate /testing: the board patches its own
+ * row and realtime tells everyone else (useLiveCases). Revalidating would resend
+ * the whole list, thousands of rows, on every click.
+ */
 
 const OUTCOMES: TestOutcome[] = ["pass", "fail", "blocked"];
 const ENVS: TestEnvironment[] = ["prod", "staging", "local"];
@@ -113,7 +120,6 @@ export async function updateCase(
     .eq("id", caseId);
   if (error) return { ok: false, message: groupError(error.message) };
 
-  revalidatePath("/testing");
   return { ok: true, message: "Saved." };
 }
 
@@ -132,29 +138,35 @@ export async function resetCase(caseId: string): Promise<ActionResult> {
     .eq("id", caseId);
   if (error) return { ok: false, message: error.message };
 
-  revalidatePath("/testing");
   return { ok: true, message: "Back to untested." };
 }
 
-/** Every check of a project in `group` or beneath it. */
+/**
+ * Every check of a project in `group` or beneath it. Paged: a project can hold
+ * thousands of checks, and one response stops at 1000 without saying so.
+ */
 async function casesInGroup(
   ctx: Awaited<ReturnType<typeof requireSection>>,
   projectId: string,
   group: string
 ) {
-  const { data, error } = await ctx.supabase
-    .from("test_cases")
-    .select("id, area, status")
-    .eq("project_id", projectId)
-    .not("area", "is", null);
-  if (error) return { error: error.message, rows: [] };
-  return {
-    error: null,
-    rows: (data ?? []).filter((c) => isInGroup(c.area, group)) as Pick<
-      TestCase,
-      "id" | "area" | "status"
-    >[],
-  };
+  type Row = Pick<TestCase, "id" | "status"> & { area: string };
+  try {
+    const rows = await allRowsOrThrow<Row>(
+      (from, to) =>
+        ctx.supabase
+          .from("test_cases")
+          .select("id, area, status", { count: "exact" })
+          .eq("project_id", projectId)
+          .not("area", "is", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "test_cases"
+    );
+    return { error: null, rows: rows.filter((c) => isInGroup(c.area, group)) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't read that group.", rows: [] };
+  }
 }
 
 /**
@@ -189,7 +201,7 @@ export async function renameGroup(
   for (const c of rows) {
     const next = [...toParts, ...groupSegments(c.area).slice(fromParts.length)].join(GROUP_SEP);
     if (next.length > MAX_GROUP_LENGTH) return { ok: false, message: GROUP_TOO_LONG };
-    moves.set(c.area as string, next);
+    moves.set(c.area, next);
   }
   const results = await Promise.all(
     [...moves].map(([oldArea, newArea]) =>
@@ -218,19 +230,28 @@ export async function resetGroup(projectId: string, group: string): Promise<Acti
 
   const { rows, error } = await casesInGroup(ctx, projectId, group);
   if (error) return { ok: false, message: error };
-  const ids = rows.filter((c) => c.status !== "untested").map((c) => c.id);
-  if (ids.length === 0) return { ok: true, message: "Already all untested." };
+  const tested = rows.filter((c) => c.status !== "untested");
+  if (tested.length === 0) return { ok: true, message: "Already all untested." };
 
-  const { error: updateError } = await ctx.supabase
-    .from("test_cases")
-    .update({ status: "untested" })
-    .in("id", ids);
-  if (updateError) return { ok: false, message: updateError.message };
+  // One update per distinct path, as in renameGroup: hundreds of ids in one
+  // filter would make a URL too long to send.
+  const results = await Promise.all(
+    [...new Set(tested.map((c) => c.area))].map((area) =>
+      ctx.supabase
+        .from("test_cases")
+        .update({ status: "untested" })
+        .eq("project_id", projectId)
+        .eq("area", area)
+        .neq("status", "untested")
+    )
+  );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) return { ok: false, message: failed.error.message };
 
   revalidatePath("/testing");
   return {
     ok: true,
-    message: `${ids.length} check${ids.length === 1 ? "" : "s"} back to untested.`,
+    message: `${tested.length} check${tested.length === 1 ? "" : "s"} back to untested.`,
   };
 }
 
@@ -257,7 +278,6 @@ export async function deleteCase(caseId: string): Promise<ActionResult> {
     return { ok: false, message: "Only whoever added it (or an admin) can delete it." };
   }
 
-  revalidatePath("/testing");
   return { ok: true, message: "Check deleted." };
 }
 
@@ -337,7 +357,6 @@ export async function recordResult(
     });
   }
 
-  revalidatePath("/testing");
   if (input.status === "fail") revalidatePath("/debug");
 
   const message =

@@ -11,6 +11,7 @@ import {
   buildBundle,
   exportFilename,
   exportTables,
+  standingAnswers,
   tableCsv,
 } from "@/lib/intake-export";
 import type { IntakePack } from "@/lib/data/intake";
@@ -67,9 +68,8 @@ export function IntakeExport({
   );
 
   const answered = useMemo(
-    () =>
-      Object.values(pack.answers).filter((value) => value.trim() !== "").length,
-    [pack.answers]
+    () => standingAnswers(pack.pack, pack.answers).length,
+    [pack.pack, pack.answers]
   );
 
   const filledTables = tables.filter((table) => table.count > 0);

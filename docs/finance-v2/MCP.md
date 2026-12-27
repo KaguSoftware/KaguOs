@@ -17,8 +17,8 @@ Production (Vercel project `kagu-os`). Without a key it answers 401 with a
 ## 1. Create an API key in KaguOS
 
 1. Sign in as a finance member (only the people in `fin_members` see Finance).
-2. Open **Finance > Settings > API keys** (`/finance/settings/api-keys`).
-3. Name it (for example "Claude"), pick scopes, create. The key (`kfin_...`) is shown
+2. Open **Admin > API** (`/admin/api`). Keys also open the rest of the platform: see [docs/api/README.md](../api/README.md).
+3. Name it (for example "Claude"), pick scopes, create. The key (`kagu_...`; older ones start with `kfin_` and keep working) is shown
    **once**. Copy it now; only its SHA-256 is stored.
    - `finance:read`: all read tools.
    - `finance:write`: the write tools (they still preview unless `confirm=true`).

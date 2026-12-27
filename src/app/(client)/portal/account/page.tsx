@@ -83,6 +83,7 @@ export default async function PortalAccountPage() {
           <PanelHeader title={t.accountPassword} />
           <PasswordForm
             labels={{
+              currentPassword: t.accountCurrentPassword,
               newPassword: t.accountNewPassword,
               repeat: t.accountRepeatPassword,
               submit: t.accountChangePassword,

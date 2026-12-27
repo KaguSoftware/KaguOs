@@ -25,9 +25,15 @@ import type { CommsMeeting, CommsNote, MembersMap } from "@/lib/types";
 export function MeetingList({
   meetings,
   members,
+  meId,
+  isAdmin,
+  canWrite,
 }: {
   meetings: CommsMeeting[];
   members: MembersMap;
+  meId: string;
+  isAdmin: boolean;
+  canWrite: boolean;
 }) {
   const { run } = useAction();
   const [items, setItems] = useState(meetings);
@@ -48,10 +54,12 @@ export function MeetingList({
           title="No meetings recorded"
           hint="Write down what was discussed and decided, so the next person asking doesn't have to reconstruct it."
           action={
-            <LinkButton href="/comms/meetings/new">
-              <Plus className="size-3.5" aria-hidden />
-              Record a meeting
-            </LinkButton>
+            canWrite && (
+              <LinkButton href="/comms/meetings/new">
+                <Plus className="size-3.5" aria-hidden />
+                Record a meeting
+              </LinkButton>
+            )
           }
         />
       </div>
@@ -110,30 +118,34 @@ export function MeetingList({
                     {m.notes || "No notes."}
                   </p>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <LinkButton
-                      href={`/comms/meetings/${m.id}`}
-                      variant="ghost"
-                      size="sm"
-                    >
-                      Edit
-                    </LinkButton>
-                    <ConfirmButton
-                      size="sm"
-                      confirmLabel="Delete?"
-                      sheetTitle={`Delete “${m.title}”?`}
-                      sheetMessage="The meeting and its notes go for everyone."
-                      onConfirm={() => {
-                        const before = items;
-                        setItems((prev) => prev.filter((i) => i.id !== m.id));
-                        run(() => deleteMeeting(m.id), {
-                          rollback: () => setItems(before),
-                          success: "Meeting removed.",
-                        });
-                      }}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden />
-                      Delete
-                    </ConfirmButton>
+                    {canWrite && (
+                      <LinkButton
+                        href={`/comms/meetings/${m.id}`}
+                        variant="ghost"
+                        size="sm"
+                      >
+                        Edit
+                      </LinkButton>
+                    )}
+                    {canWrite && (isAdmin || m.created_by === meId) && (
+                      <ConfirmButton
+                        size="sm"
+                        confirmLabel="Delete?"
+                        sheetTitle={`Delete “${m.title}”?`}
+                        sheetMessage="The meeting and its notes go for everyone."
+                        onConfirm={() => {
+                          const before = items;
+                          setItems((prev) => prev.filter((i) => i.id !== m.id));
+                          run(() => deleteMeeting(m.id), {
+                            rollback: () => setItems(before),
+                            success: "Meeting removed.",
+                          });
+                        }}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                        Delete
+                      </ConfirmButton>
+                    )}
                   </div>
                 </div>
               )}
@@ -157,10 +169,14 @@ export function NoteList({
   notes,
   members,
   meId,
+  isAdmin,
+  canWrite,
 }: {
   notes: CommsNote[];
   members: MembersMap;
   meId: string;
+  isAdmin: boolean;
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const { run } = useAction();
@@ -184,7 +200,11 @@ export function NoteList({
     const text = draft.trim();
     if (!text) return;
     setDraft("");
-    run(() => addNote(text), { onSuccess: () => router.refresh() });
+    run(() => addNote(text), {
+      // Give the words back, unless they've already started the next note.
+      rollback: () => setDraft((d) => d || text),
+      onSuccess: () => router.refresh(),
+    });
   }
 
   function togglePin(note: CommsNote) {
@@ -209,33 +229,35 @@ export function NoteList({
 
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-        className="flex flex-col gap-2 border-b border-line px-4 py-2.5 sm:flex-row sm:items-center"
-      >
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Something worth remembering later…"
-          maxLength={2000}
-          aria-label="New note"
-          enterKeyHint="done"
-          className="h-8 w-full min-w-0 touch:h-11 sm:w-auto sm:flex-1"
-        />
-        <Button
-          type="submit"
-          size="sm"
-          variant="outline"
-          className="shrink-0"
-          disabled={!draft.trim()}
+      {canWrite && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+          className="flex flex-col gap-2 border-b border-line px-4 py-2.5 sm:flex-row sm:items-center"
         >
-          <Plus className="size-3.5" aria-hidden />
-          Note it
-        </Button>
-      </form>
+          <Input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Something worth remembering later…"
+            maxLength={2000}
+            aria-label="New note"
+            enterKeyHint="done"
+            className="h-8 w-full min-w-0 touch:h-11 sm:w-auto sm:flex-1"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            disabled={!draft.trim()}
+          >
+            <Plus className="size-3.5" aria-hidden />
+            Note it
+          </Button>
+        </form>
+      )}
 
       {sorted.length === 0 ? (
         <p className="px-4 py-6 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
@@ -249,6 +271,7 @@ export function NoteList({
               <li key={note.id} className="group flex items-start gap-2.5 px-4 py-2.5">
                 <button
                   type="button"
+                  disabled={!canWrite}
                   onClick={() => togglePin(note)}
                   aria-pressed={note.pinned}
                   aria-label={note.pinned ? "Unpin note" : "Pin note"}
@@ -257,7 +280,8 @@ export function NoteList({
                     "-my-1.5 size-8 touch:size-11",
                     note.pinned
                       ? "text-primary-dim"
-                      : "text-faint/50 hover:text-muted"
+                      : "text-faint/50 enabled:hover:text-muted",
+                    !canWrite && (note.pinned ? "pointer-events-none" : "invisible")
                   )}
                 >
                   <Pin
@@ -278,17 +302,19 @@ export function NoteList({
                     · {formatRelative(note.created_at)}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => remove(note)}
-                  aria-label="Remove note"
-                  className={cn(
-                    "pressable chrome -my-1.5 grid shrink-0 place-items-center text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100",
-                    iconButtonSize
-                  )}
-                >
-                  <X className="size-3.5" aria-hidden />
-                </button>
+                {canWrite && (isAdmin || note.created_by === meId) && (
+                  <button
+                    type="button"
+                    onClick={() => remove(note)}
+                    aria-label="Remove note"
+                    className={cn(
+                      "pressable chrome -my-1.5 grid shrink-0 place-items-center text-faint opacity-0 transition-opacity duration-150 hover:text-danger group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100",
+                      iconButtonSize
+                    )}
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                )}
               </li>
             );
           })}

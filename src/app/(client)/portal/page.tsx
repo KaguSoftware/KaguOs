@@ -339,15 +339,18 @@ export default async function PortalDashboardPage() {
                   </div>
                 )}
 
-                {/* Three small text links; on touch each is 44px tall (they
+                {/* Small text links; on touch each is 44px tall (they
                     sit on one line, so the row grows instead of overlapping). */}
                 <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider rtl:font-sans rtl:normal-case rtl:tracking-normal touch:mt-2 touch:gap-y-0">
-                  <Link
-                    href={`/portal/inputs/${entry.project.id}`}
-                    className="chrome pressable text-faint transition-colors duration-150 hover:text-ink touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center"
-                  >
-                    {t.navInputs}
-                  </Link>
+                  {/* Without a pack the inputs page is a 404. */}
+                  {entry.hasPack && (
+                    <Link
+                      href={`/portal/inputs/${entry.project.id}`}
+                      className="chrome pressable text-faint transition-colors duration-150 hover:text-ink touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center"
+                    >
+                      {t.navInputs}
+                    </Link>
+                  )}
                   <Link
                     href="/portal/progress"
                     className="chrome pressable text-faint transition-colors duration-150 hover:text-ink touch:inline-flex touch:min-h-11 touch:min-w-11 touch:items-center touch:justify-center"

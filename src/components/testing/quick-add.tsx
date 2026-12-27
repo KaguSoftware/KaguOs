@@ -7,6 +7,7 @@ import { isTouchDevice } from "@/lib/use-touch";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { useAttempt } from "@/components/testing/use-attempt";
 
 /**
  * Paste a list, get a checklist. Opened from the toolbar it adds to the
@@ -25,6 +26,7 @@ export function QuickAdd({
   onClose: () => void;
 }) {
   const toast = useToast();
+  const attempt = useAttempt();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   // Desktop opens ready to paste; a phone shouldn't raise the keyboard until
@@ -37,12 +39,9 @@ export function QuickAdd({
   async function submit() {
     if (!draft.trim() || busy) return;
     setBusy(true);
-    const res = await quickAddCases(projectId, draft, base);
+    const res = await attempt(() => quickAddCases(projectId, draft, base));
     setBusy(false);
-    if (!res.ok) {
-      toast.error(res.message);
-      return;
-    }
+    if (!res) return;
     toast.success(res.message);
     setDraft("");
     onClose();

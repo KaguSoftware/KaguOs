@@ -10,12 +10,15 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import type { ActionResult } from "@/lib/actions/account";
 import { Button, SubmitButton } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { isTextField, useDialogFocus } from "@/lib/use-dialog-focus";
+import { submitKeepingFields } from "@/lib/use-form-action";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { isTouchDevice } from "@/lib/use-touch";
 import { CURRENT_ACCENT } from "@/lib/section-accent";
@@ -132,16 +135,11 @@ function useNoAutoFocusOnTouch(ref: RefObject<HTMLElement | null>, active: boole
   }, [active, ref]);
 }
 
-function isTextField(el: HTMLElement) {
-  if (el instanceof HTMLTextAreaElement || el.isContentEditable) return true;
-  if (!(el instanceof HTMLInputElement)) return false;
-  return !["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image", "hidden"].includes(el.type);
-}
-
 /**
  * The one way to add things in KaguOs: a spacious, focused create surface.
  * No required fields — on submit, empty fields are listed in a confirm step
- * ("Title and Details are empty. Submit anyway?").
+ * ("Title and Details are empty. Submit anyway?"). If the server refuses the
+ * submit, everything typed stays in the fields.
  *
  * Inside a CreatePage or CreateOverlay its submit row pins to the bottom on a
  * phone (see the top of this file); used anywhere else it's unchanged.
@@ -169,6 +167,8 @@ export function CreateForm({
   const [emptyWarning, setEmptyWarning] = useState<string[] | null>(null);
   const confirmedRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const anywayRef = useRef<HTMLButtonElement>(null);
   const toast = useToast();
   const seen = useRef<ActionResult>(null);
 
@@ -192,14 +192,23 @@ export function CreateForm({
       onDone?.(result);
     } else {
       toast.error(result.message);
+      // The pressed button was disabled or replaced while the submit ran, which
+      // drops focus to <body>. Hand it back, unless it has moved on since.
+      if (document.activeElement === document.body) {
+        submitRef.current?.focus({ preventScroll: true });
+      }
     }
   }, [result, onDone, toast]);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (confirmedRef.current) {
       confirmedRef.current = false;
+      submitKeepingFields(event, formAction);
+      // Not flushSync: React still reads the pressed button after this handler
+      // (new FormData(form, submitter)), which throws once it has unmounted,
+      // and the pending state would be lost with it.
       setEmptyWarning(null);
-      return; // proceed with the server action
+      return;
     }
     const data = new FormData(event.currentTarget);
     const empties = Object.entries(fieldLabels)
@@ -211,8 +220,19 @@ export function CreateForm({
       .map(([, label]) => label);
     if (empties.length > 0) {
       event.preventDefault();
-      setEmptyWarning(empties);
+      // The warning replaces the button that was just pressed, so focus has to
+      // move with it, or it falls to <body>.
+      flushSync(() => setEmptyWarning(empties));
+      anywayRef.current?.focus();
+      return;
     }
+    submitKeepingFields(event, formAction);
+  }
+
+  /** Put the submit row back, with focus on it: the pressed button unmounts. */
+  function keepEditing() {
+    flushSync(() => setEmptyWarning(null));
+    submitRef.current?.focus();
   }
 
   const warningText =
@@ -241,13 +261,21 @@ export function CreateForm({
       >
         {warningText ? (
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber/30 bg-amber/10 px-3 py-2.5">
-            <p className="text-[calc(13px*var(--text-scale,1))] text-amber">{warningText}</p>
+            <p role="alert" className="text-[calc(13px*var(--text-scale,1))] text-amber">
+              {warningText}
+            </p>
             <div className={cn("flex gap-2", pinned && "max-md:w-full")}>
               <Button
+                ref={anywayRef}
                 type="submit"
                 variant="primary"
                 size="sm"
                 className={cn(pinned && "max-md:min-h-11 max-md:flex-1 max-md:text-base")}
+                onKeyDown={(event) => {
+                  // The Enter that brought the warning up is still held down:
+                  // its repeats must not answer the question.
+                  if (event.repeat) event.preventDefault();
+                }}
                 onClick={() => {
                   // No state change here — a re-render before the submit event
                   // would swallow the click. handleSubmit clears the warning.
@@ -261,7 +289,7 @@ export function CreateForm({
                 variant="ghost"
                 size="sm"
                 className={cn(pinned && "max-md:min-h-11 max-md:flex-1 max-md:text-base")}
-                onClick={() => setEmptyWarning(null)}
+                onClick={keepEditing}
               >
                 Keep editing
               </Button>
@@ -270,6 +298,7 @@ export function CreateForm({
         ) : (
           <div className="flex items-center gap-3">
             <SubmitButton
+              ref={submitRef}
               className={cn(pinned && "max-md:min-h-[50px] max-md:flex-1 max-md:text-base")}
             >
               {submitLabel}
@@ -364,7 +393,8 @@ export function CreatePage({
  *
  * On a phone: a sticky top bar with Cancel and the title, the 16px gutter,
  * and a CreateForm inside pins its submit button to the bottom above the home
- * indicator; see the top of this file. The page behind is scroll-locked.
+ * indicator; see the top of this file. The page behind is scroll-locked, Tab
+ * stays inside, and closing gives focus back to whatever opened it.
  */
 export function CreateOverlay({
   title,
@@ -389,11 +419,13 @@ export function CreateOverlay({
   const rootRef = useRef<HTMLDivElement>(null);
   useScrollLock(open);
   useNoAutoFocusOnTouch(rootRef, open);
+  useDialogFocus(rootRef, open);
 
   useEffect(() => {
     if (!open) return;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      // Already used by something on top (a sheet, an open picker): not ours.
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -408,7 +440,9 @@ export function CreateOverlay({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-bg pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] max-md:pb-0 max-md:pt-0"
+        tabIndex={-1}
+        data-no-ring
+        className="fixed inset-0 z-40 overflow-y-auto outline-none overscroll-contain bg-bg pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] max-md:pb-0 max-md:pt-0"
       >
         {/* Phone top bar. It carries the top inset itself, so its material
             runs up under the status bar like the nav bar's. */}

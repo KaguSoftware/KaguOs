@@ -8,18 +8,28 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
-import { addSecret, deleteSecret } from "@/lib/actions/secrets";
+import { addSecret, deleteSecret, updateSecret } from "@/lib/actions/secrets";
 import { Button, ConfirmButton } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { useAction } from "@/lib/use-action";
 import { useToast } from "@/components/ui/toast";
 import { useDesktopFocus } from "@/components/work/desktop-focus";
 import { cn } from "@/lib/utils";
 import type { ProjectSecret } from "@/lib/types";
+
+/**
+ * Where a saved address leads. "vercel.com" on its own would open inside
+ * KaguOs; an address that isn't for a browser (postgres://…) gets no link.
+ */
+function hrefOf(url: string): string | null {
+  if (/^https?:\/\//i.test(url)) return url;
+  return url.includes("://") ? null : `https://${url}`;
+}
 
 export function ProjectSecrets({
   projectId,
@@ -52,7 +62,8 @@ export function ProjectSecrets({
         </p>
 
         {adding && (
-          <AddSecretForm
+          <SecretForm
+            className="mb-4"
             projectId={projectId}
             onDone={() => setAdding(false)}
           />
@@ -74,11 +85,16 @@ export function ProjectSecrets({
   );
 }
 
-function AddSecretForm({
+/** Adds a credential, or edits the one it is given. */
+function SecretForm({
   projectId,
+  secret,
+  className,
   onDone,
 }: {
   projectId: string;
+  secret?: ProjectSecret;
+  className?: string;
   onDone: () => void;
 }) {
   const router = useRouter();
@@ -87,11 +103,11 @@ function AddSecretForm({
 
   return (
     <form
-      className="mb-4 space-y-2 rounded-md border border-line bg-surface p-3"
+      className={cn("space-y-2 rounded-md border border-line bg-surface p-3", className)}
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
-        run(() => addSecret(projectId, fd), {
+        run(() => (secret ? updateSecret(secret.id, projectId, fd) : addSecret(projectId, fd)), {
           success: "Credential saved.",
           onSuccess: () => {
             onDone();
@@ -100,13 +116,12 @@ function AddSecretForm({
         });
       }}
     >
-      <Input ref={labelRef} name="label" placeholder="Label (e.g. Supabase, Vercel)" maxLength={120} />
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Input name="username" placeholder="Email / username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-        <Input name="secret" placeholder="Password / key" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-      </div>
-      <Input name="url" placeholder="URL (optional)" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-      <Input name="note" placeholder="Note (optional)" />
+      <Input ref={labelRef} name="label" defaultValue={secret?.label} aria-label="Label" placeholder="Label (e.g. Supabase, Vercel)" maxLength={120} />
+      <Input name="username" defaultValue={secret?.username ?? ""} aria-label="Email / username" placeholder="Email / username" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      {/* Several lines, because a private key is: a one-line field drops its line breaks. */}
+      <Textarea name="secret" defaultValue={secret?.secret ?? ""} rows={2} aria-label="Password / key" placeholder="Password / key" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="break-all font-mono" />
+      <Input name="url" defaultValue={secret?.url ?? ""} aria-label="URL" placeholder="URL (optional)" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      <Input name="note" defaultValue={secret?.note ?? ""} aria-label="Note" placeholder="Note (optional)" />
       <div className="flex justify-end gap-2 pt-1">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           Cancel
@@ -131,6 +146,7 @@ function SecretRow({
   const toast = useToast();
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   function copy(value: string) {
     navigator.clipboard?.writeText(value).then(
@@ -151,6 +167,17 @@ function SecretRow({
     "touch:-my-2.5 touch:size-11 touch:rounded-md"
   );
 
+  if (editing) {
+    return (
+      <li className="py-2.5">
+        <SecretForm projectId={projectId} secret={secret} onDone={() => setEditing(false)} />
+      </li>
+    );
+  }
+
+  const href = secret.url ? hrefOf(secret.url) : null;
+  const urlClass = cn("mt-0.5 block truncate text-xs", wrapOnPhone);
+
   return (
     <li className="flex items-start gap-3 py-2.5">
       <div className="min-w-0 flex-1">
@@ -160,7 +187,13 @@ function SecretRow({
         )}
         {secret.secret && (
           <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[calc(13px*var(--text-scale,1))] text-muted">
-            <span className={cn("truncate", wrapOnPhone)}>
+            <span
+              className={cn(
+                "truncate",
+                wrapOnPhone,
+                revealed && secret.secret.includes("\n") && "whitespace-pre-wrap break-all max-md:whitespace-pre-wrap"
+              )}
+            >
               {revealed ? secret.secret : "•".repeat(Math.min(12, secret.secret.length))}
             </span>
             <button
@@ -181,18 +214,29 @@ function SecretRow({
             </button>
           </p>
         )}
-        {secret.url && (
-          <a
-            href={secret.url}
-            target="_blank"
-            rel="noreferrer"
-            className={cn("mt-0.5 block truncate text-xs text-primary-dim underline-offset-2 hover:underline", wrapOnPhone)}
-          >
-            {secret.url}
-          </a>
-        )}
+        {secret.url &&
+          (href ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(urlClass, "text-primary-dim underline-offset-2 hover:underline")}
+            >
+              {secret.url}
+            </a>
+          ) : (
+            <p className={cn(urlClass, "text-muted")}>{secret.url}</p>
+          ))}
         {secret.note && <p className="mt-0.5 break-words text-xs text-faint">{secret.note}</p>}
       </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Edit ${secret.label}`}
+        onClick={() => setEditing(true)}
+      >
+        <Pencil className="size-3.5" aria-hidden />
+      </Button>
       <ConfirmButton
         size="sm"
         confirmLabel="Delete?"

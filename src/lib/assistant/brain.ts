@@ -84,6 +84,9 @@ function checkedBase(url: string): string {
   return parsed.origin;
 }
 
+/** Approving runs the draft before it answers, and a send can be slow. */
+const APPROVE_TIMEOUT_MS = 60_000;
+
 export type BrainClient = ReturnType<typeof createBrainClient>;
 
 export function createBrainClient(config: BrainConfig, accessToken: string) {
@@ -101,14 +104,14 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
     ...(json ? { "content-type": "application/json" } : {}),
   });
 
-  async function send(path: string, init: { method: "GET" | "POST"; body?: unknown; signal?: AbortSignal; stream?: boolean }) {
+  async function send(path: string, init: { method: "GET" | "POST"; body?: unknown; signal?: AbortSignal; stream?: boolean; timeoutMs?: number }) {
     let response: Response;
     try {
       response = await doFetch(`${base}${path}`, {
         method: init.method,
         headers: init.stream ? { ...headers(false), "content-type": "application/json" } : headers(true),
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        signal: init.signal ?? AbortSignal.timeout(timeoutMs),
+        signal: init.signal ?? AbortSignal.timeout(init.timeoutMs ?? timeoutMs),
         cache: "no-store",
         redirect: "manual",
       });
@@ -135,9 +138,14 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
     );
   }
 
-  async function json<T extends z.ZodType>(schema: T, path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<z.infer<T>> {
+  async function json<T extends z.ZodType>(schema: T, path: string, init: { method: "GET" | "POST"; body?: unknown; timeoutMs?: number }): Promise<z.infer<T>> {
     const response = await send(path, init);
-    const parsed = schema.safeParse(await response.json().catch(() => undefined));
+    const body: unknown = await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return undefined;
+      // The connection dropped or timed out halfway through the answer.
+      throw new BrainError("unreachable", "Can't reach the assistant. Is Majed's Mac awake and online?", 503);
+    });
+    const parsed = schema.safeParse(body);
     if (!parsed.success) throw new BrainError("bad_response", "The assistant gave an unexpected answer.");
     return parsed.data;
   }
@@ -199,7 +207,7 @@ export function createBrainClient(config: BrainConfig, accessToken: string) {
     },
 
     async approve(draftId: string, payloadHash: string): Promise<Draft> {
-      return (await json(DraftResponseSchema, `/v1/drafts/${id(draftId)}/approve`, { method: "POST", body: { payloadHash } })).draft;
+      return (await json(DraftResponseSchema, `/v1/drafts/${id(draftId)}/approve`, { method: "POST", body: { payloadHash }, timeoutMs: APPROVE_TIMEOUT_MS })).draft;
     },
 
     async edit(draftId: string, payload: unknown): Promise<Draft> {

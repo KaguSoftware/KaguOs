@@ -15,6 +15,7 @@ import {
   ParticipantsEditor,
   ResourcesEditor,
 } from "@/components/learn/sprint-forms";
+import { getLearnRoster } from "@/app/(app)/learn/people";
 import { StagesEditor } from "@/components/learn/stages-editor";
 import type {
   Sprint,
@@ -34,10 +35,10 @@ export default async function EditSprintPage({
   const { id } = await params;
   const ctx = await requireAdmin();
 
-  const [{ data: sprint }, resources, participants, goals, learnMembers, stages] =
+  const [{ data: sprint }, resources, participants, goals, roster, stages] =
     await Promise.all([
       selectOrThrow(
-        ctx.supabase.from("sprints").select("*").eq("id", id).maybeSingle(),
+        ctx.supabase.from("sprints").select("*").eq("id", id).eq("is_demo", ctx.showcase).maybeSingle(),
         "sprint"
       ),
       rowsOrThrow(
@@ -61,13 +62,7 @@ export default async function EditSprintPage({
           .order("created_at"),
         "sprint_goals"
       ),
-      rowsOrThrow(
-        ctx.supabase
-          .from("section_memberships")
-          .select("user_id, profiles(id, full_name, email)")
-          .eq("section", "learn"),
-        "section_memberships"
-      ),
+      getLearnRoster(ctx),
       rowsOrThrow(
         ctx.supabase
           .from("sprint_stages")
@@ -94,21 +89,10 @@ export default async function EditSprintPage({
       )
     : [];
 
-  const people = learnMembers
-    .map((m) => {
-      const profile = m.profiles as unknown as {
-        id: string;
-        full_name: string | null;
-        email: string;
-      } | null;
-      return profile
-        ? { id: profile.id, name: profile.full_name || profile.email }
-        : null;
-    })
-    .filter((p): p is { id: string; name: string } => p !== null)
-    .sort((a, b) => a.name.localeCompare(b.name));
-
   const participantIds = participants.map((p) => p.user_id);
+  // Someone who lost Learn but is still in the sprint stays listed, so they can
+  // be taken out of it.
+  const people = roster.filter((p) => p.hasLearn || participantIds.includes(p.id));
 
   return (
     <>

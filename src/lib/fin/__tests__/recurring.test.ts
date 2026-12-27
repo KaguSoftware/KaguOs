@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextOccurrence, occurrencesBetween, type RecurringShape } from "../recurring";
+import { anchorDayFor, nextOccurrence, occurrencesBetween, type RecurringShape } from "../recurring";
 
 const monthly = (next_date: string, anchor_day: number | null = null, end_date: string | null = null): RecurringShape => ({
   interval: "monthly", interval_months: 1, anchor_day, next_date, end_date,
@@ -87,5 +87,16 @@ describe("end_date", () => {
     expect(nextOccurrence(r, "2026-02-15")).toBe("2026-03-15");
     expect(nextOccurrence(r, "2026-03-15")).toBeNull();
     expect(nextOccurrence(r, "2030-01-01")).toBeNull();
+  });
+});
+
+describe("anchorDayFor", () => {
+  it("a new date moves the charge day", () => {
+    expect(anchorDayFor("2027-01-20", 5)).toBe(20);
+  });
+  it("a date still on the schedule keeps it, month end included", () => {
+    expect(anchorDayFor("2027-02-05", 5)).toBe(5);
+    expect(anchorDayFor("2027-02-28", 31)).toBe(31);
+    expect(anchorDayFor("2027-01-20", null)).toBeNull();
   });
 });

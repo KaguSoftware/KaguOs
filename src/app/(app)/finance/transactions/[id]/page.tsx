@@ -12,7 +12,8 @@ import { loadRefData } from "@/components/finance/shell/ref-data";
 import { Attachment, DetailsEditor, StatusActions } from "@/components/finance/transactions/detail-actions";
 import { formatBp, formatDateTR } from "@/lib/fin/format";
 import type { FinAuditEntry, FinTransaction } from "@/lib/fin/types";
-import { ReviewFlagBanner, type ReviewFlagView } from "@/components/finance/shell/review-flags";
+import { ReviewFlagBanner } from "@/components/finance/shell/review-flags";
+import type { ReviewFlagView } from "@/components/finance/shell/review-flag-titles";
 
 export const metadata: Metadata = { title: "Transaction" };
 

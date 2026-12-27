@@ -283,7 +283,19 @@ export async function updateTask(
   if (!title) return { ok: false, message: "A task needs a title." };
   const priority = PRIORITIES.includes(fields.priority) ? fields.priority : "medium";
 
-  const { error } = await ctx.supabase
+  // The suggestion nudge is open to the work team — same gate as createTask.
+  const maySuggest = fields.suggested_for !== undefined && canAccess(ctx, "work");
+  const suggestedFor = maySuggest ? fields.suggested_for || null : null;
+  // Read before the write: only a CHANGE of person is worth telling them about.
+  const { data: before } = suggestedFor
+    ? await ctx.supabase
+        .from("debug_tasks")
+        .select("suggested_for")
+        .eq("id", taskId)
+        .maybeSingle()
+    : { data: null };
+
+  const { data, error } = await ctx.supabase
     .from("debug_tasks")
     .update({
       title,
@@ -298,13 +310,20 @@ export async function updateTask(
       ...(fields.project_id !== undefined
         ? { project_id: fields.project_id || null }
         : {}),
-      // The suggestion nudge is open to the work team — same gate as createTask.
-      ...(fields.suggested_for !== undefined && canAccess(ctx, "work")
-        ? { suggested_for: fields.suggested_for || null }
-        : {}),
+      ...(maySuggest ? { suggested_for: suggestedFor } : {}),
     })
-    .eq("id", taskId);
+    .eq("id", taskId)
+    .select("id");
   if (error) return { ok: false, message: error.message };
+  if (!data || data.length === 0) return { ok: false, message: "That task is gone." };
+
+  if (suggestedFor && suggestedFor !== before?.suggested_for) {
+    notifyUser(ctx, suggestedFor, {
+      kind: "debug_suggested",
+      title: `You were suggested for a task: ${title}`,
+      href: "/debug",
+    });
+  }
 
   revalidatePath("/debug");
   return { ok: true, message: "Task updated." };
@@ -460,6 +479,8 @@ export type BulkResult = ActionResult & {
   changed?: number;
   /** How many were skipped because they no longer qualified. */
   skipped?: number;
+  /** Which rows changed, so the board can undo its optimistic edit on the rest. */
+  changedIds?: string[];
 };
 
 /**
@@ -579,7 +600,13 @@ export async function updateTasks(
             ? ` — ${skipped} unclaimed.`
             : ` — ${skipped} unchanged.`
       : ".";
-  return { ok: true, message: `${verb} ${changed}${tail}`, changed, skipped };
+  return {
+    ok: true,
+    message: `${verb} ${changed}${tail}`,
+    changed,
+    skipped,
+    changedIds: data.map((row) => row.id as string),
+  };
 }
 
 /**
@@ -688,21 +715,25 @@ export async function addTaskImage(input: {
     };
   }
 
-  const { error } = await ctx.supabase.from("debug_task_images").insert({
-    task_id: input.taskId,
-    file_path: input.filePath,
-    width: input.width,
-    height: input.height,
-    is_demo: ctx.showcase,
-    created_by: ctx.userId,
-  });
+  const { data: created, error } = await ctx.supabase
+    .from("debug_task_images")
+    .insert({
+      task_id: input.taskId,
+      file_path: input.filePath,
+      width: input.width,
+      height: input.height,
+      is_demo: ctx.showcase,
+      created_by: ctx.userId,
+    })
+    .select("id")
+    .single();
   if (error) {
     await ctx.supabase.storage.from("debug").remove([input.filePath]);
     return { ok: false, message: error.message };
   }
 
   if (!input.skipRevalidate) revalidatePath("/debug");
-  return { ok: true, message: "Image attached." };
+  return { ok: true, message: "Image attached.", id: created.id as string };
 }
 
 /** Delete one screenshot — the row AND the stored object, never just one. */
@@ -711,23 +742,23 @@ export async function deleteTaskImage(imageId: string): Promise<ActionResult> {
   if (stop) return stop;
   const ctx = await requireSection("debug");
 
-  // Read the path first: after the row is gone there's no way back to the object.
-  const { data: image } = await ctx.supabase
-    .from("debug_task_images")
-    .select("file_path")
-    .eq("id", imageId)
-    .maybeSingle();
-
-  const { error } = await ctx.supabase
+  const { data: removed, error } = await ctx.supabase
     .from("debug_task_images")
     .delete()
     .eq("id", imageId)
-    .select("id");
+    .select("file_path");
   if (error) return { ok: false, message: error.message };
-
-  if (image?.file_path) {
-    await ctx.supabase.storage.from("debug").remove([image.file_path]);
+  // RLS refuses by matching nothing, not with an error. The storage policy is
+  // looser than the row's, so going on here would destroy a teammate's file and
+  // leave its row behind.
+  if (!removed || removed.length === 0) {
+    return {
+      ok: false,
+      message: "Only whoever added that image (or an admin) can remove it.",
+    };
   }
+
+  await ctx.supabase.storage.from("debug").remove(removed.map((r) => r.file_path));
 
   revalidatePath("/debug");
   return { ok: true, message: "Image removed." };

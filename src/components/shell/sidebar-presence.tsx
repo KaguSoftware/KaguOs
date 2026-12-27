@@ -13,6 +13,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { ListCell, ListGroup } from "@/components/ui/list-cell";
 import { useAction } from "@/lib/use-action";
 import { useLivePresence, type LiveState } from "@/lib/use-live-presence";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useIsTouch } from "@/lib/use-touch";
 import { buttonClasses, cn, formatRelative } from "@/lib/utils";
@@ -314,7 +315,9 @@ function StatusModal({ open, me, now, pending, onSet, onClose }: EditorProps) {
   const [draft, setDraft] = useState<Draft>(baseline);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   useScrollLock(open && !touch);
+  useDialogFocus(dialogRef, open && !touch);
   useEffect(() => {
     if (!open || touch) return;
     function onKey(e: KeyboardEvent) {
@@ -694,10 +697,13 @@ function StatusModal({ open, me, now, pending, onSet, onClose }: EditorProps) {
 
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Set your status"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      tabIndex={-1}
+      data-no-ring
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 outline-none"
     >
       {/* Backdrop */}
       <button

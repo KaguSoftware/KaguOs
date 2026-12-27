@@ -56,6 +56,8 @@
    * "no colour" next to the others rather than competing with them.
    */
   --sec-dashboard: #4fd1e0;
+  --sec-agreed: #f4dc5a;
+  --sec-calendar: #ff8b5e;
   --sec-work: #f0efea;
   --sec-learn: #9b84ff;
   --sec-management: #6e93ff;

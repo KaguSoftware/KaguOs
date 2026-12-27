@@ -113,6 +113,27 @@ export function convertMinor(amountMinor: number, rate: string | number): number
 }
 
 /**
+ * What an amount FIELD holds, in minor units: parseMajor, but forgiving of what
+ * people leave behind while typing ("12.", ".5") and rounding extra decimals
+ * ("0.345") instead of refusing them. null for empty or unreadable text.
+ */
+export function parseTypedAmount(input: string): number | null {
+  const s = input.trim().replace(/^[.,](?=\d)/, "0$&").replace(/[.,]$/, "");
+  if (!s) return null;
+  try {
+    return parseMajor(s);
+  } catch {
+    const m = /^(\d+)[.,](\d{3,})$/.exec(s);
+    if (!m) return null;
+    try {
+      return bigToMinor(roundDiv(BigInt(m[1] + m[2]), BigInt("1" + "0".repeat(m[2].length - 2))));
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
  * Parse a user-typed amount into minor units. Accepts "1.234,56" (TR),
  * "1,234.56" (EN), "1234.56", "1234,56", "1234", "-12,5", "+7". When both
  * separators appear the LAST one is the decimal separator. A lone separator

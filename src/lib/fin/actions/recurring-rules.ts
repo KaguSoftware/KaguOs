@@ -6,7 +6,8 @@ import { getSessionContext } from "@/lib/data/session";
 import type { ActionResult } from "@/lib/actions/account";
 import { blockIfNotFinance } from "@/lib/fin/access";
 import { addRecurringRuleSchema, currencyCode, dateString, uuid } from "@/lib/fin/schemas";
-import { addRecurringRule } from "@/lib/fin/service";
+import { addRecurringRule, reactivationPatch, todayIstanbul } from "@/lib/fin/service";
+import type { FinRecurringRule } from "@/lib/fin/types";
 import { firstIssue, intOr, minorOrNull, opt, text } from "@/components/finance/revenue/form-utils";
 
 function ruleFields(fd: FormData) {
@@ -121,9 +122,20 @@ export async function setRecurringActive(id: string, active: boolean): Promise<A
   const stop = await blockIfNotFinance();
   if (stop) return { ok: false, message: stop.error };
   const ctx = await getSessionContext();
+  let patch: Record<string, unknown> = { active };
+  if (active) {
+    const { data, error: readError } = await ctx.supabase.from("fin_recurring_rules").select("*").eq("id", id).maybeSingle();
+    if (readError) return { ok: false, message: readError.message };
+    const rule = data as FinRecurringRule | null;
+    if (!rule) return { ok: false, message: "Unknown rule." };
+    if (rule.active) return { ok: true, message: "This rule is already active." };
+    const reactivated = reactivationPatch(rule, todayIstanbul());
+    if (!reactivated) return { ok: false, message: "This rule's end date has passed. Clear or move it, save, then reactivate." };
+    patch = reactivated;
+  }
   const { error } = await ctx.supabase
     .from("fin_recurring_rules")
-    .update({ active, source: "ui" })
+    .update({ ...patch, source: "ui" })
     .eq("id", id);
   if (error) return { ok: false, message: error.message };
   revalidatePath("/finance", "layout");

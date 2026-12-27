@@ -15,10 +15,11 @@ export const dynamic = "force-dynamic";
  */
 export default async function UrgentPage() {
   const ctx = await getSessionContext();
-  const owner = await isAssistantOwner();
+  // A demo session shows neither the owner's page nor real alerts.
+  const owner = ctx.showcase ? false : await isAssistantOwner();
   if (owner) redirect("/assistant/urgent");
 
-  const alerts = owner === null ? [] : await recentAlerts(10);
+  const alerts = owner === null || ctx.showcase ? [] : await recentAlerts(10);
   const me = ctx.profile.full_name ?? "You";
 
   return (

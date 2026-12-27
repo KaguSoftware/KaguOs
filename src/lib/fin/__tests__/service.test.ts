@@ -5,16 +5,19 @@ import {
   createDeal,
   getOrFetchRate,
   materializeRecurring,
+  reactivationPatch,
   recordInvoice,
   recordInvoicePayment,
   recordTransaction,
   reverseTransaction,
   updateDealStage,
+  updateRecurringRule,
   voidTransaction,
   type Actor,
 } from "../service";
 import type { AddRecurringRuleInput, RecordTransactionInput } from "../schemas";
 import { FakeDb } from "./fake-db";
+import { rule as ruleRow } from "./readfixtures";
 
 const U = "11111111-1111-4111-8111-111111111111";
 const ui: Actor = { userId: U, source: "ui" };
@@ -131,6 +134,13 @@ describe("FX resolution", () => {
     if (!none.ok || none.preview) throw new Error("x");
     expect(none.record).toMatchObject({ fx_source: "missing", amount_try_minor: null });
     expect(none.warnings?.length).toBe(1);
+  });
+
+  it("stops asking TCMB after the first failed fetch", async () => {
+    const down = vi.fn(async () => { throw new Error("down"); });
+    vi.stubGlobal("fetch", down);
+    expect(await getOrFetchRate(new FakeDb().asClient(), "2026-12-15", "USD", { today: "2026-12-16" })).toBeNull();
+    expect(down).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -345,5 +355,23 @@ describe("recurring", () => {
     const r = await materializeRecurring(db.asClient(), { userId: null, source: "recurring" }, "2026-12-16");
     expect(r.created).toHaveLength(2);
     expect(db.rows("fin_recurring_rules")[0].active).toBe(false);
+  });
+
+  it("moving next_date moves the charge day with it, unless one is given", async () => {
+    const db = seeded();
+    const c = await addRecurringRule(db.asClient(), ui, { ...rule, next_date: "2027-01-05" }, { confirm: true });
+    if (!c.ok || c.preview) throw new Error("x");
+    const move = { rule_id: c.ids[0], reason: "New billing day" };
+    const row = db.rows("fin_recurring_rules")[0];
+    expect((await updateRecurringRule(db.asClient(), mcp, { ...move, next_date: "2027-01-20" }, { confirm: true }, "2026-12-16")).ok).toBe(true);
+    expect(row).toMatchObject({ next_date: "2027-01-20", anchor_day: 20 });
+    expect((await updateRecurringRule(db.asClient(), mcp, { ...move, next_date: "2027-01-25", anchor_day: 3 }, { confirm: true }, "2026-12-16")).ok).toBe(true);
+    expect(row).toMatchObject({ next_date: "2027-01-25", anchor_day: 3 });
+  });
+
+  it("reactivation skips the months a rule was off", () => {
+    expect(reactivationPatch(ruleRow({ next_date: "2026-01-31" }), "2026-06-10")).toEqual({ active: true, next_date: "2026-06-30", anchor_day: 31 });
+    expect(reactivationPatch(ruleRow({ next_date: "2026-06-10" }), "2026-06-10")).toMatchObject({ next_date: "2026-06-10" });
+    expect(reactivationPatch(ruleRow({ next_date: "2026-01-10", end_date: "2026-03-01" }), "2026-06-10")).toBeNull();
   });
 });

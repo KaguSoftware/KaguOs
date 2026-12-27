@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionContext, getUserId } from "@/lib/data/session";
+import { blockIfShowcase, getSessionContext, getUserId } from "@/lib/data/session";
 import { assistantBrain } from "@/lib/assistant/access";
 import { BrainError } from "@/lib/assistant/brain";
 import type { Draft } from "@/lib/assistant/brain-api";
@@ -40,8 +40,16 @@ export async function approveDraft(draftId: string, payloadHash: string): Promis
   if (!Id.safeParse(draftId).success || !Hash.safeParse(payloadHash).success) return { ok: false, message: "That draft isn't valid." };
   try {
     const { brain } = await assistantBrain();
-    const draft = await brain.approve(draftId, payloadHash);
+    const draft = await brain.approve(draftId, payloadHash).catch(async (error: unknown) => {
+      // 503: no answer came back, but the brain may have run the draft all the same.
+      if (!(error instanceof BrainError) || error.code !== "unreachable" || error.status !== 503) throw error;
+      return brain.draft(draftId).catch(() => null);
+    });
     revalidatePath("/assistant", "layout");
+    if (!draft || draft.status === "pending") {
+      return { ok: false, message: "No answer from the assistant. It may have gone through. Check Approvals before trying again." };
+    }
+    if (draft.status === "cancelled" || draft.status === "expired") return { ok: false, message: `That draft is ${draft.status}. Nothing was run.` };
     if (draft.status === "failed") return { ok: false, message: draft.error ? `Approved, but it failed: ${draft.error}` : "Approved, but it failed." };
     return { ok: true, message: "Approved.", data: draft };
   } catch (error) {
@@ -143,6 +151,9 @@ const UrgentMessageSchema = z.object({
 
 /** Any team member sends Majed an urgent push. The database sends it, only to his devices. */
 export async function sendUrgentAlert(message: string, url?: string): Promise<AssistantResult> {
+  const stop = await blockIfShowcase();
+  if (stop) return stop;
+
   const parsed = UrgentMessageSchema.safeParse({ message, url: url || undefined });
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Write a message." };
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
+import { allRowsOrThrow, rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import type { SessionContext } from "@/lib/data/session";
 import {
   buildChecks,
@@ -61,14 +61,19 @@ export async function getIntakePack(
         .eq("project_id", projectId),
       "project_intake_answers"
     ),
-    rowsOrThrow(
-      ctx.supabase
-        .from("project_intake_rows")
-        .select("id, table_key, data, sort")
-        .eq("project_id", projectId)
-        .order("table_key")
-        .order("sort")
-        .order("created_at"),
+    // Paged: the 500-line cap is per TABLE, so a pack with several long ones
+    // passes the 1000 rows one response holds (see allRowsOrThrow).
+    allRowsOrThrow(
+      (from, to) =>
+        ctx.supabase
+          .from("project_intake_rows")
+          .select("id, table_key, data, sort", { count: "exact" })
+          .eq("project_id", projectId)
+          .order("table_key")
+          .order("sort")
+          .order("created_at")
+          .order("id")
+          .range(from, to),
       "project_intake_rows"
     ),
   ]);
@@ -141,18 +146,25 @@ export async function getIntakeSummaries(
         .in("project_id", projectIds),
       "project_intake summaries"
     ),
-    rowsOrThrow(
-      ctx.supabase
-        .from("project_intake_answers")
-        .select("project_id, key, value")
-        .in("project_id", projectIds),
+    allRowsOrThrow(
+      (from, to) =>
+        ctx.supabase
+          .from("project_intake_answers")
+          .select("project_id, key, value", { count: "exact" })
+          .in("project_id", projectIds)
+          .order("project_id")
+          .order("key")
+          .range(from, to),
       "project_intake_answers summaries"
     ),
-    rowsOrThrow(
-      ctx.supabase
-        .from("project_intake_rows")
-        .select("id, project_id, table_key, data, sort")
-        .in("project_id", projectIds),
+    allRowsOrThrow(
+      (from, to) =>
+        ctx.supabase
+          .from("project_intake_rows")
+          .select("id, project_id, table_key, data, sort", { count: "exact" })
+          .in("project_id", projectIds)
+          .order("id")
+          .range(from, to),
       "project_intake_rows summaries"
     ),
   ]);

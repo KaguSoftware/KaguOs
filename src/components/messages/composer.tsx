@@ -3,6 +3,7 @@
 import {
   forwardRef,
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -17,6 +18,7 @@ import {
   replySnippet,
   TaskRefBody,
 } from "@/components/messages/message-refs";
+import { firstName, mentionedIds } from "@/components/messages/rich-tokens";
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_IMAGES_PER_MESSAGE,
@@ -47,10 +49,10 @@ export type SendRefs = {
 };
 
 export type ComposerHandle = {
-  /** Hand words, files and refs back after a failed send. */
-  restore: (text: string, files: Attachment[], refs?: SendRefs) => void;
   /** Pin the message being replied to above the box and focus it. */
   reply: (draft: ReplyDraft) => void;
+  /** Let go of a pinned reply, if it points at this message. */
+  unpinReply: (messageId: string) => void;
   focus: () => void;
 };
 
@@ -78,7 +80,7 @@ const CHIP_DISMISS =
 const COUNTER_AT = MAX_MESSAGE_LEN * 0.9;
 
 /** Natural size of a picked file, so a thumbnail can reserve its box. */
-function measure(file: File): Promise<{ width: number; height: number } | null> {
+export function measure(file: File): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const img = new window.Image();
@@ -173,13 +175,15 @@ export const Composer = forwardRef<
   const [task, setTask] = useState<MessageTaskRef | null>(() =>
     readStored<MessageTaskRef>(draftKey ? `${draftKey}:task` : null)
   );
-  /** Everyone picked from the @ menu this draft — filtered again on submit. */
-  const [named, setNamed] = useState<{ id: string; name: string }[]>([]);
+  /** Picks from the @ menu this draft. Only settles which of two people with
+   *  the same first name was meant; the text decides who is named at all. */
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
   /** Caret position, so the @ picker can tell which token it is inside. */
   const [caretAt, setCaretAt] = useState<number | null>(null);
   const [pick, setPick] = useState(0);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const mentionListId = useId();
   const { error: toastError } = useToast();
   const touch = useIsTouch();
   // The pane above sizes itself with --kb, which this keeps up to date while a
@@ -187,14 +191,6 @@ export const Composer = forwardRef<
   useGlobalKeyboardInset();
 
   useImperativeHandle(ref, () => ({
-    restore: (text, files, refs) => {
-      // Never overwrite words typed since the failure.
-      setDraft((d) => (d.trim() ? d : text));
-      setAttachments(files);
-      // Same restraint for the refs: don't clobber ones pinned since.
-      if (refs?.replyTo) setReplyTo((r) => r ?? refs.replyTo);
-      if (refs?.task) setTask((t) => t ?? refs.task);
-    },
     reply: (draft) => {
       // Pinned ABOVE the draft, never written into it — the words the user
       // has half-typed stay theirs, and the quote stays a live reference
@@ -208,8 +204,23 @@ export const Composer = forwardRef<
         el.setSelectionRange(el.value.length, el.value.length);
       });
     },
+    unpinReply: (messageId) =>
+      setReplyTo((r) => (r?.id === messageId ? null : r)),
     focus: () => boxRef.current?.focus(),
   }));
+
+  // Leaving the thread drops unsent attachments, so free their previews. Files
+  // already handed to a send are out of this list, and the thread owns those.
+  const attachmentsRef = useRef(attachments);
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+  useEffect(
+    () => () => {
+      for (const a of attachmentsRef.current) URL.revokeObjectURL(a.previewUrl);
+    },
+    []
+  );
 
   useEffect(() => {
     if (autoFocus && document.visibilityState === "visible" && !isTouchDevice())
@@ -271,14 +282,13 @@ export const Composer = forwardRef<
     }
   }, [task, draftKey]);
 
-  async function addFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  function addFiles(picked: File[]) {
+    if (picked.length === 0) return;
     const room = MAX_IMAGES_PER_MESSAGE - attachments.length;
     if (room <= 0) {
       toastError(`A message can carry ${MAX_IMAGES_PER_MESSAGE} images.`);
       return;
     }
-    const picked = Array.from(files);
     if (picked.length > room) {
       toastError(
         `Only ${room} more image${room === 1 ? "" : "s"} fit. The rest were skipped.`
@@ -294,15 +304,26 @@ export const Composer = forwardRef<
         toastError(`${file.name} is over 5MB.`);
         continue;
       }
-      const size = await measure(file);
       added.push({
         file,
         previewUrl: URL.createObjectURL(file),
-        width: size?.width ?? null,
-        height: size?.height ?? null,
+        width: null,
+        height: null,
       });
     }
-    if (added.length > 0) setAttachments((prev) => [...prev, ...added]);
+    if (added.length === 0) return;
+    // Attached first, measured after: waiting for the size left a moment where
+    // Enter sent the words without the screenshot just pasted beside them.
+    setAttachments((prev) => [...prev, ...added]);
+    for (const a of added)
+      void measure(a.file).then((size) => {
+        if (size)
+          setAttachments((prev) =>
+            prev.map((p) =>
+              p.previewUrl === a.previewUrl ? { ...p, ...size } : p
+            )
+          );
+      });
   }
 
   function removeAttachment(index: number) {
@@ -351,14 +372,14 @@ export const Composer = forwardRef<
   /** Replace the `@token` under the caret with `@FirstName ` and record the id. */
   function choose(person: { id: string; name: string }) {
     if (!query) return;
-    const token = person.name.split(" ")[0]!;
+    const token = firstName(person.name);
     const next =
       draft.slice(0, query.at) +
       `@${token} ` +
       draft.slice(query.at + 1 + query.word.length);
     setDraft(next);
-    setNamed((prev) =>
-      prev.some((p) => p.id === person.id) ? prev : [...prev, person]
+    setPickedIds((prev) =>
+      prev.includes(person.id) ? prev : [...prev, person.id]
     );
     const caret = query.at + token.length + 2;
     // Restore the caret after React has written the new value.
@@ -374,21 +395,16 @@ export const Composer = forwardRef<
     // A task card can go alone (it says something by itself); a bare reply
     // pin cannot — a quote with no answer is nothing.
     if (!clean && attachments.length === 0 && !task) return;
-    // Only ids whose token SURVIVED in the final text are sent — deleting the
-    // "@Kemal" you typed must un-mention Kemal, not leave a silent bell behind.
-    const ids = named
-      .filter((p) =>
-        new RegExp(`@${p.name.split(" ")[0]!}\\b`, "i").test(clean)
-      )
-      .map((p) => p.id);
+    // Read from the final text, so a name typed by hand or kept in a restored
+    // draft counts, and deleting the "@Kemal" you typed un-mentions Kemal.
+    const ids = mentionedIds(clean, mentionable ?? [], pickedIds);
     // Cleared here, not by the parent: the send pipelines, so the box must be
     // ready for the next line immediately.
     setDraft("");
     setAttachments([]);
-    setNamed([]);
+    setPickedIds([]);
     setReplyTo(null);
     setTask(null);
-    if (fileRef.current) fileRef.current.value = "";
     haptic();
     onSend(clean, attachments, ids, { replyTo, task });
   }
@@ -402,15 +418,19 @@ export const Composer = forwardRef<
           other transient surface in the app. */}
       {matches.length > 0 && (
         <ul
+          id={mentionListId}
           role="listbox"
           aria-label="Mention someone"
           className="absolute bottom-full start-0 z-10 mb-2 w-64 animate-pop-in overflow-hidden rounded-xl border border-line-strong bg-raised/90 py-1 backdrop-blur-md"
         >
           {matches.map((p, i) => (
-            <li key={p.id}>
+            <li key={p.id} role="presentation">
               <button
                 type="button"
                 role="option"
+                id={`${mentionListId}-${i}`}
+                // Reached with the arrow keys from the textarea, never by Tab.
+                tabIndex={-1}
                 aria-selected={i === pick}
                 // The textarea keeps focus, so this fires on mousedown —
                 // a click would blur first and close the menu.
@@ -426,12 +446,21 @@ export const Composer = forwardRef<
               >
                 <span className="truncate">{p.name}</span>
                 <span className="ms-auto shrink-0 font-mono text-xs text-faint">
-                  @{p.name.split(" ")[0]}
+                  @{firstName(p.name)}
                 </span>
               </button>
             </li>
           ))}
         </ul>
+      )}
+      {/* A textarea can't be a combobox, so the list opening (and Enter now
+          picking a name instead of sending) is said here. */}
+      {mentionable && (
+        <p role="status" className="sr-only">
+          {matches.length > 0
+            ? `${matches.length} ${matches.length === 1 ? "person" : "people"} to mention. Up and down to choose, Enter to pick.`
+            : ""}
+        </p>
       )}
       {/* The pinned refs: what this message replies to, the task it shares.
           Live previews of the referenced rows — not text pasted into the
@@ -511,10 +540,10 @@ export const Composer = forwardRef<
         // container so it never hijacks a paste meant for the textarea's
         // text (a paste carrying no files falls through untouched).
         onPaste={(e) => {
-          const files = e.clipboardData?.files;
-          if (!files || files.length === 0) return;
+          const files = Array.from(e.clipboardData?.files ?? []);
+          if (files.length === 0) return;
           e.preventDefault();
-          void addFiles(files);
+          addFiles(files);
         }}
       >
         <input
@@ -523,7 +552,13 @@ export const Composer = forwardRef<
           accept={ALLOWED_IMAGE_TYPES.join(",")}
           multiple
           className="hidden"
-          onChange={(e) => void addFiles(e.target.files)}
+          onChange={(e) => {
+            // Copied before the reset, which empties the live FileList. Without
+            // the reset, picking the same file again fires no change event.
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            addFiles(files);
+          }}
         />
         <button
           type="button"
@@ -536,6 +571,7 @@ export const Composer = forwardRef<
         </button>
         <textarea
           ref={boxRef}
+          dir="auto"
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value);
@@ -590,6 +626,11 @@ export const Composer = forwardRef<
           enterKeyHint={touch ? "enter" : "send"}
           placeholder="Write a message…"
           aria-label="Write a message"
+          aria-autocomplete={mentionable ? "list" : undefined}
+          aria-controls={matches.length > 0 ? mentionListId : undefined}
+          aria-activedescendant={
+            matches.length > 0 ? `${mentionListId}-${pick}` : undefined
+          }
           aria-describedby={touch ? undefined : "composer-hint"}
           // Borderless inside the capsule. Its outline is suppressed ONLY
           // because the capsule draws the same ring (has-[textarea:focus-visible])

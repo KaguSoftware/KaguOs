@@ -6,11 +6,13 @@ vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: () => ({
     from: () => ({
       select: () => ({
-        limit: () => ({
-          abortSignal: async () => {
-            if (result.value instanceof Error) throw result.value;
-            return result.value;
-          },
+        eq: () => ({
+          limit: () => ({
+            abortSignal: async () => {
+              if (result.value instanceof Error) throw result.value;
+              return result.value;
+            },
+          }),
         }),
       }),
     }),

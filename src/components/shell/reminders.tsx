@@ -35,7 +35,10 @@ export function Reminders({
 }) {
   const router = useRouter();
   const { run } = useAction();
-  const [draft, setDraft] = useState("");
+  /** The reminder being composed. `due` is an optional deadline, "" = undated. */
+  const [composing, setComposing] = useState({ text: "", due: "" });
+  const { text: draft, due } = composing;
+  const setDue = (iso: string) => setComposing((c) => ({ ...c, due: iso }));
   const [items, setItems] = useState<Reminder[]>(reminders);
 
   // Reconcile if the server sends a fresh list (e.g. another tab added one).
@@ -84,20 +87,21 @@ export function Reminders({
    */
   const [scope, setScope] = useState<"personal" | "team">("personal");
 
-  /** Optional deadline for the reminder being composed. "" = undated. */
-  const [due, setDue] = useState("");
   const [dateOpen, setDateOpen] = useState(false);
 
   function submit() {
     const text = draft.trim();
     if (!text) return;
-    setDraft("");
-    setDue("");
+    setComposing({ text: "", due: "" });
     setDateOpen(false);
     // Adds still refresh (we need the server-generated id), but the input is
     // already cleared so it doesn't feel blocking.
     run(() => addReminder(text, scope, due || null), {
       success: scope === "team" ? "Shared with the team." : undefined,
+      // Give it back, unless they've already started the next one: that one
+      // must not pick up this one's date.
+      rollback: () =>
+        setComposing((c) => (c.text ? c : { text, due: c.due || due })),
       onSuccess: () => router.refresh(),
     });
   }
@@ -138,7 +142,7 @@ export function Reminders({
       >
         <Input
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setComposing((c) => ({ ...c, text: e.target.value }))}
           placeholder={scope === "team" ? "Tell the whole team…" : "Note to self…"}
           maxLength={300}
           aria-label="New reminder"

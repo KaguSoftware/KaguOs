@@ -114,10 +114,17 @@ export function UserRow({
     const [showColor, setShowColor] = useState(false);
     const [newPassword, setNewPassword] = useState("");
     const [sheetOpen, setSheetOpen] = useState(false);
+    const [confirmingRole, setConfirmingRole] = useState(false);
 
     const isClientAccount = user.kind === "client";
     const granted = SECTIONS.filter((s) => user.access[s]);
     const shared = projects.filter((p) => user.projectIds.includes(p.id));
+
+    /** Switching takes grants away for good, so both controls only ask. */
+    const otherRole: ProfileKind = isClientAccount ? "member" : "client";
+    function askRole(kind: ProfileKind) {
+        if (kind !== user.kind) setConfirmingRole(true);
+    }
 
     function apply(access: AccessMap, isAdmin: boolean) {
         run(() => updateAccess(user.id, access, isAdmin));
@@ -223,9 +230,30 @@ export function UserRow({
                 projects={projects}
                 busy={busy}
                 run={run}
+                askRole={askRole}
                 setSection={setSection}
                 toggleProject={toggleProject}
                 apply={apply}
+            />
+            <ConfirmSheet
+                open={confirmingRole}
+                onClose={() => setConfirmingRole(false)}
+                title={`Make ${user.full_name || user.email} a ${PROFILE_KIND_LABELS[otherRole].toLowerCase()}?`}
+                message={
+                    otherRole === "client"
+                        ? "Their sections, admin access and any finance access are removed. Switching back does not restore them."
+                        : "Their shared projects are removed. Switching back does not restore them."
+                }
+                confirmLabel={`Make ${PROFILE_KIND_LABELS[otherRole].toLowerCase()}`}
+                destructive
+                onConfirm={() =>
+                    run(() => setUserRole(user.id, otherRole), {
+                        success:
+                            otherRole === "client"
+                                ? "Now a client. Pick their projects."
+                                : "Now a team member.",
+                    })
+                }
             />
 
             {/* Desktop. Collapsed summary: identity, access at a glance, one way in */}
@@ -307,16 +335,7 @@ export function UserRow({
                                     disabled={
                                         busy || (isSelf && kind === "client")
                                     }
-                                    onClick={() => {
-                                        if (user.kind === kind) return;
-                                        haptic("light");
-                                        run(() => setUserRole(user.id, kind), {
-                                            success:
-                                                kind === "client"
-                                                    ? "Now a client. Pick their projects below."
-                                                    : "Now a team member.",
-                                        });
-                                    }}
+                                    onClick={() => askRole(kind)}
                                     className={cn(
                                         "chrome pressable px-3 py-1 text-[calc(13px*var(--text-scale,1))] transition-colors duration-150 disabled:opacity-50 touch:min-h-11 touch:px-5",
                                         user.kind === kind
@@ -615,6 +634,7 @@ function UserSheet({
     projects,
     busy,
     run,
+    askRole,
     setSection,
     toggleProject,
     apply,
@@ -626,6 +646,7 @@ function UserSheet({
     projects: AdminProject[];
     busy: boolean;
     run: ReturnType<typeof useAction>["run"];
+    askRole: (kind: ProfileKind) => void;
     setSection: (section: Section, tier: SectionAccess | null) => void;
     toggleProject: (projectId: string) => void;
     apply: (access: AccessMap, isAdmin: boolean) => void;
@@ -687,14 +708,7 @@ function UserSheet({
                             }))}
                             value={user.kind}
                             disabled={busy || isSelf}
-                            onChange={(kind) =>
-                                run(() => setUserRole(user.id, kind), {
-                                    success:
-                                        kind === "client"
-                                            ? "Now a client. Pick their projects."
-                                            : "Now a team member.",
-                                })
-                            }
+                            onChange={askRole}
                             className="w-full [&>button]:flex-1"
                         />
                         <p className="px-4 pt-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,19 +28,19 @@ const AlertSchema = z.object({
 export type UrgentAlert = z.infer<typeof AlertSchema>;
 
 /** null until the migration is applied. */
-export async function isAssistantOwner(): Promise<boolean | null> {
+export const isAssistantOwner = cache(async function isAssistantOwner(): Promise<boolean | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("assistant_is_owner");
   if (error) return null;
   return data === true;
-}
+});
 
-export async function urgentMarks(): Promise<UrgentMark[]> {
+export const urgentMarks = cache(async function urgentMarks(): Promise<UrgentMark[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("assistant_urgent_marks");
   if (error) return [];
   return z.array(MarkSchema).catch([]).parse(data);
-}
+});
 
 export async function recentAlerts(limit = 30): Promise<UrgentAlert[]> {
   const supabase = await createClient();
@@ -48,15 +49,16 @@ export async function recentAlerts(limit = 30): Promise<UrgentAlert[]> {
   return z.array(AlertSchema).catch([]).parse(data);
 }
 
-/** The owner's mark on one item, if any. For the "mark urgent" toggles. */
-export async function markFor(entity: string, entityId: string): Promise<string | null> {
-  if (!(await isAssistantOwner())) return null;
-  const mark = (await urgentMarks()).find((m) => m.entity === entity && m.entity_id === entityId);
-  return mark?.id ?? null;
+/** The owner's mark on one item, null when unmarked; undefined for everyone else. */
+export async function markFor(entity: string, entityId: string): Promise<string | null | undefined> {
+  const [owner, marks] = await Promise.all([isAssistantOwner(), urgentMarks()]);
+  if (!owner) return undefined;
+  return marks.find((m) => m.entity === entity && m.entity_id === entityId)?.id ?? null;
 }
 
 /** Majed's marks on one kind of item, item id → mark id; null for everyone else. */
 export async function ownerMarksFor(entity: string): Promise<Record<string, string> | null> {
-  if (!(await isAssistantOwner())) return null;
-  return Object.fromEntries((await urgentMarks()).filter((m) => m.entity === entity).map((m) => [m.entity_id, m.id]));
+  const [owner, marks] = await Promise.all([isAssistantOwner(), urgentMarks()]);
+  if (!owner) return null;
+  return Object.fromEntries(marks.filter((m) => m.entity === entity).map((m) => [m.entity_id, m.id]));
 }

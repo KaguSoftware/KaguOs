@@ -6,6 +6,7 @@ import {
   getProjectInvoices,
   getProjectMilestones,
   invoiceTotals,
+  clientVisibleMilestones,
   milestoneProgress,
   planSummary,
 } from "@/lib/data/portal";
@@ -103,9 +104,7 @@ async function progressUpdate(
   note: string | null
 ): Promise<ClientEmail> {
   const milestones = await getProjectMilestones(ctx, [project.id]);
-  const progress = milestoneProgress(
-    milestones.filter((milestone) => milestone.visible_to_client)
-  );
+  const progress = milestoneProgress(clientVisibleMilestones(milestones));
 
   return progressUpdateEmail({
     locale,

@@ -8,6 +8,7 @@ import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import { LanguageToggle } from "@/components/portal/language-toggle";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { dict } from "@/lib/i18n";
+import { StopLivePresence } from "@/lib/use-live-presence";
 import { TEXT_SIZE_COOKIE, parseTextSize, textScaleCss } from "@/lib/text-size";
 import { todayInIstanbul } from "@/lib/utils";
 
@@ -119,6 +120,7 @@ export default async function ClientLayout({
       {/* Native app only: signed-in signal + push token. Clients have no chat,
           so no unread badge. */}
       <NativeSession userId={portal.ctx.userId} />
+      <StopLivePresence />
 
       <div className="flex min-h-dvh flex-col md:flex-row">
         <PortalSidebar

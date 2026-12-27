@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { Loader2, MoreHorizontal } from "lucide-react";
 import { haptic } from "@/lib/native-bridge";
+import { restoreFocus, restoreTargets, trapTab, usableTarget } from "@/lib/use-dialog-focus";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { buttonClasses, cn, iconButtonSize } from "@/lib/utils";
 
@@ -206,18 +207,7 @@ export function Sheet({
     if (panel) restoreTargets.set(panel, resolve);
     const target = initialFocus?.current ?? panel;
     target?.focus({ preventScroll: true });
-    return () => {
-      // Only take focus back if it's still ours (or lost to <body>, which is
-      // where it goes when the panel leaves the DOM): an onSelect that moved
-      // focus somewhere on purpose keeps it. On touch, never refocus a text
-      // field, which would raise the keyboard.
-      const now = document.activeElement;
-      const ours = !now || now === document.body || panel?.contains(now);
-      if (!ours) return;
-      const back = resolve();
-      if (!back || (isTouch() && isTextField(back))) return;
-      back.focus({ preventScroll: true });
-    };
+    return () => restoreFocus(panel, resolve());
     // initialFocus / returnFocus are read once per open on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rendered, client]);
@@ -232,8 +222,10 @@ export function Sheet({
     openSheets.push(token);
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || openSheets.at(-1) !== token) return;
-      if (!latest.current.dismissible) return;
+      // Consumed even when it does nothing (a save is pending), so the
+      // overlay underneath doesn't close instead.
       event.preventDefault();
+      if (!latest.current.dismissible) return;
       latest.current.onClose();
     }
     document.addEventListener("keydown", onKey, true);
@@ -390,25 +382,7 @@ export function Sheet({
 
   // Focus trap: Tab and Shift+Tab cycle inside the panel.
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Tab") return;
-    const panel = panelRef.current;
-    if (!panel) return;
-    const items = focusables(panel);
-    if (items.length === 0) {
-      event.preventDefault();
-      panel.focus();
-      return;
-    }
-    const first = items[0];
-    const last = items[items.length - 1];
-    const active = document.activeElement;
-    if (event.shiftKey && (active === first || active === panel)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    if (event.key === "Tab" && panelRef.current) trapTab(event, panelRef.current);
   }
 
   if (!client || !rendered) return null;
@@ -859,22 +833,6 @@ export function labelTextFor(id: string | undefined): string | undefined {
 /** Open sheets in opening order; only the last one answers Escape. */
 const openSheets: object[] = [];
 
-/** Each mounted sheet panel → how to find the element focus returns to when
-    it closes. A sheet opened from inside another one inherits this as its
-    fallback (see the focus effect in Sheet). */
-const restoreTargets = new WeakMap<HTMLElement, () => HTMLElement | null>();
-
-/** Still on the page, focusable in principle, and not inside a sheet that is
-    on its way out (focus there would be lost again a moment later). */
-function usableTarget(el: HTMLElement | null): el is HTMLElement {
-  return (
-    !!el &&
-    el.isConnected &&
-    el !== document.body &&
-    !el.closest('[data-sheet-panel][data-state="closing"]')
-  );
-}
-
 const noopSubscribe = () => () => {};
 /** False on the server and during hydration, true after: portals need <body>. */
 function useIsClient() {
@@ -889,31 +847,12 @@ function isWide() {
   return window.matchMedia("(min-width: 48rem)").matches;
 }
 
-function isTouch() {
-  return window.matchMedia("(hover: none)").matches;
-}
-
-function isTextField(el: Element) {
-  if (el instanceof HTMLTextAreaElement) return true;
-  if (el instanceof HTMLElement && el.isContentEditable) return true;
-  if (!(el instanceof HTMLInputElement)) return false;
-  return !["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image", "hidden"].includes(el.type);
-}
-
 /** True when the touch started inside a scroller that isn't at its top. */
 function scrolledAncestor(from: Element, stop: Element) {
   for (let el: Element | null = from; el && el !== stop.parentElement; el = el.parentElement) {
     if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) return true;
   }
   return false;
-}
-
-function focusables(root: HTMLElement) {
-  return Array.from(
-    root.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
-    )
-  ).filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0);
 }
 
 /**

@@ -89,6 +89,7 @@ export function buildOverviewView(today: string, settings: FinSettings, s: Ledge
     months: 3,
     startingCashMinor: overview.bankTryMinor,
     recurring: s.recurring,
+    pending: s.transactions.filter((t) => t.status === "pending"),
     openInvoices: open,
     deals: s.deals,
     latestRates: s.latestRates,

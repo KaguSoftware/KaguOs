@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { updateName, updatePassword, type ActionResult } from "@/lib/actions/account";
 import { Button, SubmitButton } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/field";
 import { ListCell } from "@/components/ui/list-cell";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { useFormAction } from "@/lib/use-form-action";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,6 +28,7 @@ export type NameFormLabels = {
 };
 
 export type PasswordFormLabels = {
+  currentPassword: string;
   newPassword: string;
   repeat: string;
   submit: string;
@@ -39,6 +41,7 @@ const NAME_LABELS_EN: NameFormLabels = {
 };
 
 const PASSWORD_LABELS_EN: PasswordFormLabels = {
+  currentPassword: "Current password",
   newPassword: "New password",
   repeat: "Repeat new password",
   submit: "Change password",
@@ -104,18 +107,29 @@ function PasswordFields({
   errorId,
   invalid,
 }: {
-  ids: [string, string];
+  ids: [string, string, string];
   labels: PasswordFormLabels;
   /** The sheet's error line, for aria-describedby. A refusal can be about
-      either field (too short, or not matching), so both point at it. */
+      any field (wrong, too short, or not matching), so all point at it. */
   errorId?: string;
   invalid?: boolean;
 }) {
   return (
     <>
-      <Field label={labels.newPassword} htmlFor={ids[0]}>
+      <Field label={labels.currentPassword} htmlFor={ids[0]}>
         <Input
           id={ids[0]}
+          name="current"
+          aria-invalid={invalid || undefined}
+          aria-describedby={errorId}
+          type="password"
+          autoComplete="current-password"
+          required
+        />
+      </Field>
+      <Field label={labels.newPassword} htmlFor={ids[1]}>
+        <Input
+          id={ids[1]}
           name="password"
           aria-invalid={invalid || undefined}
           aria-describedby={errorId}
@@ -125,9 +139,9 @@ function PasswordFields({
           required
         />
       </Field>
-      <Field label={labels.repeat} htmlFor={ids[1]}>
+      <Field label={labels.repeat} htmlFor={ids[2]}>
         <Input
-          id={ids[1]}
+          id={ids[2]}
           name="confirm"
           aria-invalid={invalid || undefined}
           aria-describedby={errorId}
@@ -148,10 +162,10 @@ export function NameForm({
   currentName: string | null;
   labels?: NameFormLabels;
 }) {
-  const [result, action] = useActionState(updateName, null);
+  const [result, form] = useFormAction(updateName);
 
   return (
-    <form action={action} className="space-y-4 p-4">
+    <form {...form} className="space-y-4 p-4">
       <NameField id="full_name" currentName={currentName} labels={labels} />
       <div className="flex items-center gap-3">
         <SubmitButton>{labels.save}</SubmitButton>
@@ -166,11 +180,11 @@ export function PasswordForm({
 }: {
   labels?: PasswordFormLabels;
 }) {
-  const [result, action] = useActionState(updatePassword, null);
+  const [result, form] = useFormAction(updatePassword);
 
   return (
-    <form action={action} className="space-y-4 p-4">
-      <PasswordFields ids={["password", "confirm"]} labels={labels} />
+    <form {...form} className="space-y-4 p-4">
+      <PasswordFields ids={["current_password", "password", "confirm"]} labels={labels} />
       <div className="flex items-center gap-3">
         <SubmitButton>{labels.submit}</SubmitButton>
         <ResultNote result={result} />
@@ -298,7 +312,7 @@ function NameSheet({
   const formId = useId();
   const errorId = useId();
   const toast = useToast();
-  const [result, action, pending] = useActionState(
+  const [result, form, pending] = useFormAction(
     async (prev: ActionResult, formData: FormData) => {
       const next = await updateName(prev, formData);
       if (next?.ok) {
@@ -306,8 +320,7 @@ function NameSheet({
         toast.success(next.message);
       }
       return next;
-    },
-    null
+    }
   );
   return (
     <Sheet
@@ -321,7 +334,7 @@ function NameSheet({
         </SheetSave>
       }
     >
-      <form id={formId} action={action} className="pb-2">
+      <form id={formId} {...form} className="pb-2">
         <NameField
           id="full_name_sheet"
           currentName={currentName}
@@ -371,7 +384,7 @@ function PasswordSheet({
   const formId = useId();
   const errorId = useId();
   const toast = useToast();
-  const [result, action, pending] = useActionState(
+  const [result, form, pending] = useFormAction(
     async (prev: ActionResult, formData: FormData) => {
       const next = await updatePassword(prev, formData);
       if (next?.ok) {
@@ -379,8 +392,7 @@ function PasswordSheet({
         toast.success(next.message);
       }
       return next;
-    },
-    null
+    }
   );
   return (
     <Sheet
@@ -394,10 +406,10 @@ function PasswordSheet({
         </SheetSave>
       }
     >
-      <form id={formId} action={action} className="pb-2">
+      <form id={formId} {...form} className="pb-2">
         <div className="space-y-3">
           <PasswordFields
-            ids={["password_sheet", "confirm_sheet"]}
+            ids={["current_password_sheet", "password_sheet", "confirm_sheet"]}
             labels={labels}
             errorId={errorId}
             invalid={result?.ok === false}

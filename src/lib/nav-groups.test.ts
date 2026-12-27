@@ -86,13 +86,13 @@ describe("phoneTabs", () => {
 
 describe("moreItems", () => {
   it("lists Assistant, Learn and Admin for an admin", () => {
-    expect(moreItems(admin).map((i) => i.label)).toEqual(["Assistant", "Learn", "Admin"]);
+    expect(moreItems(admin).map((i) => i.label)).toEqual(["Calendar", "Assistant", "Learn", "Admin"]);
   });
   it("lists only Urgent for a member without Learn", () => {
-    expect(moreItems(debugAndChat).map((i) => i.label)).toEqual(["Urgent"]);
+    expect(moreItems(debugAndChat).map((i) => i.label)).toEqual(["Calendar", "Urgent"]);
   });
   it("lists Urgent and Learn in showcase", () => {
-    expect(moreItems(showcase).map((i) => i.label)).toEqual(["Urgent", "Learn"]);
+    expect(moreItems(showcase).map((i) => i.label)).toEqual(["Calendar", "Urgent", "Learn"]);
   });
 });
 
@@ -140,11 +140,12 @@ describe("visibleNav", () => {
   it("keeps the sidebar's filter", () => {
     expect(visibleNav(debugAndChat).map((i) => i.label)).toEqual([
       "Dashboard",
+      "Calendar",
       "Debug",
       "Messages",
       "Video",
     ]);
-    expect(visibleNav(admin)).toHaveLength(10);
+    expect(visibleNav(admin)).toHaveLength(11);
   });
 });
 
@@ -157,9 +158,30 @@ describe("Finance nav item (fin_members only)", () => {
 
   it("shows for a fin member regardless of sections, and joins the Business tab", () => {
     const member = { sections: [], isAdmin: false, showcase: false, finance: true } as const;
-    expect(visibleNav(member).map((i) => i.href)).toEqual(["/", "/finance", "/video"]);
+    expect(visibleNav(member).map((i) => i.href)).toEqual(["/", "/calendar", "/finance", "/video"]);
     const tabs = phoneTabs(member, {}, NONE);
     expect(tabs.map((t) => t.label)).toEqual(["Home", "Finance", "More"]);
     expect(groupForPath("/finance/transactions")).toBe("business");
+  });
+});
+
+describe("Agreed nav item (team_members only)", () => {
+  const inTeam = { ...admin, team: true } as const;
+  it("is hidden from admins and showcase unless they are in the team", () => {
+    expect(visibleNav(admin).some((i) => i.href === "/agreed")).toBe(false);
+    expect(visibleNav({ ...showcase, team: true }).some((i) => i.href === "/agreed")).toBe(false);
+    expect(visibleNav(inTeam).some((i) => i.href === "/agreed")).toBe(true);
+  });
+  it("has its own tab while there is room, and moves to More when there isn't", () => {
+    expect(phoneTabs(inTeam).map((t) => t.key)).toContain("agreed");
+    expect(moreItems(inTeam).map((i) => i.href)).not.toContain("/agreed");
+    const full = phoneTabs(inTeam, {}, NONE);
+    expect(full).toHaveLength(5);
+    expect(full.map((t) => t.key)).not.toContain("agreed");
+    expect(moreItems(inTeam, NONE).map((i) => i.href)).toContain("/agreed");
+  });
+  it("owns its paths", () => {
+    expect(groupForPath("/agreed/meetings/1")).toBe("agreed");
+    expect(groupForPath("/calendar")).toBe("more");
   });
 });

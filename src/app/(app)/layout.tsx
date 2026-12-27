@@ -21,6 +21,7 @@ import { getPresence } from "@/lib/data/presence";
 import { getPulse } from "@/lib/data/pulse";
 import { getInboxSummary, totalUnread } from "@/lib/data/messages";
 import { isFinanceMember } from "@/lib/fin/access";
+import { isTeamMember } from "@/lib/agreed/access";
 import { selectOrThrow } from "@/lib/data/query";
 import { ChatLiveRefresh } from "@/components/shell/chat-live-refresh";
 import { ShellLiveRefresh } from "@/components/shell/shell-live-refresh";
@@ -137,7 +138,7 @@ export default async function AppLayout({
 	// intro's numbers (and the More page's). Both need ctx (access/showcase
 	// gating), both are cache()-deduped, and they fly TOGETHER — so the pulse
 	// costs no extra round-trip.
-	const [presence, pulse, inbox, isFinance] = await Promise.all([
+	const [presence, pulse, inbox, isFinance, isTeam] = await Promise.all([
 		getPresence(ctx),
 		getPulse(ctx),
 		// Feeds BOTH the unread-DM popups below and the Messages nav badge, which is
@@ -147,6 +148,8 @@ export default async function AppLayout({
 		// Finance is private to fin_members (not admins): one cached read, in
 		// this same wave, decides whether the nav item exists at all.
 		isFinanceMember(ctx),
+		// Agreed is private to team_members in the same way.
+		isTeamMember(ctx),
 	]);
 	// Same audience gate as presence, so it's null (and the badge silent) exactly
 	// where the panel is absent.
@@ -233,6 +236,7 @@ export default async function AppLayout({
 				isAdmin={ctx.isAdmin}
 				showcase={ctx.showcase}
 				finance={isFinance}
+				team={isTeam}
 			/>
 			{/* App-wide live updates: the notification bell and team presence refresh
           the moment a notification lands or someone changes status. Skipped in
@@ -290,6 +294,7 @@ export default async function AppLayout({
 					lastSections={lastSections}
 					canStatus={canAccess(ctx, "status")}
 					finance={isFinance}
+					team={isTeam}
 				/>
 				{/* On a phone the bars are fixed and translucent, so the column pads
 				    for them (and for the side insets in landscape); nothing ever

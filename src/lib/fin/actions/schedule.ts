@@ -7,7 +7,7 @@ import type { ActionResult } from "@/lib/actions/account";
 import { revalidateBoth } from "@/lib/actions/portal-write";
 import { blockIfNotFinance } from "@/lib/fin/access";
 import { dateString, uuid } from "@/lib/fin/schemas";
-import { recordTransaction } from "@/lib/fin/service";
+import { recordTransaction, reverseTransaction } from "@/lib/fin/service";
 import { toMinor } from "@/lib/fin/schedule";
 import { firstIssue, opt, text } from "@/components/finance/revenue/form-utils";
 import type { FinTransaction } from "@/lib/fin/types";
@@ -145,14 +145,32 @@ export async function recordInstallmentPaymentAction(_prev: ActionResult, formDa
   if (res.preview) return { ok: false, message: "Nothing was recorded." };
   const txId = res.ids[0];
 
-  const { error } = await ctx.supabase
+  const { data: linked, error } = await ctx.supabase
     .from("project_payment_installments")
     .update({ status: "paid", paid_on: installment.paid_on ?? v.occurred_on, fin_transaction_id: txId })
-    .eq("id", installment.id);
+    .eq("id", installment.id)
+    .is("fin_transaction_id", null)
+    .select("id");
   if (error) {
     return {
       ok: false,
       message: `The payment was recorded in the books, but the schedule could not be updated: ${error.message}. Use Link on the schedule to tie them.`,
+    };
+  }
+  if (!linked?.length) {
+    // Someone else recorded this payment while ours was being posted: take ours back out.
+    const undo = await reverseTransaction(
+      ctx.supabase,
+      { userId: ctx.userId, source: "ui" },
+      { transaction_id: txId, reason: "This scheduled payment was already recorded", occurred_on: v.occurred_on },
+      { confirm: true }
+    );
+    refreshBoth(installment, project.id);
+    return {
+      ok: false,
+      message: undo.ok
+        ? "This payment was already recorded by someone else. Your entry was reversed, so it counts once."
+        : `This payment was already recorded, and the second entry could not be reversed: ${undo.error}. Reverse it under Transactions.`,
     };
   }
   refreshBoth(installment, project.id);
@@ -192,11 +210,14 @@ export async function linkInstallmentAction(
     .eq("fin_transaction_id", transactionId);
   if ((count ?? 0) > 0) return { ok: false, message: "That transaction is already linked to another payment." };
 
-  const { error: updateError } = await ctx.supabase
+  const { data: linked, error: updateError } = await ctx.supabase
     .from("project_payment_installments")
     .update({ status: "paid", paid_on: installment.paid_on ?? tx.occurred_on, fin_transaction_id: tx.id })
-    .eq("id", installment.id);
+    .eq("id", installment.id)
+    .is("fin_transaction_id", null)
+    .select("id");
   if (updateError) return { ok: false, message: updateError.message };
+  if (!linked?.length) return { ok: false, message: "This payment is already linked." };
   refreshBoth(installment, project.id);
   return { ok: true, message: "Linked to the payment in the books." };
 }

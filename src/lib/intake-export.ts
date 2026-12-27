@@ -36,6 +36,7 @@ import {
   rowTouched,
   splitMulti,
   tableKey,
+  visibleFields,
   type IntakeColumn,
   type IntakePackDef,
   type IntakeRow,
@@ -139,6 +140,30 @@ export function tableCsv(table: ExportTable): string {
 }
 
 /**
+ * The scalar answers that still stand: filled in, and on screen today.
+ *
+ * Changing a choice hides the questions it had revealed but keeps what was
+ * typed into them, and a project can hold answers from a pack it no longer
+ * uses. The review page leaves both out, so an import file must too.
+ *
+ * Blank answers are skipped: these files are what the client TOLD us, and a
+ * hundred empty rows bury the eighty that aren't. In the JSON,
+ * `{"decisions.tax.rate": ""}` is worse than the key being absent, because it
+ * looks like a deliberate empty string.
+ */
+export function standingAnswers(pack: IntakePackDef, answers: AnswerMap) {
+  return pack.sections.flatMap((section) =>
+    section.cards.flatMap((card) =>
+      visibleFields(pack.key, card, answers).flatMap((field) => {
+        const key = answerKey(pack.key, card.key, field.key);
+        const value = answers[key] ?? "";
+        return value.trim() ? [{ section, card, field, key, value }] : [];
+      })
+    )
+  );
+}
+
+/**
  * Every scalar answer as one flat sheet.
  *
  * Five columns rather than two, because this file has two readers. An importer
@@ -152,33 +177,19 @@ export function tableCsv(table: ExportTable): string {
  * front of you when you decide which one your schema stores.
  */
 export function answersCsv(pack: IntakePackDef, answers: AnswerMap): string {
-  const rows: string[][] = [];
-
-  for (const section of pack.sections) {
-    for (const card of section.cards) {
-      if (card.kind !== "fields") continue;
-      for (const field of card.fields) {
-        const key = answerKey(pack.key, card.key, field.key);
-        const value = answers[key] ?? "";
-        // Blank answers are skipped: this file is what the client TOLD us, and
-        // a hundred empty rows in the middle of it buries the eighty that
-        // aren't. What is still missing is the completion checklist's job, and
-        // it is on the same page as the button that produced this.
-        if (!value.trim()) continue;
-
-        let display = value;
-        if (field.kind === "choice") {
-          display = choiceLabel(field.options, value).label;
-        } else if (field.kind === "multi") {
-          display = splitMulti(value)
-            .map((token) => choiceLabel(field.options, token).label)
-            .join(", ");
-        }
-
-        rows.push([key, section.title, card.title, field.label, value, display]);
+  const rows = standingAnswers(pack, answers).map(
+    ({ section, card, field, key, value }) => {
+      let display = value;
+      if (field.kind === "choice") {
+        display = choiceLabel(field.options, value).label;
+      } else if (field.kind === "multi") {
+        display = splitMulti(value)
+          .map((token) => choiceLabel(field.options, token).label)
+          .join(", ");
       }
+      return [key, section.title, card.title, field.label, value, display];
     }
-  }
+  );
 
   return toCsv(
     ["key", "section", "card", "question", "value", "display"],
@@ -258,11 +269,8 @@ export function buildBundle(input: {
       pct: input.progress.pct,
     },
     submittedAt: input.submittedAt,
-    // Blank answers dropped for the same reason the CSV drops them, and because
-    // `{"decisions.tax.rate": ""}` in an import file is worse than the key being
-    // absent — it looks like a deliberate empty string.
     answers: Object.fromEntries(
-      Object.entries(input.answers).filter(([, value]) => value.trim() !== "")
+      standingAnswers(input.pack, input.answers).map(({ key, value }) => [key, value])
     ),
     tables: tables.map((table) => ({
       key: table.storageKey,

@@ -60,6 +60,13 @@ export function TabbedPanels({
   const raw = params.get("tab");
   const initial = panels.some((p) => p.key === raw) ? (raw as string) : defaultKey;
   const [active, setActive] = useState<string>(initial);
+  // A link to another tab of the page you're already on (the command palette's
+  // "Clients") changes the URL without remounting this.
+  const [seenTab, setSeenTab] = useState(raw);
+  if (seenTab !== raw) {
+    setSeenTab(raw);
+    setActive(initial);
+  }
 
   const select = useCallback(
     (key: string) => {

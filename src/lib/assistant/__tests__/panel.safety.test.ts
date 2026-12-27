@@ -80,6 +80,14 @@ describe("assistant panel safety: admin gate", () => {
     await expect(requireAssistantPage()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
+  it("admin gate: a showcase session gets neither the pages nor a brain client", async () => {
+    const { assistantBrain, canUseAssistant, requireAssistantPage } = await import("../access");
+    session.ctx = { isAdmin: true, kind: "member", showcase: true };
+    await expect(requireAssistantPage()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(await canUseAssistant()).toBe(false);
+    await expect(assistantBrain()).rejects.toMatchObject({ code: "forbidden", status: 403 });
+  });
+
   it("admin gate: a non-admin never gets a brain client", async () => {
     const { assistantBrain } = await import("../access");
     session.ctx = { isAdmin: false, kind: "member", showcase: false };

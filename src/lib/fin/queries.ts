@@ -1,8 +1,9 @@
+import { allRowsOrThrow } from "@/lib/data/query";
 import { buildAging, creditSalesTry, dso, openInvoices, type AgingReport } from "./aging";
 import { buildForecast, type ForecastMonth } from "./forecast";
 import { isoAddDays } from "./fx";
 import { convertMinor } from "./money";
-import { computeOverview, type Overview } from "./overview";
+import { computeOverview, receivablesAsOf, rowsAsOf, type Overview } from "./overview";
 import { partnerBalance } from "./partners";
 import {
   cashflowReport,
@@ -40,40 +41,45 @@ import type {
  * count in any total (PLAN §5a); the read models filter, we just don't send void rows.
  */
 
-const PAGE = 1000;
-
 // A structural stand-in for a PostgREST filter builder: just enough to refine and page.
 type Refine = (q: any) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export async function fetchAll<T>(db: FinDb, table: string, refine?: Refine): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    let q: unknown = db.from(table).select("*");
-    if (refine) q = refine(q);
-    const { data, error } = await (q as { range(a: number, b: number): Promise<{ data: T[] | null; error: { message: string } | null }> }).range(
-      from,
-      from + PAGE - 1
-    );
-    if (error) throw new Error(`${table}: ${error.message}`);
-    out.push(...(data ?? []));
-    if (!data || data.length < PAGE) break;
-  }
-  return out;
+  return allRowsOrThrow<T>((from, to) => {
+    const q = db.from(table).select("*", { count: "exact" });
+    // `id` last: pages are separate queries, so they need a total order.
+    return (refine ? refine(q) : q).order("id").range(from, to);
+  }, table);
 }
 
 export async function getSettings(db: FinDb): Promise<FinSettings | null> {
-  const { data } = await db.from("fin_settings").select("*").limit(1);
+  const { data, error } = await db.from("fin_settings").select("*").limit(1);
+  if (error) throw new Error(`fin_settings: ${error.message}`);
   return ((data ?? []) as FinSettings[])[0] ?? null;
 }
 
-/** Latest cached TCMB ForexBuying per currency: { USD: "34.1234", ... }. */
-export async function getLatestRates(db: FinDb): Promise<Record<string, string>> {
-  const { data } = await db
+/**
+ * Latest cached TCMB ForexBuying per currency: { USD: "34.1234", ... }. With
+ * `asOf`, the latest on or before that date (today's where the cache has none).
+ */
+export async function getLatestRates(db: FinDb, asOf?: string): Promise<Record<string, string>> {
+  const today = todayIstanbul();
+  if (asOf && asOf < today) {
+    const [current, then] = await Promise.all([ratesBefore(db, today), ratesBefore(db, asOf)]);
+    return { ...current, ...then };
+  }
+  return ratesBefore(db, today);
+}
+
+async function ratesBefore(db: FinDb, date: string): Promise<Record<string, string>> {
+  const { data, error } = await db
     .from("fin_fx_rates")
     .select("*")
-    .gte("rate_date", isoAddDays(todayIstanbul(), -45))
+    .gte("rate_date", isoAddDays(date, -45))
+    .lte("rate_date", date)
     .order("rate_date", { ascending: false })
     .limit(500);
+  if (error) throw new Error(`fin_fx_rates: ${error.message}`);
   const out: Record<string, string> = {};
   for (const r of (data ?? []) as FinFxRate[]) {
     if (r.forex_buying && !(r.currency in out)) out[r.currency] = String(r.forex_buying);
@@ -86,10 +92,10 @@ const notVoid: Refine = (q) => q.neq("status", "void");
 
 export type OverviewData = Overview & { today: string; settings: FinSettings | null };
 
-export async function getOverviewData(db: FinDb, today: string = todayIstanbul()): Promise<OverviewData | { error: string }> {
-  const settings = await getSettings(db);
-  if (!settings) return { error: "Finance settings are not set up yet." };
-  const [accounts, categories, transactions, reserve, invoices, payments, recurring, cps, latestRates] = await Promise.all([
+/** Every row the overview and the forecast are computed from, in one wave. */
+export async function loadLedger(db: FinDb, asOf?: string) {
+  const [settings, accounts, categories, transactions, reserve, invoices, payments, recurring, counterparties, latestRates] = await Promise.all([
+    getSettings(db),
     fetchAll<FinAccount>(db, "fin_accounts"),
     fetchAll<FinCategory>(db, "fin_categories"),
     fetchAll<FinTransaction>(db, "fin_transactions", notVoid),
@@ -98,21 +104,27 @@ export async function getOverviewData(db: FinDb, today: string = todayIstanbul()
     fetchAll<FinInvoicePayment>(db, "fin_invoice_payments", (q) => q.eq("status", "active")),
     fetchAll<FinRecurringRule>(db, "fin_recurring_rules", (q) => q.eq("active", true)),
     fetchAll<FinCounterparty>(db, "fin_counterparties"),
-    getLatestRates(db),
+    getLatestRates(db, asOf),
   ]);
-  const overview = computeOverview({
-    today,
-    settings,
-    accounts,
-    transactions,
-    categories,
-    reserve,
-    invoices,
-    payments,
-    recurring,
-    latestRates,
-    counterpartyNames: names(cps),
-  });
+  return { settings, accounts, categories, transactions, reserve, invoices, payments, recurring, counterparties, latestRates };
+}
+
+export type Ledger = Awaited<ReturnType<typeof loadLedger>>;
+
+/** With `asOf`, only what had happened by the end of that date counts, and it replaces `today`. */
+export async function getOverviewData(
+  db: FinDb,
+  today: string = todayIstanbul(),
+  asOf?: string
+): Promise<OverviewData | { error: string }> {
+  const ledger = await loadLedger(db, asOf);
+  return overviewOf(asOf ? { ...ledger, ...rowsAsOf(ledger, asOf) } : ledger, asOf ?? today, asOf);
+}
+
+function overviewOf(ledger: Ledger, today: string, asOf?: string): OverviewData | { error: string } {
+  const { settings, counterparties, ...rows } = ledger;
+  if (!settings) return { error: "Finance settings are not set up yet." };
+  const overview = computeOverview({ ...rows, today, asOf, settings, counterpartyNames: names(counterparties) });
   return { ...overview, today, settings };
 }
 
@@ -149,6 +161,7 @@ export async function listTransactions(db: FinDb, filters: TransactionFilters = 
   const { data, error, count } = await q
     .order("occurred_on", { ascending: false })
     .order("created_at", { ascending: false })
+    .order("id") // imported rows can share both dates
     .range(start, start + pageSize - 1);
   if (error) throw new Error(`fin_transactions: ${error.message}`);
   return { rows: (data ?? []) as FinTransaction[], total: count ?? (data ?? []).length, page: pageNo, pageSize };
@@ -163,7 +176,8 @@ export async function searchFinance(db: FinDb, text: string, limit = 8): Promise
   const run = async <T extends { id: string }>(table: string, cols: string[]) => {
     const seen = new Map<string, T>();
     for (const col of cols) {
-      const { data } = await db.from(table).select("*").ilike(col, pat).limit(limit);
+      const { data, error } = await db.from(table).select("*").ilike(col, pat).limit(limit);
+      if (error) throw new Error(`${table}: ${error.message}`);
       for (const r of (data ?? []) as T[]) if (!seen.has(r.id)) seen.set(r.id, r);
     }
     return [...seen.values()].slice(0, limit);
@@ -196,13 +210,19 @@ export async function searchFinance(db: FinDb, text: string, limit = 8): Promise
 
 export type AgingData = AgingReport & { today: string; dsoDays: number | null; receivablesTryMinor: number };
 
-export async function getAgingData(db: FinDb, today: string = todayIstanbul()): Promise<AgingData> {
-  const [invoices, payments, cps, rates] = await Promise.all([
+/** With `asOf`, invoices issued and payments made after that date are left out, and it replaces `today`. */
+export async function getAgingData(db: FinDb, now: string = todayIstanbul(), asOf?: string): Promise<AgingData> {
+  const today = asOf ?? now;
+  const [allInvoices, allPayments, cps, rates, transactions] = await Promise.all([
     fetchAll<FinInvoice>(db, "fin_invoices"),
     fetchAll<FinInvoicePayment>(db, "fin_invoice_payments", (q) => q.eq("status", "active")),
     fetchAll<FinCounterparty>(db, "fin_counterparties"),
-    getLatestRates(db),
+    getLatestRates(db, asOf),
+    asOf ? fetchAll<FinTransaction>(db, "fin_transactions", notVoid) : Promise.resolve([]),
   ]);
+  const { invoices, payments } = asOf
+    ? receivablesAsOf(allInvoices, allPayments, transactions, asOf)
+    : { invoices: allInvoices, payments: allPayments };
   const open = openInvoices(invoices, payments, rates, names(cps));
   const report = buildAging(open, today);
   const days = 90;
@@ -278,24 +298,19 @@ export async function getForecastData(
   months = 3,
   today: string = todayIstanbul()
 ): Promise<{ months: ForecastMonth[]; startingCashTryMinor: number } | { error: string }> {
-  const overview = await getOverviewData(db, today);
+  const [ledger, deals] = await Promise.all([loadLedger(db), fetchAll<FinDeal>(db, "fin_deals")]);
+  const overview = overviewOf(ledger, today);
   if ("error" in overview) return overview;
-  const [recurring, invoices, payments, deals, cps, rates] = await Promise.all([
-    fetchAll<FinRecurringRule>(db, "fin_recurring_rules", (q) => q.eq("active", true)),
-    fetchAll<FinInvoice>(db, "fin_invoices"),
-    fetchAll<FinInvoicePayment>(db, "fin_invoice_payments", (q) => q.eq("status", "active")),
-    fetchAll<FinDeal>(db, "fin_deals"),
-    fetchAll<FinCounterparty>(db, "fin_counterparties"),
-    getLatestRates(db),
-  ]);
+  const { recurring, invoices, payments, counterparties, transactions, latestRates } = ledger;
   const forecast = buildForecast({
     today,
     months: Math.min(Math.max(months, 1), 12),
     startingCashMinor: overview.availableCashTryMinor,
     recurring,
-    openInvoices: openInvoices(invoices, payments, rates, names(cps)),
+    pending: transactions.filter((t) => t.status === "pending"),
+    openInvoices: openInvoices(invoices, payments, latestRates, names(counterparties)),
     deals,
-    latestRates: rates,
+    latestRates,
   });
   return { months: forecast, startingCashTryMinor: overview.availableCashTryMinor };
 }

@@ -29,7 +29,7 @@ import {
   updateInstallment,
   updatePaymentPlan,
 } from "@/lib/actions/payment-plans";
-import { paymentDate } from "@/lib/payments";
+import { continuedPaymentDate } from "@/lib/payments";
 import { useAction } from "@/lib/use-action";
 import { haptic } from "@/lib/native-bridge";
 import type { PlanSummary } from "@/lib/data/portal";
@@ -106,6 +106,11 @@ const CURRENCY_OPTIONS = INVOICE_CURRENCIES.map((currency) => ({
 const LABEL =
   "mb-1.5 block font-mono text-[calc(10px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint";
 
+/** The portal shows a plan only while it is published AND active. */
+function isHidden(plan: ProjectPaymentPlan): boolean {
+  return !plan.visible_to_client || plan.status !== "active";
+}
+
 /** "$1,200 / month", or "12 payments" when they aren't all the same. */
 export function planHeadline(plan: ProjectPaymentPlan, count: number): string {
   if (plan.amount_each) {
@@ -124,20 +129,16 @@ function PaymentRow({
   payment,
   currency,
   today,
+  canEdit,
 }: {
   projectId: string;
   payment: ProjectPaymentInstallment;
   currency: string;
   today: string;
+  canEdit: boolean;
 }) {
   const { run, pending } = useAction();
   const [open, setOpen] = useState(false);
-  const [label, setLabel] = useState(payment.label ?? "");
-  const [amount, setAmount] = useState(String(payment.amount));
-  const [dueOn, setDueOn] = useState(payment.due_on);
-  const [status, setStatus] = useState<string>(payment.status);
-  const [paidOn, setPaidOn] = useState(payment.paid_on ?? "");
-  const [note, setNote] = useState(payment.note ?? "");
 
   const settled = payment.status === "paid" || payment.status === "waived";
   const late = !settled && payment.due_on < today;
@@ -184,24 +185,26 @@ function PaymentRow({
 
         {/* The monthly click. Kept out of the disclosure because it is the one
             thing anybody does to this row after the plan is written. */}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={pending || payment.status === "waived"}
-          aria-label={payment.status === "paid" ? "Mark as unpaid" : "Mark as paid"}
-          onClick={() => {
-            haptic("light");
-            run(() =>
-              markInstallmentPaid(projectId, payment.id, payment.status !== "paid")
-            );
-          }}
-        >
-          {payment.status === "paid" ? (
-            <Undo2 className="size-3.5" aria-hidden />
-          ) : (
-            <Check className="size-3.5" aria-hidden />
-          )}
-        </Button>
+        {canEdit && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={pending || payment.status === "waived"}
+            aria-label={payment.status === "paid" ? "Mark as unpaid" : "Mark as paid"}
+            onClick={() => {
+              haptic("light");
+              run(() =>
+                markInstallmentPaid(projectId, payment.id, payment.status !== "paid")
+              );
+            }}
+          >
+            {payment.status === "paid" ? (
+              <Undo2 className="size-3.5" aria-hidden />
+            ) : (
+              <Check className="size-3.5" aria-hidden />
+            )}
+          </Button>
+        )}
 
         <ChevronDown
           className={cn(
@@ -213,117 +216,155 @@ function PaymentRow({
       </div>
 
       {open && (
-        <div className="grid gap-4 border-t border-line/60 bg-raised/20 px-3 py-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={LABEL} htmlFor={`p-label-${payment.id}`}>
-                Label
-              </label>
-              <Input
-                id={`p-label-${payment.id}`}
-                value={label}
-                onChange={(event) => setLabel(event.target.value)}
-                maxLength={160}
-                placeholder="Deposit, On delivery…"
-              />
-            </div>
-            <div>
-              <span className={LABEL}>Amount</span>
-              <NumberInput
-                name={`p-amount-${payment.id}`}
-                defaultValue={amount}
-                onValueChange={setAmount}
-                suffix={currency}
-              />
-            </div>
-
-            <div>
-              <span className={LABEL}>Due</span>
-              <DatePicker
-                name={`p-due-${payment.id}`}
-                defaultValue={dueOn}
-                onChange={setDueOn}
-              />
-            </div>
-            <div>
-              <span className={LABEL}>Status</span>
-              <Dropdown
-                options={INSTALLMENT_OPTIONS}
-                value={status}
-                onChange={setStatus}
-                searchThreshold={0}
-              />
-            </div>
-
-            {status === "paid" && (
-              <div>
-                <span className={LABEL}>Paid on</span>
-                <DatePicker
-                  name={`p-paid-${payment.id}`}
-                  defaultValue={paidOn}
-                  onChange={setPaidOn}
-                />
-                <p className="mt-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
-                  Left blank, it stamps today.
-                </p>
-              </div>
-            )}
-
-            <div className="sm:col-span-2">
-              <label className={LABEL} htmlFor={`p-note-${payment.id}`}>
-                Note: shown to the client verbatim
-              </label>
-              <Textarea
-                id={`p-note-${payment.id}`}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                maxLength={2000}
-                placeholder="Why this one moved, or what it covers."
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={pending}
-              onClick={() =>
-                run(
-                  () =>
-                    updateInstallment(projectId, payment.id, {
-                      label,
-                      amount,
-                      due_on: dueOn,
-                      status,
-                      paid_on: paidOn,
-                      note,
-                    }),
-                  { success: "Saved.", onSuccess: () => setOpen(false) }
-                )
-              }
-            >
-              Save
-            </Button>
-            <ConfirmButton
-              size="sm"
-              className="ml-auto"
-              disabled={pending}
-              sheetTitle={`Delete “${payment.label || `Payment ${payment.seq}`}”?`}
-              sheetMessage="It comes off the plan, and the client stops seeing it straight away."
-              onConfirm={() =>
-                run(() => deleteInstallment(projectId, payment.id), {
-                  success: "Payment removed.",
-                })
-              }
-            >
-              <Trash2 className="size-3.5" aria-hidden />
-              Delete
-            </ConfirmButton>
-          </div>
-        </div>
+        <PaymentEditor
+          // A row that changed underneath (ticked paid here, or edited by
+          // someone else) reopens on its saved values, so Save can't undo it.
+          key={payment.updated_at}
+          projectId={projectId}
+          payment={payment}
+          currency={currency}
+          canEdit={canEdit}
+          onDone={() => setOpen(false)}
+        />
       )}
     </li>
+  );
+}
+
+/** Mounted only while its row is open, so every open starts from the saved row. */
+function PaymentEditor({
+  projectId,
+  payment,
+  currency,
+  canEdit,
+  onDone,
+}: {
+  projectId: string;
+  payment: ProjectPaymentInstallment;
+  currency: string;
+  canEdit: boolean;
+  onDone: () => void;
+}) {
+  const { run, pending } = useAction();
+  const [label, setLabel] = useState(payment.label ?? "");
+  const [amount, setAmount] = useState(String(payment.amount));
+  const [dueOn, setDueOn] = useState(payment.due_on);
+  const [status, setStatus] = useState<string>(payment.status);
+  const [paidOn, setPaidOn] = useState(payment.paid_on ?? "");
+  const [note, setNote] = useState(payment.note ?? "");
+
+  return (
+    <fieldset disabled={!canEdit} className="grid min-w-0 gap-4 border-t border-line/60 bg-raised/20 px-3 py-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className={LABEL} htmlFor={`p-label-${payment.id}`}>
+            Label
+          </label>
+          <Input
+            id={`p-label-${payment.id}`}
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            maxLength={160}
+            placeholder="Deposit, On delivery…"
+          />
+        </div>
+        <div>
+          <span className={LABEL}>Amount</span>
+          <NumberInput
+            name={`p-amount-${payment.id}`}
+            defaultValue={amount}
+            onValueChange={setAmount}
+            suffix={currency}
+          />
+        </div>
+
+        <div>
+          <span className={LABEL}>Due</span>
+          <DatePicker
+            name={`p-due-${payment.id}`}
+            defaultValue={dueOn}
+            onChange={setDueOn}
+          />
+        </div>
+        <div>
+          <span className={LABEL}>Status</span>
+          <Dropdown
+            options={INSTALLMENT_OPTIONS}
+            value={status}
+            onChange={setStatus}
+            searchThreshold={0}
+          />
+        </div>
+
+        {status === "paid" && (
+          <div>
+            <span className={LABEL}>Paid on</span>
+            <DatePicker
+              name={`p-paid-${payment.id}`}
+              defaultValue={paidOn}
+              onChange={setPaidOn}
+            />
+            <p className="mt-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
+              Left blank, it stamps today.
+            </p>
+          </div>
+        )}
+
+        <div className="sm:col-span-2">
+          <label className={LABEL} htmlFor={`p-note-${payment.id}`}>
+            Note: shown to the client verbatim
+          </label>
+          <Textarea
+            id={`p-note-${payment.id}`}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={2000}
+            placeholder="Why this one moved, or what it covers."
+          />
+        </div>
+      </div>
+
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () =>
+                  updateInstallment(projectId, payment.id, {
+                    label,
+                    amount,
+                    due_on: dueOn,
+                    status,
+                    paid_on: paidOn,
+                    note,
+                  }),
+                { success: "Saved.", onSuccess: onDone }
+              )
+            }
+          >
+            Save
+          </Button>
+          <ConfirmButton
+            size="sm"
+            className="ml-auto"
+            disabled={pending}
+            sheetTitle={`Delete “${payment.label || `Payment ${payment.seq}`}”?`}
+            sheetMessage="It comes off the plan, and the client stops seeing it straight away."
+            onConfirm={() =>
+              run(() => deleteInstallment(projectId, payment.id), {
+                success: "Payment removed.",
+              })
+            }
+          >
+            <Trash2 className="size-3.5" aria-hidden />
+            Delete
+          </ConfirmButton>
+        </div>
+      )}
+    </fieldset>
   );
 }
 
@@ -452,18 +493,21 @@ function AddPaymentRow({
 
 /* ── One plan ─────────────────────────────────────────────────────────────── */
 
-function PlanBlock({
+/** Mounted only while it is open, for the same reason as PaymentEditor. */
+function PlanEditor({
   projectId,
-  summary,
-  today,
+  plan,
+  paymentCount,
+  canEdit,
+  onDone,
 }: {
   projectId: string;
-  summary: PlanSummary;
-  today: string;
+  plan: ProjectPaymentPlan;
+  paymentCount: number;
+  canEdit: boolean;
+  onDone: () => void;
 }) {
-  const { plan, payments } = summary;
   const { run, pending } = useAction();
-  const [openEditor, setOpenEditor] = useState(false);
   const [title, setTitle] = useState(plan.title);
   const [kind, setKind] = useState<string>(plan.kind);
   const [currency, setCurrency] = useState<string>(plan.currency);
@@ -476,9 +520,187 @@ function PlanBlock({
   const [status, setStatus] = useState<string>(plan.status);
   const [note, setNote] = useState(plan.note ?? "");
   const [visible, setVisible] = useState(plan.visible_to_client);
+
+  return (
+    <fieldset disabled={!canEdit} className="grid min-w-0 gap-4 border-t border-line/60 bg-raised/20 px-4 py-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label className={LABEL} htmlFor={`pl-title-${plan.id}`}>
+            Name: the client reads this
+          </label>
+          <Input
+            id={`pl-title-${plan.id}`}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={160}
+          />
+        </div>
+
+        <div>
+          <span className={LABEL}>Shape</span>
+          <Dropdown
+            options={KIND_OPTIONS}
+            value={kind}
+            onChange={setKind}
+            searchThreshold={0}
+          />
+        </div>
+        <div>
+          <span className={LABEL}>Every</span>
+          <Dropdown
+            options={CADENCE_OPTIONS}
+            value={cadence}
+            onChange={setCadence}
+            searchThreshold={0}
+          />
+        </div>
+
+        <div>
+          <span className={LABEL}>Amount each</span>
+          <NumberInput
+            name={`pl-each-${plan.id}`}
+            defaultValue={amountEach}
+            onValueChange={setAmountEach}
+            suffix={currency}
+          />
+          <p className="mt-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
+            The headline figure. Blank when the payments differ.
+          </p>
+        </div>
+        <div>
+          <span className={LABEL}>Currency</span>
+          <Dropdown
+            options={CURRENCY_OPTIONS}
+            value={currency}
+            onChange={setCurrency}
+            searchThreshold={0}
+          />
+        </div>
+
+        <div>
+          <span className={LABEL}>Starts</span>
+          <DatePicker
+            name={`pl-starts-${plan.id}`}
+            defaultValue={startsOn}
+            onChange={setStartsOn}
+          />
+        </div>
+        <div>
+          <span className={LABEL}>Ends</span>
+          <DatePicker
+            name={`pl-ends-${plan.id}`}
+            defaultValue={endsOn}
+            onChange={setEndsOn}
+          />
+          <p className="mt-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
+            Blank on an open-ended retainer.
+          </p>
+        </div>
+
+        <div>
+          <span className={LABEL}>Status</span>
+          <Dropdown
+            options={PLAN_STATUS_OPTIONS}
+            value={status}
+            onChange={setStatus}
+            searchThreshold={0}
+          />
+          <p className="mt-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
+            Only an active plan shows in the client&apos;s portal.
+          </p>
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className={LABEL} htmlFor={`pl-note-${plan.id}`}>
+            Note: shown to the client verbatim
+          </label>
+          <Textarea
+            id={`pl-note-${plan.id}`}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={2000}
+            placeholder="How to pay, what the retainer covers, when it is reviewed."
+          />
+        </div>
+      </div>
+
+      <Checkbox
+        checked={visible}
+        onChange={(event) => setVisible(event.target.checked)}
+        label="Visible to the client"
+      />
+
+      <p className="text-[calc(12px*var(--text-scale,1))] text-faint">
+        Changing the start date, cadence or amount here does not change the
+        payments already scheduled below. Edit those directly, so you can see
+        what you are changing.
+      </p>
+
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () =>
+                  updatePaymentPlan(projectId, plan.id, {
+                    title,
+                    kind,
+                    currency,
+                    amount_each: amountEach,
+                    cadence,
+                    starts_on: startsOn,
+                    ends_on: endsOn,
+                    status,
+                    note,
+                    visible_to_client: visible,
+                  }),
+                { success: "Saved.", onSuccess: onDone }
+              )
+            }
+          >
+            Save
+          </Button>
+          <ConfirmButton
+            size="sm"
+            className="ml-auto"
+            disabled={pending}
+            sheetTitle={`Delete “${plan.title}”?`}
+            sheetMessage={`Its ${paymentCount} payments go with it, and the client stops seeing them straight away.`}
+            onConfirm={() =>
+              run(() => deletePaymentPlan(projectId, plan.id), {
+                success: "Payment plan removed.",
+              })
+            }
+          >
+            <Trash2 className="size-3.5" aria-hidden />
+            Delete plan and its {paymentCount} payments
+          </ConfirmButton>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+function PlanBlock({
+  projectId,
+  summary,
+  today,
+  canEdit,
+}: {
+  projectId: string;
+  summary: PlanSummary;
+  today: string;
+  canEdit: boolean;
+}) {
+  const { plan, payments } = summary;
+  const { run, pending } = useAction();
+  const [openEditor, setOpenEditor] = useState(false);
   const [extendBy, setExtendBy] = useState("3");
 
-  const hiddenFromClient = !plan.visible_to_client || plan.status === "draft";
+  const hiddenFromClient = isHidden(plan);
 
   // Where the add-a-payment form opens: one cadence step past the last payment
   // on the plan, or the plan's start date when there are none. A guess, and
@@ -486,7 +708,7 @@ function PlanBlock({
   // often "no, the 14th".
   const last = payments[payments.length - 1];
   const nextSlot = last
-    ? paymentDate(last.due_on, plan.cadence, 1)
+    ? continuedPaymentDate(plan.starts_on, last.due_on, plan.cadence, 1)
     : plan.starts_on;
 
   return (
@@ -528,7 +750,7 @@ function PlanBlock({
             onClick={() => setOpenEditor((current) => !current)}
             aria-expanded={openEditor}
           >
-            {openEditor ? "Close" : "Edit plan"}
+            {openEditor ? "Close" : canEdit ? "Edit plan" : "Details"}
           </Button>
         </div>
 
@@ -560,160 +782,14 @@ function PlanBlock({
       </div>
 
       {openEditor && (
-        <div className="grid gap-4 border-t border-line/60 bg-raised/20 px-4 py-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className={LABEL} htmlFor={`pl-title-${plan.id}`}>
-                Name: the client reads this
-              </label>
-              <Input
-                id={`pl-title-${plan.id}`}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                maxLength={160}
-              />
-            </div>
-
-            <div>
-              <span className={LABEL}>Shape</span>
-              <Dropdown
-                options={KIND_OPTIONS}
-                value={kind}
-                onChange={setKind}
-                searchThreshold={0}
-              />
-            </div>
-            <div>
-              <span className={LABEL}>Every</span>
-              <Dropdown
-                options={CADENCE_OPTIONS}
-                value={cadence}
-                onChange={setCadence}
-                searchThreshold={0}
-              />
-            </div>
-
-            <div>
-              <span className={LABEL}>Amount each</span>
-              <NumberInput
-                name={`pl-each-${plan.id}`}
-                defaultValue={amountEach}
-                onValueChange={setAmountEach}
-                suffix={currency}
-              />
-              <p className="mt-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
-                The headline figure. Blank when the payments differ.
-              </p>
-            </div>
-            <div>
-              <span className={LABEL}>Currency</span>
-              <Dropdown
-                options={CURRENCY_OPTIONS}
-                value={currency}
-                onChange={setCurrency}
-                searchThreshold={0}
-              />
-            </div>
-
-            <div>
-              <span className={LABEL}>Starts</span>
-              <DatePicker
-                name={`pl-starts-${plan.id}`}
-                defaultValue={startsOn}
-                onChange={setStartsOn}
-              />
-            </div>
-            <div>
-              <span className={LABEL}>Ends</span>
-              <DatePicker
-                name={`pl-ends-${plan.id}`}
-                defaultValue={endsOn}
-                onChange={setEndsOn}
-              />
-              <p className="mt-1.5 text-[calc(12px*var(--text-scale,1))] text-faint">
-                Blank on an open-ended retainer.
-              </p>
-            </div>
-
-            <div>
-              <span className={LABEL}>Status</span>
-              <Dropdown
-                options={PLAN_STATUS_OPTIONS}
-                value={status}
-                onChange={setStatus}
-                searchThreshold={0}
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className={LABEL} htmlFor={`pl-note-${plan.id}`}>
-                Note: shown to the client verbatim
-              </label>
-              <Textarea
-                id={`pl-note-${plan.id}`}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                maxLength={2000}
-                placeholder="How to pay, what the retainer covers, when it is reviewed."
-              />
-            </div>
-          </div>
-
-          <Checkbox
-            checked={visible}
-            onChange={(event) => setVisible(event.target.checked)}
-            label="Visible to the client"
-          />
-
-          <p className="text-[calc(12px*var(--text-scale,1))] text-faint">
-            Changing the start date or cadence here does not move the payments
-            already scheduled below. Edit those directly, so you can see what
-            you are moving.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={pending}
-              onClick={() =>
-                run(
-                  () =>
-                    updatePaymentPlan(projectId, plan.id, {
-                      title,
-                      kind,
-                      currency,
-                      amount_each: amountEach,
-                      cadence,
-                      starts_on: startsOn,
-                      ends_on: endsOn,
-                      status,
-                      note,
-                      visible_to_client: visible,
-                    }),
-                  { success: "Saved.", onSuccess: () => setOpenEditor(false) }
-                )
-              }
-            >
-              Save
-            </Button>
-            <ConfirmButton
-              size="sm"
-              className="ml-auto"
-              disabled={pending}
-              sheetTitle={`Delete “${plan.title}”?`}
-              sheetMessage={`Its ${summary.payments.length} payments go with it, and the client stops seeing them straight away.`}
-              onConfirm={() =>
-                run(() => deletePaymentPlan(projectId, plan.id), {
-                  success: "Payment plan removed.",
-                })
-              }
-            >
-              <Trash2 className="size-3.5" aria-hidden />
-              Delete plan and its {summary.payments.length} payments
-            </ConfirmButton>
-          </div>
-        </div>
+        <PlanEditor
+          key={plan.updated_at}
+          projectId={projectId}
+          plan={plan}
+          paymentCount={payments.length}
+          canEdit={canEdit}
+          onDone={() => setOpenEditor(false)}
+        />
       )}
 
       {payments.length === 0 ? (
@@ -729,6 +805,7 @@ function PlanBlock({
               payment={payment}
               currency={plan.currency}
               today={today}
+              canEdit={canEdit}
             />
           ))}
         </ul>
@@ -740,41 +817,43 @@ function PlanBlock({
           portal never shows dates past what anybody agreed to. Adding one
           payment ignores the rhythm entirely, which is what a deposit or a
           delivery payment actually is. */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-line/60 px-4 py-2.5">
-        <AddPaymentRow
-          projectId={projectId}
-          planId={plan.id}
-          currency={plan.currency}
-          suggestedDate={nextSlot}
-          suggestedAmount={plan.amount_each === null ? "" : String(plan.amount_each)}
-        />
-
-        {/* No box on desktop (`contents`), so the row is what it was. Below
-            sm it becomes its own full-width line: label above, count and
-            button side by side. */}
-        <div className="contents max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:pt-1">
-          <span className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint max-sm:basis-full">
-            Schedule more
-          </span>
-          <NumberInput
-            name={`pl-extend-${plan.id}`}
-            defaultValue={extendBy}
-            decimals={0}
-            onValueChange={setExtendBy}
-            className="w-20"
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-line/60 px-4 py-2.5">
+          <AddPaymentRow
+            projectId={projectId}
+            planId={plan.id}
+            currency={plan.currency}
+            suggestedDate={nextSlot}
+            suggestedAmount={plan.amount_each === null ? "" : String(plan.amount_each)}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            className="max-sm:flex-1"
-            disabled={pending}
-            onClick={() => run(() => extendPaymentPlan(projectId, plan.id, Number(extendBy)))}
-          >
-            <CalendarPlus className="size-3.5" aria-hidden />
-            Add {PAYMENT_CADENCE_LABELS[plan.cadence].toLowerCase()} payments
-          </Button>
+
+          {/* No box on desktop (`contents`), so the row is what it was. Below
+              sm it becomes its own full-width line: label above, count and
+              button side by side. */}
+          <div className="contents max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:pt-1">
+            <span className="font-mono text-[calc(11px*var(--text-scale,1))] touch:text-xs uppercase tracking-wider text-faint max-sm:basis-full">
+              Schedule more
+            </span>
+            <NumberInput
+              name={`pl-extend-${plan.id}`}
+              defaultValue={extendBy}
+              decimals={0}
+              onValueChange={setExtendBy}
+              className="w-20"
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              className="max-sm:flex-1"
+              disabled={pending}
+              onClick={() => run(() => extendPaymentPlan(projectId, plan.id, Number(extendBy)))}
+            >
+              <CalendarPlus className="size-3.5" aria-hidden />
+              Add {PAYMENT_CADENCE_LABELS[plan.cadence].toLowerCase()} payments
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </li>
   );
 }
@@ -785,14 +864,14 @@ export function PaymentPlansPanel({
   projectId,
   summaries,
   today,
+  canEdit,
 }: {
   projectId: string;
   summaries: PlanSummary[];
   today: string;
+  canEdit: boolean;
 }) {
-  const hidden = summaries.filter(
-    (entry) => !entry.plan.visible_to_client || entry.plan.status === "draft"
-  ).length;
+  const hidden = summaries.filter((entry) => isHidden(entry.plan)).length;
 
   return (
     <Panel>
@@ -802,23 +881,25 @@ export function PaymentPlansPanel({
         summary={
           <span className="font-mono text-xs md:hidden">
             {summaries.length} {summaries.length === 1 ? "plan" : "plans"}
-            {hidden > 0 && ` · ${hidden} unpublished`}
+            {hidden > 0 && ` · ${hidden} hidden`}
           </span>
         }
         action={
           <span className="flex items-center gap-3">
             <span className="font-mono text-xs text-faint max-md:hidden">
               {summaries.length} {summaries.length === 1 ? "plan" : "plans"}
-              {hidden > 0 && ` · ${hidden} unpublished`}
+              {hidden > 0 && ` · ${hidden} hidden`}
             </span>
-            <LinkButton
-              href={`/work/projects/${projectId}/client/new-payment-plan`}
-              variant="outline"
-              size="sm"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Add
-            </LinkButton>
+            {canEdit && (
+              <LinkButton
+                href={`/work/projects/${projectId}/client/new-payment-plan`}
+                variant="outline"
+                size="sm"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                Add
+              </LinkButton>
+            )}
           </span>
         }
       />
@@ -838,6 +919,7 @@ export function PaymentPlansPanel({
               projectId={projectId}
               summary={summary}
               today={today}
+              canEdit={canEdit}
             />
           ))}
         </ul>

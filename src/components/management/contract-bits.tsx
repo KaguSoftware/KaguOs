@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Loader2, Trash2, Upload } from "lucide-react";
 import {
@@ -19,6 +19,7 @@ import { Dropdown } from "@/components/ui/dropdown";
 import { SignedFileLink } from "@/components/ui/signed-file-link";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FileInput } from "@/components/ui/typed-inputs";
+import { useFormAction } from "@/lib/use-form-action";
 import { cn } from "@/lib/utils";
 import { isTouchDevice } from "@/lib/use-touch";
 import type { Contract } from "@/lib/types";
@@ -116,10 +117,10 @@ export function NewContractForm() {
 }
 
 export function EditContractForm({ contract }: { contract: Contract }) {
-  const [result, action] = useActionState(updateContract, null);
+  const [result, form] = useFormAction(updateContract);
 
   return (
-    <form action={action} className="space-y-4 p-4">
+    <form {...form} className="space-y-4 p-4">
       <input type="hidden" name="id" value={contract.id} />
       <ContractFields contract={contract} />
       <div className="flex items-center gap-3">
@@ -143,6 +144,7 @@ export function EditContractForm({ contract }: { contract: Contract }) {
 export function ContractFilePanel({ contract }: { contract: Contract }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const fileName = contract.file_path?.split("/").pop()?.replace(/^[0-9a-f-]{36}-/, "");
 
   async function handleUpload(event: React.FormEvent<HTMLFormElement>) {
@@ -153,6 +155,7 @@ export function ContractFilePanel({ contract }: { contract: Contract }) {
       return;
     }
     setError(null);
+    setNotice(null);
     const supabase = createClient();
     const safeName = file.name.replace(/[^\w.\-]+/g, "_");
     const path = `${contract.id}/${crypto.randomUUID()}-${safeName}`;
@@ -165,7 +168,12 @@ export function ContractFilePanel({ contract }: { contract: Contract }) {
         return;
       }
       const result = await attachContractFile(contract.id, path);
-      if (result && !result.ok) setError(result.message);
+      if (result?.ok) setNotice(result.message);
+      else if (result) {
+        // Nothing points at the new upload: take it back out.
+        const { error: undoError } = await supabase.storage.from("contracts").remove([path]);
+        setError(undoError ? `${result.message} The uploaded copy is still in storage: ${undoError.message}` : result.message);
+      }
     });
   }
 
@@ -191,6 +199,7 @@ export function ContractFilePanel({ contract }: { contract: Contract }) {
             sheetMessage="The file is removed from this contract. The contract itself stays."
             onConfirm={() => {
               setError(null);
+              setNotice(null);
               startTransition(async () => {
                 const result = await removeContractFile(contract.id);
                 if (result && !result.ok) setError(result.message);
@@ -216,9 +225,9 @@ export function ContractFilePanel({ contract }: { contract: Contract }) {
           {contract.file_path ? "Replace file" : "Upload file"}
         </Button>
       </form>
-      {error && (
-        <p role="status" className="text-[calc(13px*var(--text-scale,1))] text-danger">
-          {error}
+      {(error || notice) && (
+        <p role="status" className={cn("text-[calc(13px*var(--text-scale,1))]", error ? "text-danger" : "text-muted")}>
+          {error ?? notice}
         </p>
       )}
     </div>

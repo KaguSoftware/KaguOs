@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { updateClient } from "@/lib/actions/marketing";
 import { useAction } from "@/lib/use-action";
+import { useServerDraft, useServerValue } from "@/lib/use-server-value";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
@@ -41,9 +41,11 @@ export function ClientSettings({
   canWrite: boolean;
 }) {
   const { pending, run } = useAction();
-  const [status, setStatus] = useState<ClientStatus>(client.status);
-  const [engagement, setEngagement] = useState<EngagementKind>(client.engagement_kind);
-  const [notes, setNotes] = useState(client.brand_notes ?? "");
+  const [status, leadStatus, dropStatus] = useServerValue(client.status);
+  const [engagement, leadEngagement, dropEngagement] = useServerValue(
+    client.engagement_kind
+  );
+  const [notes, setNotes] = useServerDraft(client.brand_notes ?? "");
 
   if (!canWrite) {
     return (
@@ -82,13 +84,12 @@ export function ClientSettings({
               value={status}
               options={STATUS_OPTIONS}
               disabled={pending}
-              onChange={(next) => {
-                const was = status;
+              onChange={(next) =>
                 run(() => updateClient(client.id, { status: next as ClientStatus }), {
-                  optimistic: () => setStatus(next as ClientStatus),
-                  rollback: () => setStatus(was),
-                });
-              }}
+                  optimistic: () => leadStatus(next as ClientStatus),
+                  rollback: dropStatus,
+                })
+              }
             />
           </Field>
           <Field
@@ -101,19 +102,18 @@ export function ClientSettings({
               value={engagement}
               options={ENGAGEMENT_OPTIONS}
               disabled={pending}
-              onChange={(next) => {
-                const was = engagement;
+              onChange={(next) =>
                 run(
                   () =>
                     updateClient(client.id, {
                       engagement_kind: next as EngagementKind,
                     }),
                   {
-                    optimistic: () => setEngagement(next as EngagementKind),
-                    rollback: () => setEngagement(was),
+                    optimistic: () => leadEngagement(next as EngagementKind),
+                    rollback: dropEngagement,
                   }
-                );
-              }}
+                )
+              }
             />
           </Field>
           {engagement === "retainer" && (
@@ -123,6 +123,9 @@ export function ClientSettings({
               hint="What the retainer owes them. Saved when you leave the field."
             >
               <NumberInput
+                // Remounts on a new server number: a stale one would be saved
+                // back over a teammate's just by leaving the field.
+                key={client.monthly_deliverables}
                 id="client-deliverables"
                 name="monthly_deliverables"
                 decimals={0}

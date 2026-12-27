@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { canAccess, requireSection } from "@/lib/data/session";
+import { canAccess, requireSectionWrite } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
 import { Brainstorm } from "@/components/debug/brainstorm";
@@ -7,7 +7,7 @@ import { Brainstorm } from "@/components/debug/brainstorm";
 export const metadata: Metadata = { title: "Brainstorm" };
 
 export default async function BrainstormPage() {
-  const ctx = await requireSection("debug");
+  const ctx = await requireSectionWrite("debug");
 
   // Same roster shape as /debug/new: projects for the board picker, and the
   // Work-members-only "suggest for" list for anyone on the work team
@@ -40,5 +40,12 @@ export default async function BrainstormPage() {
         .sort((a, b) => a.label.localeCompare(b.label))
     : [];
 
-  return <Brainstorm projects={projects} suggestOptions={suggestOptions} />;
+  return (
+    <Brainstorm
+      projects={projects}
+      suggestOptions={suggestOptions}
+      meId={ctx.userId}
+      isAdmin={ctx.isAdmin}
+    />
+  );
 }

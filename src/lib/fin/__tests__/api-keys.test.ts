@@ -4,22 +4,24 @@ import { FakeDb } from "./fake-db";
 
 const USER = "11111111-1111-4111-8111-111111111111";
 
-function dbWithKey(plain: string, over: Record<string, unknown> = {}, member = true) {
+function dbWithKey(plain: string, over: Record<string, unknown> = {}, member = true, kind = "member") {
   const db = new FakeDb();
   db.seed("fin_api_keys", [{ user_id: USER, name: "k", key_prefix: plain.slice(0, 12), key_hash: sha256Hex(plain), scopes: ["finance:read"], revoked_at: null, last_used_at: null, ...over }]);
   if (member) db.seed("fin_members", [{ user_id: USER }]);
+  db.seed("profiles", [{ id: USER, kind }]);
   return db;
 }
 
 describe("api keys", () => {
   beforeEach(() => _resetTouchThrottle());
 
-  it("generates kfin_ + 43 url-safe chars, unique", () => {
+  it("generates kagu_ + 43 url-safe chars, unique", () => {
     const a = generateApiKey();
-    expect(a).toMatch(/^kfin_[A-Za-z0-9_-]{43}$/);
+    expect(a).toMatch(/^kagu_[A-Za-z0-9_-]{43}$/);
     expect(generateApiKey()).not.toBe(a);
     expect(looksLikeApiKey(a)).toBe(true);
-    expect(looksLikeApiKey("kfin_short")).toBe(false);
+    expect(looksLikeApiKey(a.replace("kagu_", "kfin_"))).toBe(true);
+    expect(looksLikeApiKey("kagu_short")).toBe(false);
     expect(looksLikeApiKey(undefined)).toBe(false);
   });
 
@@ -33,12 +35,33 @@ describe("api keys", () => {
     expect(v).toMatchObject({ userId: USER, scopes: ["finance:read"] });
   });
 
+  it("rejects a finance member who was turned into a client", async () => {
+    const k = generateApiKey();
+    expect(await verifyApiKey(dbWithKey(k, {}, true, "client").asClient(), k)).toBeNull();
+  });
+
   it("rejects unknown, revoked, malformed and non-member keys", async () => {
     const k = generateApiKey();
     expect(await verifyApiKey(dbWithKey(k).asClient(), generateApiKey())).toBeNull();
     expect(await verifyApiKey(dbWithKey(k, { revoked_at: "2026-01-01T00:00:00Z" }).asClient(), k)).toBeNull();
     expect(await verifyApiKey(dbWithKey(k).asClient(), "garbage")).toBeNull();
     expect(await verifyApiKey(dbWithKey(k, {}, false).asClient(), k)).toBeNull();
+  });
+
+  it("keeps platform scopes only while the owner is an admin", async () => {
+    const k = generateApiKey();
+    const scopes = ["finance:read", "platform:read", "platform:write"];
+    const owner = (is_admin: boolean, member: boolean) => {
+      const db = new FakeDb();
+      db.seed("fin_api_keys", [{ user_id: USER, name: "k", key_prefix: "x", key_hash: sha256Hex(k), scopes, revoked_at: null, last_used_at: null }]);
+      db.seed("profiles", [{ id: USER, kind: "member", is_admin }]);
+      if (member) db.seed("fin_members", [{ user_id: USER }]);
+      return db.asClient();
+    };
+    expect((await verifyApiKey(owner(true, true), k))?.scopes).toEqual(scopes);
+    expect((await verifyApiKey(owner(true, false), k))?.scopes).toEqual(["platform:read", "platform:write"]);
+    expect((await verifyApiKey(owner(false, true), k))?.scopes).toEqual(["finance:read"]);
+    expect(await verifyApiKey(owner(false, false), k)).toBeNull();
   });
 
   it("createApiKey stores only the hash and returns the plain key once", async () => {

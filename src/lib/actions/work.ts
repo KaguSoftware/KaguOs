@@ -153,8 +153,20 @@ export async function deleteProject(projectId: string): Promise<ActionResult> {
     .select("file_path")
     .eq("project_id", projectId);
 
-  const { error } = await ctx.supabase.from("projects").delete().eq("id", projectId);
+  // RLS drops a row this person may not delete without an error, so only a
+  // returned row proves the project is gone and its files are safe to remove.
+  const { data: deleted, error } = await ctx.supabase
+    .from("projects")
+    .delete()
+    .eq("id", projectId)
+    .select("id");
   if (error) return { ok: false, message: error.message };
+  if (deleted.length === 0) {
+    return {
+      ok: false,
+      message: "Only whoever created it, or an admin, can delete it.",
+    };
+  }
 
   // Best-effort: a storage hiccup must not undo or block a finished delete.
   const paths = (shots ?? []).map((s) => s.file_path as string);
@@ -239,12 +251,13 @@ export async function updateIdea(
  *   value  1 → upvote, -1 → downvote, 0 → remove my vote entirely
  * After the write, if the idea just reached a unanimous upvote it auto-promotes
  * to a project (see maybeAutoPromote). Returns { promotedProjectId } on that path
- * so the client can route to the new project.
+ * so the client can route to the new project, or { promoteError } when the vote
+ * was saved but the promotion it triggered failed.
  */
 export async function setVote(
   ideaId: string,
   value: -1 | 0 | 1
-): Promise<ActionResult & { promotedProjectId?: string }> {
+): Promise<ActionResult & { promotedProjectId?: string; promoteError?: string }> {
   const stop = await blockIfReadOnly("work");
   if (stop) return stop;
   const ctx = await requireSection("work");
@@ -263,17 +276,18 @@ export async function setVote(
 
   // A fresh upvote is the only thing that can push an idea over the unanimous
   // line — a downvote or a removal never promotes, so only check on value === 1.
-  let promotedProjectId: string | undefined;
-  if (value === 1) {
-    const promoted = await maybeAutoPromote(ctx, ideaId);
-    if (promoted) promotedProjectId = promoted;
-  }
+  const promoted = value === 1 ? await maybeAutoPromote(ctx, ideaId) : null;
 
   revalidatePath("/work");
   revalidatePath(`/work/ideas/${ideaId}`);
   const message =
     value === 0 ? "Vote removed." : value === 1 ? "Upvoted." : "Downvoted.";
-  return { ok: true, message, promotedProjectId };
+  return {
+    ok: true,
+    message,
+    promotedProjectId: promoted?.ok ? promoted.projectId : undefined,
+    promoteError: promoted && !promoted.ok ? promoted.message : undefined,
+  };
 }
 
 export async function addComment(
@@ -329,6 +343,11 @@ type IdeaForPromotion = {
   created_by: string | null;
 };
 
+type Promotion =
+  | { ok: true; projectId: string }
+  /** `raced`: someone else promoted it first, so nothing actually went wrong. */
+  | { ok: false; message: string; raced?: true };
+
 /**
  * Shared idea → project core, used by BOTH the manual "Promote" button and the
  * unanimous auto-promote. Creates the project, flips the idea to promoted, and
@@ -340,7 +359,7 @@ async function promoteIdeaCore(
   ctx: SessionContext,
   idea: IdeaForPromotion,
   auto: boolean
-): Promise<{ ok: true; projectId: string } | { ok: false; message: string }> {
+): Promise<Promotion> {
   const { data: project, error: createError } = await ctx.supabase
     .from("projects")
     .insert({
@@ -349,7 +368,9 @@ async function promoteIdeaCore(
       status: "planning",
       sector: idea.sector,
       type: idea.type,
-      created_by: idea.created_by ?? ctx.userId,
+      // The promoter, not the idea's author: RLS only accepts your own id here.
+      // The idea still names its author and links to this project.
+      created_by: ctx.userId,
     })
     .select("id")
     .single();
@@ -357,18 +378,24 @@ async function promoteIdeaCore(
     return { ok: false, message: createError?.message ?? "Could not create project." };
   }
 
-  const { error: updateError } = await ctx.supabase
+  // The status filter decides a race between two promoters: only one of them
+  // gets a row back.
+  const { data: claimed, error: updateError } = await ctx.supabase
     .from("ideas")
     .update({
       status: "promoted",
       stage: "promoted",
       promoted_project_id: project.id,
     })
-    .eq("id", idea.id);
-  if (updateError) {
+    .eq("id", idea.id)
+    .neq("status", "promoted")
+    .select("id");
+  if (updateError || claimed.length === 0) {
     // Roll the orphan project back, best effort.
     await ctx.supabase.from("projects").delete().eq("id", project.id);
-    return { ok: false, message: updateError.message };
+    return updateError
+      ? { ok: false, message: updateError.message }
+      : { ok: false, message: "Already promoted.", raced: true };
   }
 
   if (idea.created_by) {
@@ -389,14 +416,14 @@ async function promoteIdeaCore(
  * upvoted it and nobody has downvoted (a downvote is a veto). The bar is the
  * required_count snapshot taken when the idea was posted; a lone person voting
  * on their own idea (required_count < 2) never auto-promotes. Showcase ideas
- * never auto-promote — demo data must stay inert. Returns the new project id
- * when it promoted, otherwise null. Best-effort: a failure here never fails the
- * vote itself (the vote already landed).
+ * never auto-promote — demo data must stay inert. Returns null when there was
+ * nothing to promote. A failure here never fails the vote itself (the vote
+ * already landed), but it is handed back so the voter hears about it.
  */
 async function maybeAutoPromote(
   ctx: SessionContext,
   ideaId: string
-): Promise<string | null> {
+): Promise<Promotion | null> {
   if (ctx.showcase) return null;
 
   const { data: idea } = await ctx.supabase
@@ -429,14 +456,14 @@ async function maybeAutoPromote(
   if (downvotes > 0 || upvotes < required) return null;
 
   const result = await promoteIdeaCore(ctx, idea, true);
-  if (!result.ok) return null;
+  if (!result.ok) return result.raced ? null : result;
 
   notifySection(ctx, "work", {
     kind: "idea_promoted",
     title: `"${idea.title}" was voted in and became a project`,
     href: `/work/projects/${result.projectId}`,
   });
-  return result.projectId;
+  return result;
 }
 
 /** Idea → project (manual button). Creates the project, then redirects to it. */
@@ -464,7 +491,7 @@ export async function promoteIdea(ideaId: string): Promise<ActionResult> {
   }
 
   const result = await promoteIdeaCore(ctx, idea, false);
-  if (!result.ok) return result;
+  if (!result.ok) return { ok: false, message: result.message };
 
   revalidatePath("/work");
   redirect(`/work/projects/${result.projectId}`);
@@ -478,14 +505,17 @@ export async function setIdeaStatus(
   if (stop) return stop;
   const ctx = await requireSection("work");
 
-  const { error } = await ctx.supabase
+  const { data: idea, error } = await ctx.supabase
     .from("ideas")
     .update({ status })
-    .eq("id", ideaId);
+    .eq("id", ideaId)
+    .select("project_id")
+    .maybeSingle();
   if (error) return { ok: false, message: error.message };
 
   revalidatePath("/work");
   revalidatePath(`/work/ideas/${ideaId}`);
+  if (idea?.project_id) revalidatePath(`/work/projects/${idea.project_id}/ideas`);
   return { ok: true, message: status === "archived" ? "Idea archived." : "Idea reopened." };
 }
 
@@ -494,9 +524,21 @@ export async function deleteIdea(ideaId: string): Promise<ActionResult> {
   if (stop) return stop;
   const ctx = await requireSection("work");
 
-  const { error } = await ctx.supabase.from("ideas").delete().eq("id", ideaId);
+  const { data: idea, error } = await ctx.supabase
+    .from("ideas")
+    .delete()
+    .eq("id", ideaId)
+    .select("project_id")
+    .maybeSingle();
   if (error) return { ok: false, message: error.message };
+  if (!idea) {
+    return { ok: false, message: "Only whoever posted it, or an admin, can delete it." };
+  }
 
-  revalidatePath("/work");
-  redirect("/work?tab=ideas");
+  // Back to the list it was in: a project's ideas never show on the Work page.
+  const list = idea.project_id
+    ? `/work/projects/${idea.project_id}/ideas`
+    : "/work?tab=ideas";
+  revalidatePath(idea.project_id ? list : "/work");
+  redirect(list);
 }

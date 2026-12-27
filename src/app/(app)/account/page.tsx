@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { getSessionContext } from "@/lib/data/session";
+import { demoName } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
@@ -51,7 +52,7 @@ export default async function AccountPage() {
 
   const teamColors = others.map((p) => ({
     id: p.id,
-    name: p.full_name || p.email,
+    name: ctx.showcase ? demoName(p.id) : p.full_name || p.email,
     css: memberColorCss(p.id, p.color),
   }));
 
@@ -104,7 +105,7 @@ export default async function AccountPage() {
             css={memberColorCss(ctx.profile.id, ctx.profile.color)}
             teamColors={teamColors}
           />
-          <PasswordCell />
+          {!ctx.showcase && <PasswordCell />}
         </ListGroup>
 
         <ChatAlertsCells />
@@ -140,10 +141,13 @@ export default async function AccountPage() {
           <PanelHeader title="Message alerts" />
           <ChatAlertsForm />
         </Panel>
-        <Panel>
-          <PanelHeader title="Password" />
-          <PasswordForm />
-        </Panel>
+        {/* The password is what unlocks showcase, so a guest can't change it. */}
+        {!ctx.showcase && (
+          <Panel>
+            <PanelHeader title="Password" />
+            <PasswordForm />
+          </Panel>
+        )}
         <Panel>
           <PanelHeader title="Your sections" />
           <div className="flex flex-wrap gap-1.5 p-4">{sections}</div>

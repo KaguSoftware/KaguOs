@@ -17,7 +17,7 @@ export default async function EditRecurringPage({
   const ctx = await requireSection("management");
 
   const { data: item } = await selectOrThrow(
-    ctx.supabase.from("recurring_items").select("*").eq("id", id).maybeSingle(),
+    ctx.supabase.from("recurring_items").select("*").eq("id", id).eq("is_demo", ctx.showcase).maybeSingle(),
     "recurring_items"
   );
   if (!item) notFound();

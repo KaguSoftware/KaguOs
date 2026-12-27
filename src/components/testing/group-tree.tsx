@@ -7,14 +7,13 @@ import { formatGroup, GROUP_SEP, groupSegments } from "@/lib/testing";
 import { useConfirm } from "@/lib/use-confirm";
 import { isTouchDevice } from "@/lib/use-touch";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ConfirmSheet, MoreButton } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import type { CaseSummary } from "@/components/testing/cases";
+import { GroupInput } from "@/components/testing/group-input";
+import { useAttempt } from "@/components/testing/use-attempt";
 import { cn } from "@/lib/utils";
-import type { TestCase, TestStatus } from "@/lib/types";
-
-/** The `<datalist>` id every group input suggests from. */
-export const GROUPS_DATALIST = "testing-groups";
+import type { TestStatus } from "@/lib/types";
 
 export type GroupNode = {
   /** Stored form, "Mobile app > Home". "" for the root. */
@@ -23,14 +22,14 @@ export type GroupNode = {
   /** 1 for a top-level group. */
   depth: number;
   /** Checks directly in this group, not its subgroups. */
-  cases: TestCase[];
+  cases: CaseSummary[];
   children: GroupNode[];
 };
 
 export type GroupCounts = Record<TestStatus, number> & { total: number };
 
 /** Groups in order of first appearance — the order checks were added in. */
-export function buildGroupTree(cases: TestCase[]): GroupNode {
+export function buildGroupTree(cases: CaseSummary[]): GroupNode {
   const root: GroupNode = { path: "", name: "", depth: 0, cases: [], children: [] };
   const index = new Map<string, GroupNode>([["", root]]);
   for (const c of cases) {
@@ -56,7 +55,7 @@ export function buildGroupTree(cases: TestCase[]): GroupNode {
  * its app too. Built from the project's whole list, not the filtered one, so a
  * header always tells the truth about its group.
  */
-export function countGroups(cases: TestCase[]): Map<string, GroupCounts> {
+export function countGroups(cases: CaseSummary[]): Map<string, GroupCounts> {
   const out = new Map<string, GroupCounts>();
   for (const c of cases) {
     const parts = groupSegments(c.area);
@@ -122,13 +121,23 @@ export type TreeProps = {
   addingAt: string | null;
   onAddHere: (path: string) => void;
   renderAdd: (path: string) => ReactNode;
-  renderCase: (c: TestCase) => ReactNode;
+  renderCase: (c: CaseSummary) => ReactNode;
+  /** Every group path in the project, suggested when renaming. */
+  groups: string[];
   canEdit: boolean;
 };
 
-export function CaseList({ cases, render }: { cases: TestCase[]; render: (c: TestCase) => ReactNode }) {
+export function CaseList({
+  cases,
+  render,
+}: {
+  cases: CaseSummary[];
+  render: (c: CaseSummary) => ReactNode;
+}) {
   return (
-    <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+    // Rounds its first and last rows rather than clipping them, which would
+    // also cut off the group suggestions inside an open row.
+    <ul className="divide-y divide-line rounded-lg border border-line bg-surface [&>li:first-child]:rounded-t-[calc(var(--radius-lg)-1px)] [&>li:last-child]:rounded-b-[calc(var(--radius-lg)-1px)]">
       {cases.map(render)}
     </ul>
   );
@@ -136,6 +145,7 @@ export function CaseList({ cases, render }: { cases: TestCase[]; render: (c: Tes
 
 export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps }) {
   const toast = useToast();
+  const attempt = useAttempt();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(node.path);
   const [busy, setBusy] = useState(false);
@@ -146,20 +156,16 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
   async function rename() {
     if (busy) return;
     setBusy(true);
-    const res = await renameGroup(tree.projectId, node.path, name);
+    const res = await attempt(() => renameGroup(tree.projectId, node.path, name));
     setBusy(false);
-    if (res && !res.ok) {
-      toast.error(res.message);
-      return;
-    }
-    if (res && res.message !== "Nothing changed.") toast.success(res.message);
+    if (!res) return;
+    if (res.message !== "Nothing changed.") toast.success(res.message);
     setRenaming(false);
   }
 
   async function reset() {
-    const res = await resetGroup(tree.projectId, node.path);
-    if (res && !res.ok) toast.error(res.message);
-    else if (res) toast.success(res.message);
+    const res = await attempt(() => resetGroup(tree.projectId, node.path));
+    if (res) toast.success(res.message);
   }
   const confirmReset = useConfirm(reset, 3000, {
     title: `Reset every check in ${node.name}?`,
@@ -189,17 +195,18 @@ export function GroupSection({ node, tree }: { node: GroupNode; tree: TreeProps 
               rename();
             }}
           >
-            <Input
-              ref={renameRef}
+            <GroupInput
+              inputRef={renameRef}
               value={name}
-              list={GROUPS_DATALIST}
-              onChange={(e) => setName(e.target.value)}
+              groups={tree.groups}
+              onChange={setName}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setRenaming(false);
               }}
               aria-label="Group path"
               aria-describedby={hintId}
-              className="h-8 min-w-0 flex-1 max-md:basis-full touch:h-11"
+              className="min-w-0 flex-1 max-md:basis-full"
+              inputClassName="h-8 touch:h-11"
             />
             <Button size="sm" variant="primary" type="submit" disabled={busy}>
               Save

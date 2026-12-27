@@ -268,6 +268,7 @@ function Row({
         </span>
         {preview && (
           <span
+            dir="auto"
             className={cn(
               "mt-1 block truncate text-[calc(13px*var(--text-scale,1))] max-md:line-clamp-2 max-md:whitespace-normal max-md:wrap-break-word",
               hot ? "text-ink" : "text-muted"

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
-import { requireSection } from "@/lib/data/session";
+import { canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
@@ -13,11 +13,10 @@ import {
   ContactInteractions,
   ContactLinks,
   ContactStatusPicker,
-  CONTACT_STATUS_LABEL,
-  CONTACT_STATUS_TONE,
   DeleteContactButton,
   EditContactPanel,
 } from "@/components/comms/bits";
+import { CONTACT_STATUS_LABEL, CONTACT_STATUS_TONE } from "@/components/comms/contact-status";
 import type { Contact, ContactInteraction, ContactLink } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Contact" };
@@ -29,6 +28,7 @@ export default async function ContactPage({
 }) {
   const { id } = await params;
   const ctx = await requireSection("comms");
+  const writable = canWrite(ctx, "comms");
 
   const [{ data: contact }, links, interactions, members] = await Promise.all([
       // Gate the contact on the demo/real split — a real contact id is notFound
@@ -87,7 +87,9 @@ export default async function ContactPage({
         text
         description={c.company ?? (c.kind === "client" ? "Client" : "Lead")}
         action={
-          <ContactStatusPicker contactId={c.id} kind={c.kind} status={c.status} />
+          writable && (
+            <ContactStatusPicker contactId={c.id} kind={c.kind} status={c.status} />
+          )
         }
       />
 
@@ -110,7 +112,7 @@ export default async function ContactPage({
         <Panel>
           <PanelHeader title="Details" />
           <div className="p-4">
-            <EditContactPanel contact={c} />
+            <EditContactPanel contact={c} canWrite={writable} />
           </div>
         </Panel>
 
@@ -122,17 +124,24 @@ export default async function ContactPage({
             members={members}
             meId={ctx.userId}
             isAdmin={ctx.isAdmin}
+            canWrite={writable}
           />
         </Panel>
 
         <Panel>
           <PanelHeader title={`Linked resources (${links.length})`} />
-          <ContactLinks contactId={c.id} links={links as ContactLink[]} />
+          <ContactLinks
+            contactId={c.id}
+            links={links as ContactLink[]}
+            canWrite={writable}
+          />
         </Panel>
 
-        <div>
-          <DeleteContactButton contactId={c.id} name={c.name} />
-        </div>
+        {writable && (ctx.isAdmin || c.created_by === ctx.userId) && (
+          <div>
+            <DeleteContactButton contactId={c.id} name={c.name} />
+          </div>
+        )}
       </div>
     </>
   );

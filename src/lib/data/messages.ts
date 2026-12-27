@@ -169,6 +169,7 @@ async function attachRefs(
           ctx.supabase
             .from("debug_tasks")
             .select("id, title, state, priority, kind")
+            .eq("is_demo", ctx.showcase)
             .in("id", taskIds),
           "debug_tasks: message refs"
         )

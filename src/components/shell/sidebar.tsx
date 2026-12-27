@@ -145,6 +145,7 @@ export function Sidebar({
   lastSections,
   canStatus,
   finance = false,
+  team = false,
 }: {
   sections: Section[];
   isAdmin: boolean;
@@ -167,9 +168,11 @@ export function Sidebar({
   canStatus: boolean;
   /** In `fin_members` — shows the Finance destination (see lib/fin/access.ts). */
   finance?: boolean;
+  /** In team_members: shows Agreed. */
+  team?: boolean;
 }) {
   const pathname = usePathname();
-  const visible = visibleNav({ sections, isAdmin, showcase, finance }).filter(
+  const visible = visibleNav({ sections, isAdmin, showcase, finance, team }).filter(
     (item) => !HIDDEN_NAV.has(item.href)
   );
 
@@ -213,7 +216,7 @@ export function Sidebar({
   useEffect(() => {
     document.cookie = `${TAB_LAST_COOKIE}=${serializeLastSections(last)}; path=/; max-age=${TAB_LAST_COOKIE_MAX_AGE}; SameSite=Lax`;
   }, [last]);
-  const tabs = phoneTabs({ sections, isAdmin, showcase, finance }, last);
+  const tabs = phoneTabs({ sections, isAdmin, showcase, finance, team }, last);
 
   return (
     <>
@@ -244,7 +247,7 @@ export function Sidebar({
         )}
         <div
           className={cn(
-            "relative flex items-center pb-5 pt-5",
+            "relative flex shrink-0 items-center pb-5 pt-5",
             collapsed ? "flex-col gap-3 px-2" : "justify-between px-4"
           )}
         >
@@ -285,7 +288,7 @@ export function Sidebar({
             </button>
           </div>
         </div>
-        <div className={cn("pb-2", collapsed ? "px-2" : "px-2")}>
+        <div className="shrink-0 px-2 pb-2">
           <button
             type="button"
             onClick={() => window.dispatchEvent(new Event("open-command-palette"))}
@@ -307,58 +310,62 @@ export function Sidebar({
             )}
           </button>
         </div>
-        <nav className="flex-1 space-y-0.5 px-2" aria-label="Sections">
-          {visible.map((item, i) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              index={i}
-              pathname={pathname}
-              badge={item.href === "/messages" ? unreadMessages : null}
-              collapsed={collapsed}
-              folding={folding}
-            />
-          ))}
-          {isAdmin ? (
-            <>
-              <hr className="my-2 border-line" />
+        {/* The part that scrolls on a short window, so Account and Sign out below
+            stay in reach. pt-1/-mt-1 leaves the first row's focus ring room. */}
+        <div className="scrollbar-none -mt-1 flex min-h-0 flex-1 flex-col overflow-y-auto pt-1">
+          <nav className="flex-1 space-y-0.5 px-2 pb-1" aria-label="Sections">
+            {visible.map((item, i) => (
               <NavLink
-                item={ASSISTANT_ITEM}
+                key={item.href}
+                item={item}
+                index={i}
+                pathname={pathname}
+                badge={item.href === "/messages" ? unreadMessages : null}
+                collapsed={collapsed}
+                folding={folding}
+              />
+            ))}
+            {isAdmin ? (
+              <>
+                <hr className="my-2 border-line" />
+                <NavLink
+                  item={ASSISTANT_ITEM}
+                  index={visible.length}
+                  pathname={pathname}
+                  collapsed={collapsed}
+                  folding={folding}
+                />
+                <NavLink
+                  item={ADMIN_ITEM}
+                  index={visible.length + 1}
+                  pathname={pathname}
+                  collapsed={collapsed}
+                  folding={folding}
+                />
+              </>
+            ) : (
+              <NavLink
+                item={URGENT_ITEM}
                 index={visible.length}
                 pathname={pathname}
                 collapsed={collapsed}
                 folding={folding}
               />
-              <NavLink
-                item={ADMIN_ITEM}
-                index={visible.length + 1}
-                pathname={pathname}
-                collapsed={collapsed}
-                folding={folding}
-              />
-            </>
-          ) : (
-            <NavLink
-              item={URGENT_ITEM}
-              index={visible.length}
-              pathname={pathname}
+            )}
+          </nav>
+          {presence && presence.length > 0 && (
+            <SidebarPresence
+              people={presence}
+              meId={meId}
               collapsed={collapsed}
-              folding={folding}
+              onExpand={() => setRail(false)}
+              canStatus={canStatus}
             />
           )}
-        </nav>
-        {presence && presence.length > 0 && (
-          <SidebarPresence
-            people={presence}
-            meId={meId}
-            collapsed={collapsed}
-            onExpand={() => setRail(false)}
-            canStatus={canStatus}
-          />
-        )}
+        </div>
         <div
           className={cn(
-            "flex items-center border-t border-line",
+            "flex shrink-0 items-center border-t border-line",
             collapsed ? "flex-col gap-1 p-2" : "gap-2 p-3"
           )}
         >

@@ -64,7 +64,7 @@ export default async function ClientWorkspacePage({
   const [{ data: client }, posts, campaigns, transactions, fxRates, links, members] =
     await Promise.all([
       selectOrThrow(
-        ctx.supabase.from("clients").select("*").eq("id", id).maybeSingle(),
+        ctx.supabase.from("clients").select("*").eq("id", id).eq("is_demo", ctx.showcase).maybeSingle(),
         "client"
       ),
       rowsOrThrow(
@@ -72,6 +72,7 @@ export default async function ClientWorkspacePage({
           .from("marketing_posts")
           .select("*")
           .eq("client_id", id)
+          .eq("is_demo", ctx.showcase)
           .order("publish_on", { ascending: true, nullsFirst: false }),
         "client: posts"
       ),
@@ -80,6 +81,7 @@ export default async function ClientWorkspacePage({
           .from("marketing_campaigns")
           .select("*")
           .eq("client_id", id)
+          .eq("is_demo", ctx.showcase)
           .order("created_at", { ascending: false }),
         "client: campaigns"
       ),
@@ -100,6 +102,7 @@ export default async function ClientWorkspacePage({
           .from("marketing_links")
           .select("*")
           .eq("client_id", id)
+          .eq("is_demo", ctx.showcase)
           .order("sort")
           .order("created_at"),
         "client: links"

@@ -43,6 +43,8 @@ import { ActionSheet, Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useIsTouch } from "@/lib/use-touch";
 import { useAction } from "@/lib/use-action";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
+import { mergeSnapshot, type GoneRows } from "@/lib/merge-snapshot";
 import {
   BOARD_DEFAULTS,
   hasBoardFilterParams,
@@ -87,6 +89,9 @@ const TOUCH_HIT =
 /** Filter chips are 22px under a mouse; in the touch Filters sheet, 44px. */
 const TOUCH_CHIP =
   "touch:min-h-11 touch:px-3 touch:text-[calc(15px*var(--text-scale,1))]";
+
+const updatedAt = (row: { updated_at: string }) => row.updated_at;
+const createdAt = (row: { created_at: string }) => row.created_at;
 
 type Sort = "smart" | "priority" | "deadline" | "newest";
 
@@ -264,6 +269,7 @@ export function DebugBoard({
   members,
   meId,
   isAdmin,
+  canEdit,
   showcase,
   canMessage,
   urgentMarks,
@@ -277,6 +283,8 @@ export function DebugBoard({
   members: MembersMap;
   meId: string;
   isAdmin: boolean;
+  /** False for view-only members and in showcase: every write control hides. */
+  canEdit: boolean;
   /** Which world this board is showing — realtime must match the page query. */
   showcase: boolean;
   /** The viewer can open /messages — powers each row's "Message author". */
@@ -480,7 +488,11 @@ export function DebugBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Server refreshes (revalidatePath after actions) re-send props — adopt them.
+  // Rows a realtime event took off the board, so an older snapshot landing
+  // afterwards can't put them back. See mergeSnapshot.
+  const [gone, setGone] = useState<GoneRows>(() => new Map());
+
+  // Server refreshes (revalidatePath after actions) re-send props — fold them in.
   //
   // Done DURING RENDER, not in an effect. Syncing props to state in an effect
   // makes React commit the stale rows first, then re-render with the new ones —
@@ -490,17 +502,40 @@ export function DebugBoard({
   const [seenTasks, setSeenTasks] = useState(initialTasks);
   if (seenTasks !== initialTasks) {
     setSeenTasks(initialTasks);
-    setTasks(initialTasks);
+    setTasks((local) =>
+      mergeSnapshot({
+        local,
+        previous: seenTasks,
+        snapshot: initialTasks,
+        version: updatedAt,
+        gone,
+      })
+    );
   }
   const [seenImages, setSeenImages] = useState(initialImages);
   if (seenImages !== initialImages) {
     setSeenImages(initialImages);
-    setImages(initialImages);
+    setImages((local) =>
+      mergeSnapshot({
+        local,
+        previous: seenImages,
+        snapshot: initialImages,
+        version: createdAt,
+      })
+    );
   }
   const [seenNotes, setSeenNotes] = useState(initialNotes);
   if (seenNotes !== initialNotes) {
     setSeenNotes(initialNotes);
-    setNotes(initialNotes);
+    setNotes((local) =>
+      mergeSnapshot({
+        local,
+        previous: seenNotes,
+        snapshot: initialNotes,
+        version: updatedAt,
+        gone,
+      })
+    );
   }
 
   /** Screenshots grouped by task, so each row gets its own slice in O(1). */
@@ -518,9 +553,9 @@ export function DebugBoard({
   }, [notes]);
 
   /** Replace one task's images after an upload or delete inside a row. */
-  function setTaskImages(taskId: string, next: DebugTaskImage[]) {
+  const setTaskImages = useCallback((taskId: string, next: DebugTaskImage[]) => {
     setImages((prev) => [...prev.filter((i) => i.task_id !== taskId), ...next]);
-  }
+  }, []);
 
   const projectNames = useMemo(() => {
     const map: Record<string, string> = {};
@@ -537,6 +572,11 @@ export function DebugBoard({
     }
     return map;
   }, [tasks]);
+
+  const taskTitles = useMemo(
+    () => new Map(tasks.map((t) => [t.id, t.title])),
+    [tasks]
+  );
 
   // Optimistic layer: rows update instantly, server + realtime reconcile after.
   const patchTask = useCallback((id: string, patch: Partial<DebugTask>) => {
@@ -646,6 +686,7 @@ export function DebugBoard({
           // An edit can push a row OUT of scope (archived, for a non-admin).
           // Dropping it here keeps the board honest instead of leaving a stale copy.
           if (!accepts(row)) {
+            setGone((prev) => new Map(prev).set(row.id, row.updated_at));
             setTasks((prev) => prev.filter((t) => t.id !== row.id));
             return;
           }
@@ -658,8 +699,9 @@ export function DebugBoard({
         (payload) => {
           // DELETE payloads carry only the replica identity (the id), so there's
           // nothing to scope on — dropping an id we don't hold is a no-op anyway.
-          const gone = payload.old as { id: string };
-          setTasks((prev) => prev.filter((t) => t.id !== gone.id));
+          const { id } = payload.old as { id: string };
+          setGone((prev) => new Map(prev).set(id, null));
+          setTasks((prev) => prev.filter((t) => t.id !== id));
         }
       )
       // Notes stream on the same channel as the tasks they hang off, so a
@@ -687,8 +729,9 @@ export function DebugBoard({
         "postgres_changes",
         { event: "DELETE", schema: "public", table: "debug_task_notes" },
         (payload) => {
-          const gone = payload.old as { id: string };
-          setNotes((prev) => prev.filter((n) => n.id !== gone.id));
+          const { id } = payload.old as { id: string };
+          setGone((prev) => new Map(prev).set(id, null));
+          setNotes((prev) => prev.filter((n) => n.id !== id));
         }
       )
       // CHANNEL_ERROR / TIMED_OUT / CLOSED all mean "you are no longer seeing
@@ -798,8 +841,9 @@ export function DebugBoard({
    */
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      // Never hijack a modified chord (⌘K, ⌘R, ctrl+C…).
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Never hijack a modified chord (⌘K, ⌘R, ctrl+C…), or a key an open
+      // dropdown already used to move its own highlight.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
 
       const el = e.target as HTMLElement | null;
       const typing =
@@ -816,7 +860,16 @@ export function DebugBoard({
         return;
       }
 
-      if (shortcutsOpen && e.key !== "?" && e.key !== "Escape") return;
+      // An open dropdown has focus on its list; letters there aren't shortcuts.
+      if (el?.closest('[role="listbox"]')) return;
+
+      if (shortcutsOpen) {
+        if (e.key !== "?" && e.key !== "Escape") return;
+      } else if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        // Any other dialog covers the board; its keys must not change the task
+        // hidden behind it.
+        return;
+      }
 
       const move = (delta: number) => {
         e.preventDefault();
@@ -866,7 +919,7 @@ export function DebugBoard({
           });
           break;
         case "c": {
-          if (!current) break;
+          if (!current || !canEdit) break;
           e.preventDefault();
           const mine = current.assignee_id === meId;
           // Unclaim only your own (admins may release anyone's) — the same rule
@@ -897,7 +950,7 @@ export function DebugBoard({
         case "1":
         case "2":
         case "3": {
-          if (!current) break;
+          if (!current || !canEdit) break;
           e.preventDefault();
           // State is locked until someone holds the task — the same rule as
           // the row's pills and the server action.
@@ -930,6 +983,7 @@ export function DebugBoard({
     shortcutsOpen,
     meId,
     isAdmin,
+    canEdit,
     patchTask,
     toastError,
   ]);
@@ -1048,6 +1102,17 @@ export function DebugBoard({
           return;
         }
         toastSuccess(result.message);
+        // Rows the server skipped never changed, so no newer version is coming
+        // to replace the optimistic edit on them.
+        if (optimistic && result.skipped) {
+          const took = new Set(result.changedIds);
+          const original = new Map(before.map((t) => [t.id, t]));
+          setTasks((prev) =>
+            prev.map((t) =>
+              idSet.has(t.id) && !took.has(t.id) ? (original.get(t.id) ?? t) : t
+            )
+          );
+        }
         // Clear the selection only when everything took. A skipped row stays
         // picked so the selection itself shows you what didn't happen.
         if (!result.skipped) setPicked(new Set());
@@ -1187,7 +1252,7 @@ export function DebugBoard({
       )}
       <DebugFocusHero
         items={focusItems}
-        isAdmin={isAdmin}
+        isAdmin={isAdmin && canEdit}
         projects={projects}
       />
 
@@ -1260,7 +1325,7 @@ export function DebugBoard({
         {/* Sits OUTSIDE the scrolling rail so it's always reachable, however
             long the strip grows. The rail auto-sorts by open work; this is
             where an admin overrides that to direct attention. */}
-        {isAdmin && (
+        {isAdmin && canEdit && (
           <button
             type="button"
             onClick={() => setOrderOpen(true)}
@@ -1403,6 +1468,7 @@ export function DebugBoard({
         </button>
         <BoardMenu
           touch={touch}
+          canEdit={canEdit}
           selectMode={selectMode}
           onToggleSelect={toggleSelectMode}
           onShortcuts={() => setShortcutsOpen(true)}
@@ -1479,7 +1545,7 @@ export function DebugBoard({
           <span className="min-w-0 text-muted">
             Showing what{" "}
             <span className="text-ink">
-              {tasks.find((t) => t.id === foundBy)?.title ?? "an audit"}
+              {taskTitles.get(foundBy) ?? "an audit"}
             </span>{" "}
             found
           </span>
@@ -1515,82 +1581,84 @@ export function DebugBoard({
           {/* Write actions. They act on `pickedVisible` — what you can SEE is
               what you change, so a filtered-away row can never be caught in a
               batch you didn't look at. */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Dropdown's trigger text is a VALUE, not a label, so each one is
-                wrapped with an explicit accessible name. */}
-            <span aria-label="Set state for selected tasks">
-              <Dropdown
-                className="w-full sm:w-32"
-                id="bulk-state"
-                value=""
-                placeholder="Set state"
+          {canEdit && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Dropdown's trigger text is a VALUE, not a label, so each one is
+                  wrapped with an explicit accessible name. */}
+              <span aria-label="Set state for selected tasks">
+                <Dropdown
+                  className="w-full sm:w-32"
+                  id="bulk-state"
+                  value=""
+                  placeholder="Set state"
+                  disabled={pickedVisible.length === 0 || bulkPending}
+                  options={STATE_FILTER_OPTIONS}
+                  onChange={(v) =>
+                    applyBulk({ state: v as DebugState }, (t) =>
+                      // Unclaimed rows are skipped server-side (state needs a
+                      // holder) — painting them would flash a lie and snap back.
+                      t.assignee_id ? { ...t, state: v as DebugState } : t
+                    )
+                  }
+                />
+              </span>
+              <span aria-label="Set priority for selected tasks">
+                <Dropdown
+                  className="w-full sm:w-32"
+                  id="bulk-priority"
+                  value=""
+                  placeholder="Set priority"
+                  disabled={pickedVisible.length === 0 || bulkPending}
+                  options={PRIORITY_FILTER_OPTIONS}
+                  onChange={(v) =>
+                    applyBulk({ priority: v as DebugTask["priority"] }, (t) => ({
+                      ...t,
+                      priority: v as DebugTask["priority"],
+                    }))
+                  }
+                />
+              </span>
+              <span aria-label="Move selected tasks to another board">
+                <Dropdown
+                  className="w-full sm:w-32"
+                  id="bulk-board"
+                  value=""
+                  placeholder="Move to…"
+                  disabled={pickedVisible.length === 0 || bulkPending}
+                  searchThreshold={BOARD_SEARCH_THRESHOLD}
+                  options={[
+                    { value: "", label: "General" },
+                    ...projects.map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                  onChange={(v) =>
+                    applyBulk({ project_id: v || null }, (t) => ({
+                      ...t,
+                      project_id: v || null,
+                    }))
+                  }
+                />
+              </span>
+              {/* Claim is NOT optimistic — it can lose the race to a teammate on
+                  this shared board, and showing it as yours before the server
+                  agrees would flash a lie. */}
+              <Button
+                variant="outline"
+                size="sm"
                 disabled={pickedVisible.length === 0 || bulkPending}
-                options={STATE_FILTER_OPTIONS}
-                onChange={(v) =>
-                  applyBulk({ state: v as DebugState }, (t) =>
-                    // Unclaimed rows are skipped server-side (state needs a
-                    // holder) — painting them would flash a lie and snap back.
-                    t.assignee_id ? { ...t, state: v as DebugState } : t
-                  )
-                }
-              />
-            </span>
-            <span aria-label="Set priority for selected tasks">
-              <Dropdown
-                className="w-full sm:w-32"
-                id="bulk-priority"
-                value=""
-                placeholder="Set priority"
+                onClick={() => applyBulk({ claim: "claim" })}
+              >
+                Claim
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 disabled={pickedVisible.length === 0 || bulkPending}
-                options={PRIORITY_FILTER_OPTIONS}
-                onChange={(v) =>
-                  applyBulk({ priority: v as DebugTask["priority"] }, (t) => ({
-                    ...t,
-                    priority: v as DebugTask["priority"],
-                  }))
-                }
-              />
-            </span>
-            <span aria-label="Move selected tasks to another board">
-              <Dropdown
-                className="w-full sm:w-32"
-                id="bulk-board"
-                value=""
-                placeholder="Move to…"
-                disabled={pickedVisible.length === 0 || bulkPending}
-                searchThreshold={BOARD_SEARCH_THRESHOLD}
-                options={[
-                  { value: "", label: "General" },
-                  ...projects.map((p) => ({ value: p.id, label: p.name })),
-                ]}
-                onChange={(v) =>
-                  applyBulk({ project_id: v || null }, (t) => ({
-                    ...t,
-                    project_id: v || null,
-                  }))
-                }
-              />
-            </span>
-            {/* Claim is NOT optimistic — it can lose the race to a teammate on
-                this shared board, and showing it as yours before the server
-                agrees would flash a lie. */}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pickedVisible.length === 0 || bulkPending}
-              onClick={() => applyBulk({ claim: "claim" })}
-            >
-              Claim
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pickedVisible.length === 0 || bulkPending}
-              onClick={() => applyBulk({ claim: "unclaim" })}
-            >
-              Unclaim
-            </Button>
-          </div>
+                onClick={() => applyBulk({ claim: "unclaim" })}
+              >
+                Unclaim
+              </Button>
+            </div>
+          )}
 
           <div className="ml-auto flex items-center gap-2">
             <Button
@@ -1648,7 +1716,11 @@ export function DebugBoard({
                       ? `No tasks on ${boardLabel}`
                       : "No tasks here"
               }
-              hint="Post a task with “New task”. Anyone in Debug can claim it in one step."
+              hint={
+                canEdit
+                  ? "Post a task with “New task”. Anyone in Debug can claim it in one step."
+                  : "Tasks show up here as the team posts them."
+              }
             />
           )
         ) : (
@@ -1661,18 +1733,17 @@ export function DebugBoard({
                 members={members}
                 meId={meId}
                 isAdmin={isAdmin}
+                canEdit={canEdit}
                 canMessage={canMessage}
                 urgentMarks={urgentMarks}
                 projects={projects}
                 suggestOptions={suggestOptions}
                 foundCount={foundCounts[task.id] ?? 0}
                 foundByTitle={
-                  task.found_by
-                    ? (tasks.find((t) => t.id === task.found_by)?.title ?? null)
-                    : null
+                  task.found_by ? (taskTitles.get(task.found_by) ?? null) : null
                 }
                 images={imagesByTask[task.id] ?? EMPTY_IMAGES}
-                onImagesChange={(next) => setTaskImages(task.id, next)}
+                onImagesChange={setTaskImages}
                 notes={notesByTask[task.id] ?? EMPTY_NOTES}
                 highlight={sessionIds.has(task.id)}
                 selectable={selectMode}
@@ -1696,7 +1767,7 @@ export function DebugBoard({
         )}
       </div>
 
-      {isAdmin && archivedTasks.length > 0 && (
+      {isAdmin && canEdit && archivedTasks.length > 0 && (
         <ArchivedSection
           tasks={archivedTasks}
           projectNames={projectNames}
@@ -1771,35 +1842,39 @@ export function DebugBoard({
             onClose={() => setBulkSheet(null)}
             title={`${pickedVisible.length} selected`}
             actions={[
-              // Claim is NOT optimistic, same as the desktop button: it can
-              // lose the race to a teammate.
-              {
-                label: "Claim",
-                icon: <Hand />,
-                disabled: bulkPending,
-                onSelect: () => applyBulk({ claim: "claim" }),
-              },
-              {
-                label: "Unclaim",
-                icon: <Undo2 />,
-                disabled: bulkPending,
-                onSelect: () => applyBulk({ claim: "unclaim" }),
-              },
-              {
-                label: "Set state…",
-                disabled: bulkPending,
-                onSelect: () => setBulkSheet("state"),
-              },
-              {
-                label: "Set priority…",
-                disabled: bulkPending,
-                onSelect: () => setBulkSheet("priority"),
-              },
-              {
-                label: "Move to…",
-                disabled: bulkPending,
-                onSelect: () => setBulkSheet("board"),
-              },
+              ...(canEdit
+                ? [
+                  // Claim is NOT optimistic, same as the desktop button: it can
+                  // lose the race to a teammate.
+                  {
+                    label: "Claim",
+                    icon: <Hand />,
+                    disabled: bulkPending,
+                    onSelect: () => applyBulk({ claim: "claim" }),
+                  },
+                  {
+                    label: "Unclaim",
+                    icon: <Undo2 />,
+                    disabled: bulkPending,
+                    onSelect: () => applyBulk({ claim: "unclaim" }),
+                  },
+                  {
+                    label: "Set state…",
+                    disabled: bulkPending,
+                    onSelect: () => setBulkSheet("state"),
+                  },
+                  {
+                    label: "Set priority…",
+                    disabled: bulkPending,
+                    onSelect: () => setBulkSheet("priority"),
+                  },
+                  {
+                    label: "Move to…",
+                    disabled: bulkPending,
+                    onSelect: () => setBulkSheet("board"),
+                  },
+                  ]
+                : []),
               { label: "Copy", icon: <Copy />, onSelect: copyPicked },
               { label: "Download .txt", icon: <Download />, onSelect: downloadPicked },
             ]}
@@ -2165,12 +2240,15 @@ function FiltersPopover({
  */
 function BoardMenu({
   touch,
+  canEdit,
   selectMode,
   onToggleSelect,
   onShortcuts,
 }: {
   /** Touch device: open an ActionSheet instead of the popover menu. */
   touch: boolean;
+  /** False hides Brainstorm, which only makes tasks. */
+  canEdit: boolean;
   selectMode: boolean;
   onToggleSelect: () => void;
   onShortcuts: () => void;
@@ -2203,6 +2281,9 @@ function BoardMenu({
 
   const itemClass =
     "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[calc(13px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:bg-raised hover:text-ink";
+
+  // Brainstorm is all this menu lists on touch.
+  if (touch && !canEdit) return null;
 
   return (
     <div ref={rootRef} className="relative">
@@ -2260,23 +2341,25 @@ function BoardMenu({
             <CheckSquare className="size-3.5" aria-hidden />
             {selectMode ? "Exit select mode" : "Select tasks…"}
           </button>
-          <Link
-            href="/debug/brainstorm"
-            role="menuitem"
-            className={itemClass}
-            // Closing the menu unmounts this link, so the menu's owner runs
-            // the pending push that lights the progress bar.
-            onClick={(event) => {
-              if (isPlainClick(event)) {
-                event.preventDefault();
-                push("/debug/brainstorm");
-              }
-              setOpen(false);
-            }}
-          >
-            <ListPlus className="size-3.5" aria-hidden />
-            Brainstorm
-          </Link>
+          {canEdit && (
+            <Link
+              href="/debug/brainstorm"
+              role="menuitem"
+              className={itemClass}
+              // Closing the menu unmounts this link, so the menu's owner runs
+              // the pending push that lights the progress bar.
+              onClick={(event) => {
+                if (isPlainClick(event)) {
+                  event.preventDefault();
+                  push("/debug/brainstorm");
+                }
+                setOpen(false);
+              }}
+            >
+              <ListPlus className="size-3.5" aria-hidden />
+              Brainstorm
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -2315,12 +2398,17 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
  * as the focus composer and the status editor.
  */
 function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, true);
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))]"
+      tabIndex={-1}
+      data-no-ring
+      className="fixed inset-0 z-50 flex outline-none items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))]"
     >
       <button
         type="button"

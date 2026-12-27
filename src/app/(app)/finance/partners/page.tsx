@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { requireFinance } from "@/lib/fin/access";
 import { PageHeader, NavAction } from "@/components/shell/page-header";
 import { rowsOrThrow } from "@/lib/data/query";
+import { fetchAll } from "@/lib/fin/queries";
 import { todayInIstanbul } from "@/lib/utils";
 import type { FinPartner, FinPartnerLedgerEntry } from "@/lib/fin/types";
 import { PartnersView } from "@/components/finance/planning/partners-view";
@@ -16,16 +17,13 @@ export default async function PartnersPage() {
       ctx.supabase.from("fin_partners").select("*").order("name"),
       "fin_partners"
     ) as Promise<FinPartner[]>,
-    rowsOrThrow(
-      ctx.supabase
-        .from("fin_partner_ledger")
-        .select("*")
+    fetchAll<FinPartnerLedgerEntry>(ctx.supabase, "fin_partner_ledger", (q) =>
+      q
         // Project payouts belong to /finance/payouts, not the company-wide split.
         .neq("kind", "project_payout")
         .order("entry_date", { ascending: true })
-        .order("created_at", { ascending: true }),
-      "fin_partner_ledger"
-    ) as Promise<FinPartnerLedgerEntry[]>,
+        .order("created_at", { ascending: true })
+    ),
   ]);
 
   return (

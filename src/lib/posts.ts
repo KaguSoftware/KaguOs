@@ -14,6 +14,13 @@ import type { PostStatus } from "@/lib/types";
  */
 export const POST_LADDER: PostStatus[] = ["idea", "making", "scheduled", "posted"];
 
+/** A pasted link as an absolute URL: without a scheme it would open inside KaguOS. */
+export function cleanUrl(value: FormDataEntryValue | null): string | null {
+  const url = String(value ?? "").trim();
+  if (!url) return null;
+  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+}
+
 export const POST_STATUS_LABELS: Record<PostStatus, string> = {
   idea: "Idea",
   making: "Making",

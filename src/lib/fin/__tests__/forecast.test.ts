@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OpenInvoice } from "../aging";
 import { buildForecast } from "../forecast";
 import { addDays } from "../readutil";
-import { deal, rule } from "./readfixtures";
+import { deal, rule, tx } from "./readfixtures";
 
 const TODAY = "2026-12-16";
 const oi = (id: string, due: string | null, tryv: number): OpenInvoice => ({
@@ -63,6 +63,17 @@ describe("buildForecast", () => {
       ],
     });
     expect(r[0].inMinor).toEqual({ best: 30000, expected: 15000, worst: 0 });
+  });
+  it("counts unconfirmed rows: late ones in month 0, later ones in their own month", () => {
+    const r = buildForecast({
+      today: TODAY, months: 2, startingCashMinor: 0, recurring: [], openInvoices: [], deals: [],
+      pending: [
+        tx("a", "2026-11-05", "out", "A1", 1000, { status: "pending" }),
+        tx("b", "2027-01-05", "in", "A1", 500, { status: "pending" }),
+        tx("c", "2026-12-05", "transfer", "A1", 9999, { status: "pending" }),
+      ],
+    });
+    expect(r.map((m) => [m.inMinor.expected, m.outMinor.expected, m.endCash.expected])).toEqual([[0, 1000, -1000], [500, 0, -500]]);
   });
   it("zero months and past-dated deals", () => {
     expect(buildForecast({ today: TODAY, months: 0, startingCashMinor: 5, recurring: [], openInvoices: [], deals: [] })).toEqual([]);

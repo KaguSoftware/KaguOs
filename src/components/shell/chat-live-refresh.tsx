@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { usePathname } from "next/navigation";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { useChatAlerts } from "@/lib/chat-alerts";
-import { GROUP_THREAD } from "@/lib/messages-shared";
+import { shouldRefreshForChat } from "@/components/shell/chat-refresh";
 import type { ChangePayload } from "@/lib/use-realtime-refresh";
 import type { MembersMap } from "@/lib/types";
 
@@ -27,7 +27,8 @@ import type { MembersMap } from "@/lib/types";
  * direction: a message arriving in a DIFFERENT thread must still light the
  * badge. So the events are filtered instead of the subscription. Rows belonging
  * to the thread on screen are dropped — that thread is already handling them —
- * and everything else refreshes as before.
+ * and everything else that can move the badge refreshes as before. The rule is in
+ * chat-refresh.ts.
  *
  * It is also where the desk alerts hang (`onChange`), for the same reason the
  * badge does: this is the one place in the app that hears every arriving line.
@@ -50,29 +51,12 @@ export function ChatLiveRefresh({
   const alert = useChatAlerts({ meId, members, openThread: open });
 
   const shouldRefresh = useCallback(
-    (payload: ChangePayload) => {
-      if (!open) return true;
-      const row = (payload.new ?? payload.old) as
-        | {
-            sender_id?: string | null;
-            recipient_id?: string | null;
-            user_id?: string | null;
-          }
-        | undefined;
-      if (!row) return true;
-
-      // My own group read-marker write, while I'm in the group chat.
-      if (payload.table === "message_reads")
-        return !(open === GROUP_THREAD && row.user_id === meId);
-
-      // Group rows carry a null recipient; a DM row belongs to the open thread
-      // when it runs in either direction between me and that person.
-      if (open === GROUP_THREAD) return row.recipient_id !== null;
-      return !(
-        (row.sender_id === open && row.recipient_id === meId) ||
-        (row.sender_id === meId && row.recipient_id === open)
-      );
-    },
+    (payload: ChangePayload) =>
+      shouldRefreshForChat(payload, {
+        open,
+        meId,
+        looking: document.visibilityState === "visible" && document.hasFocus(),
+      }),
     [open, meId]
   );
 

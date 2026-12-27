@@ -6,6 +6,7 @@ import { ArrowLeft, UserRound } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import {
+  clientVisibleMilestones,
   getPaymentInstallments,
   getPaymentPlans,
   getProjectInvoices,
@@ -48,7 +49,7 @@ export const metadata: Metadata = { title: "Client view" };
  * edit rights on Work OR on Management, which is the same pair of arms the RLS
  * policy carries (0074 §3) — the finance person who chases payments is not
  * necessarily on the Work team. A member with neither sees the page read-only,
- * so nothing is hidden from them; the actions refuse the write and say why.
+ * so nothing is hidden from them but the controls that couldn't work.
  */
 export default async function ProjectClientViewPage({
   params,
@@ -100,7 +101,7 @@ export default async function ProjectClientViewPage({
   if (!project) notFound();
 
   const today = todayInIstanbul();
-  const build = milestoneProgress(milestones.filter((m) => m.visible_to_client));
+  const build = milestoneProgress(clientVisibleMilestones(milestones));
   const totals = invoiceTotals(invoices, today);
 
   // Scored here rather than in the panel: `planSummary` is the same function
@@ -213,14 +214,24 @@ export default async function ProjectClientViewPage({
       )}
 
       <div className="grid gap-6">
-        <MilestonesPanel projectId={id} milestones={milestones} />
+        <MilestonesPanel projectId={id} milestones={milestones} canEdit={canEdit} />
         {/* Under the plan, because a link is almost always a link TO one of the
             phases above it and the dropdown that files it there reads the same
             list. Above the money for the same reason the plan is: this half of
             the page is what we are building, the other half is what it costs. */}
-        <LinksPanel projectId={id} links={links} milestones={milestones} />
-        <PaymentPlansPanel projectId={id} summaries={summaries} today={today} />
-        <InvoicesPanel projectId={id} invoices={invoices} />
+        <LinksPanel
+          projectId={id}
+          links={links}
+          milestones={milestones}
+          canEdit={canEdit}
+        />
+        <PaymentPlansPanel
+          projectId={id}
+          summaries={summaries}
+          today={today}
+          canEdit={canEdit}
+        />
+        <InvoicesPanel projectId={id} invoices={invoices} canEdit={canEdit} />
 
         {/* Last, because the order on this page is the order of the job:
             publish the change, then tell them about it. A send box above the

@@ -27,7 +27,7 @@ export default async function PostPage({
 
   const [{ data: post }, members] = await Promise.all([
     selectOrThrow(
-      ctx.supabase.from("marketing_posts").select("*").eq("id", id).maybeSingle(),
+      ctx.supabase.from("marketing_posts").select("*").eq("id", id).eq("is_demo", ctx.showcase).maybeSingle(),
       "post"
     ),
     getMembersMap(ctx.supabase),
@@ -39,7 +39,12 @@ export default async function PostPage({
   // Second wave, keyed on values that only exist once the post came back.
   const [{ data: client }, campaigns] = await Promise.all([
     selectOrThrow(
-      ctx.supabase.from("clients").select("id, name").eq("id", row.client_id).maybeSingle(),
+      ctx.supabase
+        .from("clients")
+        .select("id, name")
+        .eq("id", row.client_id)
+        .eq("is_demo", ctx.showcase)
+        .maybeSingle(),
       "post: client"
     ),
     rowsOrThrow(
@@ -47,6 +52,7 @@ export default async function PostPage({
         .from("marketing_campaigns")
         .select("id, name")
         .eq("client_id", row.client_id)
+        .eq("is_demo", ctx.showcase)
         .neq("status", "done")
         .order("name"),
       "post: campaigns"

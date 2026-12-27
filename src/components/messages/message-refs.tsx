@@ -111,7 +111,9 @@ export function ReplyRefBody({
         }
       >
         {hasImage && <ImageIcon className="size-3 shrink-0" aria-hidden />}
-        <span className="truncate">{snippet}</span>
+        <span dir="auto" className="min-w-0 truncate">
+          {snippet}
+        </span>
       </span>
     </span>
   );

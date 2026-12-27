@@ -31,6 +31,7 @@ import {
   updateRecurringRule,
 } from "@/lib/fin/actions/recurring-rules";
 import { formatBp } from "@/lib/fin/format";
+import { anchorDayFor } from "@/lib/fin/recurring";
 import type { FinRecurringRule } from "@/lib/fin/types";
 
 const INTERVALS = [
@@ -71,9 +72,13 @@ export function RecurringRuleForm({
   const push = usePendingPush();
   const [interval, setInterval] = useState<string>(rule?.interval ?? "monthly");
   const [direction, setDirection] = useState<string>(rule?.direction ?? "out");
-  const kdvOptions = [...new Set([0, 100, 1000, 2000, defaultKdvBp, rule?.kdv_bp ?? 0])]
-    .sort((a, b) => a - b)
-    .map((bp) => ({ value: String(bp), label: formatBp(bp) }));
+  const [anchor, setAnchor] = useState(rule?.anchor_day ? String(rule.anchor_day) : "");
+  const kdvOptions = [
+    { value: "", label: "No KDV", hint: "No split is stored" },
+    ...[...new Set([0, 100, 1000, 2000, defaultKdvBp, rule?.kdv_bp ?? 0])]
+      .sort((a, b) => a - b)
+      .map((bp) => ({ value: String(bp), label: formatBp(bp) })),
+  ];
 
   return (
     <CreateForm
@@ -125,12 +130,20 @@ export function RecurringRuleForm({
           />
         </Field>
         <Field label="Charge day" htmlFor="rr-anchor">
-          <Dropdown id="rr-anchor" name="anchor_day" defaultValue={rule?.anchor_day ? String(rule.anchor_day) : ""} options={ANCHORS} />
+          <Dropdown id="rr-anchor" name="anchor_day" value={anchor} onChange={setAnchor} options={ANCHORS} />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Next charge date" htmlFor="rr-next">
-          <DatePicker id="rr-next" name="next_date" defaultValue={rule?.next_date ?? today} />
+          <DatePicker
+            id="rr-next"
+            name="next_date"
+            defaultValue={rule?.next_date ?? today}
+            onChange={(date) => {
+              // Move the charge day along, or the charge after this one keeps the old day.
+              if (date) setAnchor((a) => String(anchorDayFor(date, a ? Number(a) : null) ?? ""));
+            }}
+          />
         </Field>
         <Field label="Ends" htmlFor="rr-end" hint="Leave empty to run until you stop it.">
           <DatePicker id="rr-end" name="end_date" defaultValue={rule?.end_date ?? ""} placeholder="No end date" />
@@ -161,7 +174,7 @@ export function RecurringRuleForm({
           <Dropdown
             id="rr-kdv"
             name="kdv_bp"
-            defaultValue={rule?.kdv_bp != null ? String(rule.kdv_bp) : String(defaultKdvBp)}
+            defaultValue={rule ? String(rule.kdv_bp ?? "") : String(defaultKdvBp)}
             options={kdvOptions}
             searchThreshold={0}
           />
@@ -200,7 +213,7 @@ export function RuleStatusBar({ rule }: { rule: FinRecurringRule }) {
         </div>
       )}
       <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface px-4 py-3 text-sm">
-        <span className="text-muted">{rule.active ? "Active. New occurrences land in the inbox." : "Inactive. Nothing new is created."}</span>
+        <span className="text-muted">{rule.active ? "Active. New occurrences land in the inbox." : "Inactive. Nothing new is created. Reactivating starts from the next charge date, without the missed ones."}</span>
         <Button
           type="button"
           variant={rule.active ? "danger" : "outline"}

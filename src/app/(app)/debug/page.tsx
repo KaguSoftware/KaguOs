@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Plus } from "lucide-react";
-import { canAccess, requireSection } from "@/lib/data/session";
+import { canAccess, canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
-import { rowsOrThrow } from "@/lib/data/query";
+import { allRowsOrThrow, rowsOrThrow } from "@/lib/data/query";
 import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { ownerMarksFor } from "@/lib/assistant/urgent";
 import { DebugBoard } from "@/components/debug/board";
@@ -19,19 +19,24 @@ export const metadata: Metadata = { title: "Debug" };
 
 export default async function DebugPage() {
   const ctx = await requireSection("debug");
+  const canEdit = canWrite(ctx, "debug");
 
-  // Archived tasks (done 7+ days) only reach admins — they're the ones who see
-  // the cleanup section. Everyone else gets live tasks only.
-  const taskQuery = ctx.supabase
-    .from("debug_tasks")
-    .select("*")
-    .eq("is_demo", ctx.showcase)
-    .order("created_at", { ascending: false });
-  if (!ctx.isAdmin) taskQuery.is("archived_at", null);
-
-  const [tasks, projects, members, workMemberships, focusRes, images, notes] =
+  const [tasks, projects, members, workMemberships, focusRes, images, notes, urgentMarks] =
     await Promise.all([
-      rowsOrThrow(taskQuery, "debug_tasks"),
+      // Tasks, images and notes are paged: each can outgrow the 1000 rows one
+      // response holds (see allRowsOrThrow).
+      allRowsOrThrow((from, to) => {
+        const query = ctx.supabase
+          .from("debug_tasks")
+          .select("*", { count: "exact" })
+          .eq("is_demo", ctx.showcase)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to);
+        // Archived tasks (done 7+ days) only reach admins — they're the ones who
+        // see the cleanup section. Everyone else gets live tasks only.
+        return ctx.isAdmin ? query : query.is("archived_at", null);
+      }, "debug_tasks"),
       rowsOrThrow(
         ctx.supabase
           .from("projects")
@@ -71,31 +76,42 @@ export default async function DebugPage() {
       // Every screenshot on the board in one trip, grouped per task below. A
       // per-row fetch would be one round-trip per expanded task against a Tokyo
       // db; this rides the existing wave and costs nothing extra.
-      rowsOrThrow(
-        ctx.supabase
-          .from("debug_task_images")
-          .select("*")
-          .eq("is_demo", ctx.showcase)
-          .order("created_at", { ascending: true }),
+      allRowsOrThrow(
+        (from, to) =>
+          ctx.supabase
+            .from("debug_task_images")
+            .select("*", { count: "exact" })
+            .eq("is_demo", ctx.showcase)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to),
         "debug_task_images"
       ),
       // Same one-trip rule as the images above: every note on the board in a
       // single query, grouped per task in the client. A per-task fetch on expand
       // would be a round-trip to Tokyo each time you opened a row.
-      rowsOrThrow(
-        ctx.supabase
-          .from("debug_task_notes")
-          .select("*")
-          .eq("is_demo", ctx.showcase)
-          .order("created_at", { ascending: true }),
+      allRowsOrThrow(
+        (from, to) =>
+          ctx.supabase
+            .from("debug_task_notes")
+            .select("*", { count: "exact" })
+            .eq("is_demo", ctx.showcase)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to),
         "debug_task_notes"
       ),
+      // Only admins can be the assistant's owner, so nobody else pays for the lookup.
+      ctx.isAdmin && !ctx.showcase ? ownerMarksFor("debug_task") : null,
     ]);
 
-  const focusItems = (focusRes ?? []) as DebugFocus[];
+  // Archived tasks' pictures and notes don't travel to someone who can't see
+  // those tasks.
+  const taskIds = new Set((tasks as DebugTask[]).map((t) => t.id));
+  const shownImages = (images as DebugTaskImage[]).filter((i) => taskIds.has(i.task_id));
+  const shownNotes = (notes as DebugTaskNote[]).filter((n) => taskIds.has(n.task_id));
 
-  // Only admins can be the assistant's owner, so nobody else pays for the lookup.
-  const urgentMarks = ctx.isAdmin && !ctx.showcase ? await ownerMarksFor("debug_task") : null;
+  const focusItems = (focusRes ?? []) as DebugFocus[];
 
   const suggestOptions = canAccess(ctx, "work")
     ? workMemberships
@@ -115,7 +131,9 @@ export default async function DebugPage() {
         description="See what's left, claim what you want."
         // On a phone "New task" is the nav bar's "+"; on desktop it renders
         // exactly as the small LinkButton it used to be.
-        actions={<NavAction href="/debug/new" label="New task" icon={<Plus />} />}
+        actions={
+          canEdit ? <NavAction href="/debug/new" label="New task" icon={<Plus />} /> : undefined
+        }
       />
       {/* The board seeds its filters from the query string (shareable views),
           so it reads useSearchParams and needs a Suspense boundary — same as
@@ -127,6 +145,7 @@ export default async function DebugPage() {
           members={members}
           meId={ctx.userId}
           isAdmin={ctx.isAdmin}
+          canEdit={canEdit}
           showcase={ctx.showcase}
           // Messages sits behind the CHAT gate (0052) and is closed in showcase —
           // "Message author" only renders where the jump can actually land.
@@ -134,8 +153,8 @@ export default async function DebugPage() {
           urgentMarks={urgentMarks}
           suggestOptions={suggestOptions}
           focusItems={focusItems}
-          initialImages={images as DebugTaskImage[]}
-          initialNotes={notes as DebugTaskNote[]}
+          initialImages={shownImages}
+          initialNotes={shownNotes}
         />
       </Suspense>
     </>

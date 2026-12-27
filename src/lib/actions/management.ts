@@ -342,24 +342,29 @@ export async function attachContractFile(
   if (stop) return stop;
   const ctx = await requireSection("management");
 
-  const { data: existing } = await ctx.supabase
+  const { data: existing, error: readError } = await ctx.supabase
     .from("contracts")
     .select("file_path")
     .eq("id", contractId)
     .maybeSingle();
+  if (readError) return { ok: false, message: readError.message };
 
-  const { error } = await ctx.supabase
+  const { data: updated, error } = await ctx.supabase
     .from("contracts")
     .update({ file_path: filePath })
-    .eq("id", contractId);
+    .eq("id", contractId)
+    .select("id");
   if (error) return { ok: false, message: error.message };
+  if (!updated?.length) return { ok: false, message: "This contract no longer exists." };
 
+  let message = "File attached.";
   if (existing?.file_path && existing.file_path !== filePath) {
-    await ctx.supabase.storage.from("contracts").remove([existing.file_path]);
+    const { error: removeError } = await ctx.supabase.storage.from("contracts").remove([existing.file_path]);
+    if (removeError) message = `File attached, but the old file could not be deleted from storage: ${removeError.message}`;
   }
 
   revalidatePath(`/finance/contracts/${contractId}`);
-  return { ok: true, message: "File attached." };
+  return { ok: true, message };
 }
 
 export async function removeContractFile(contractId: string): Promise<ActionResult> {
@@ -367,20 +372,23 @@ export async function removeContractFile(contractId: string): Promise<ActionResu
   if (stop) return stop;
   const ctx = await requireSection("management");
 
-  const { data: contract } = await ctx.supabase
+  const { data: contract, error: readError } = await ctx.supabase
     .from("contracts")
     .select("file_path")
     .eq("id", contractId)
     .maybeSingle();
+  if (readError) return { ok: false, message: readError.message };
   if (!contract?.file_path) return { ok: false, message: "No file attached." };
+
+  // The file goes first: if that fails the row still points at it and Remove can be retried.
+  const { error: removeError } = await ctx.supabase.storage.from("contracts").remove([contract.file_path]);
+  if (removeError) return { ok: false, message: `The file could not be deleted: ${removeError.message}` };
 
   const { error } = await ctx.supabase
     .from("contracts")
     .update({ file_path: null })
     .eq("id", contractId);
   if (error) return { ok: false, message: error.message };
-
-  await ctx.supabase.storage.from("contracts").remove([contract.file_path]);
 
   revalidatePath(`/finance/contracts/${contractId}`);
   return { ok: true, message: "File removed." };
@@ -391,21 +399,26 @@ export async function deleteContract(contractId: string): Promise<ActionResult> 
   if (stop) return stop;
   const ctx = await requireSection("management");
 
-  const { data: contract } = await ctx.supabase
+  const { data: contract, error: readError } = await ctx.supabase
     .from("contracts")
     .select("file_path")
     .eq("id", contractId)
     .maybeSingle();
+  if (readError) return { ok: false, message: readError.message };
+
+  // The file goes first: if that fails the contract is still there and Delete can be retried.
+  if (contract?.file_path) {
+    const { error: removeError } = await ctx.supabase.storage.from("contracts").remove([contract.file_path]);
+    if (removeError) {
+      return { ok: false, message: `Not deleted. The attached file could not be removed: ${removeError.message}` };
+    }
+  }
 
   const { error } = await ctx.supabase
     .from("contracts")
     .delete()
     .eq("id", contractId);
   if (error) return { ok: false, message: error.message };
-
-  if (contract?.file_path) {
-    await ctx.supabase.storage.from("contracts").remove([contract.file_path]);
-  }
 
   revalidatePath("/management/finance");
   revalidatePath("/finance/contracts");

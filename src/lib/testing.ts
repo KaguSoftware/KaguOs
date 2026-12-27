@@ -36,7 +36,10 @@ export const ENV_LABEL: Record<TestEnvironment, string> = {
 /** Cases per quick-add paste. Reported when exceeded, never silently cut. */
 export const MAX_CASES_PER_BATCH = 50;
 
-export function isStale(c: TestCase, now: number = Date.now()): boolean {
+export function isStale(
+  c: Pick<TestCase, "status" | "last_tested_at">,
+  now: number = Date.now()
+): boolean {
   if (c.status !== "pass" || !c.last_tested_at) return false;
   return now - Date.parse(c.last_tested_at) > STALE_DAYS * 24 * 60 * 60 * 1000;
 }

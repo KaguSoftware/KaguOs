@@ -26,10 +26,11 @@ const DEMOABLE = [
   "projects", "ideas", "debug_tasks", "transactions", "recurring_items",
   "marketing_campaigns", "contacts", "contracts",
   "idea_comments", "idea_votes", "project_secrets", "contact_links",
-  // Marketing's client-services model (0062–0064). `marketing_posts` and
-  // `marketing_items` were dropped by 0063 and are gone from this list with
-  // them — a name here that no longer exists is a check that can never fire.
-  "clients", "creatives", "creative_reviews",
+  // Marketing's client-services model (0062–0064). `marketing_items` was
+  // dropped by 0063 and is gone from this list with it — a name here that no
+  // longer exists is a check that can never fire. `marketing_posts` came back
+  // in 0068.
+  "marketing_posts", "marketing_links", "clients", "creatives", "creative_reviews",
   "sprints", "sprint_resources", "sprint_participants",
   "sprint_goals", "sprint_goal_progress", "sprint_questions",
   "sprint_question_replies", "contact_interactions",
@@ -42,14 +43,15 @@ const DEMOABLE = [
 
 /**
  * Reads that legitimately skip the filter:
- *  - by primary key (`.eq("id", …)`) — the row was reached via a URL, and RLS
- *    already decides whether this user may see it;
+ *  - by primary key (`.eq("id", …)`) outside a page — an action working on a row
+ *    the caller already had. NOT in a page.tsx: there the id comes from the URL,
+ *    and RLS returns the real row to a demoing teammate who follows an old link;
  *  - scoped to a parent row (`.eq("<something>_id", …)`) — the parent read was
  *    itself filtered, so the children inherit the demo/real split;
  *  - `.insert(…).select()` / `.update(…).select()` — writes, not reads.
  */
+const BY_ID = /\.eq\(\s*["']id["']/;
 const SAFE = [
-  /\.eq\(\s*["']id["']/,
   /\.eq\(\s*["']\w+_id["']/,
   /\.in\(\s*["']\w+_id["']/,
   /\.(insert|update|delete|upsert)\(/,
@@ -95,6 +97,7 @@ for (const file of walk("src")) {
 
       if (upToTerminator.includes("is_demo")) return; // filtered — good
       if (SAFE.some((re) => re.test(upToTerminator))) return; // safe shape
+      if (BY_ID.test(upToTerminator) && !/[\\/]page\.tsx$/.test(file)) return;
 
       leaks++;
       console.error(
@@ -109,7 +112,7 @@ if (leaks > 0) {
     `\n${leaks} unfiltered read(s) of demo-able tables out of ${checked} checked.\n` +
       `In showcase mode these show REAL data to someone being given a demo.\n` +
       `Add .eq("is_demo", ctx.showcase) — or if the read is genuinely safe\n` +
-      `(by-id, parent-scoped, or a write), widen SAFE in this script and say why.`
+      `(parent-scoped, or a write), widen SAFE in this script and say why.`
   );
   process.exit(1);
 }

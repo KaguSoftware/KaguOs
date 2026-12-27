@@ -48,6 +48,14 @@ export type ReportData = {
   payments: FinInvoicePayment[];
 };
 
+/** What the reports screen shows. The raw rows stay on the server. */
+export type ReportSummary = Omit<ReportData, "transactions" | "categories" | "counterparties" | "invoices" | "payments">;
+
+export function reportSummary(d: ReportData): ReportSummary {
+  const { from, to, pnl, cashflow, aging, projects, statement, reserve } = d;
+  return { from, to, pnl, cashflow, aging, projects, statement, reserve };
+}
+
 const notVoid = (q: { neq(c: string, v: string): unknown }) => q.neq("status", "void");
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;

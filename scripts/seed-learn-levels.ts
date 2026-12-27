@@ -12,6 +12,10 @@
  * retire it: the old row (and the ticks on it) goes, because nobody has done
  * the new thing yet.
  *
+ * Renaming a stage retires it the same way, and its proof hand-ins would go
+ * with it. If anyone has handed work in on a stage the seed no longer lists,
+ * the script stops before writing anything, unless `--drop-hand-ins` is passed.
+ *
  * Dates: a sprint that doesn't exist yet starts today (Istanbul) unless
  * `--start` says otherwise. A sprint that already exists KEEPS its start date —
  * refreshing a program's wording must not quietly restart a run people are
@@ -20,6 +24,7 @@
  * Usage:  npx tsx scripts/seed-learn-levels.ts
  *           [--only level-1,level-2,digital-marketing]  (default: all)
  *           [--start YYYY-MM-DD]
+ *           [--drop-hand-ins]  allow retiring stages people handed proof in on
  *           [--dry-run]  validate and count, write nothing
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -1148,8 +1153,8 @@ function validateProgram(key: string, program: ProgramSeed): string[] {
   for (const stage of program.stages) {
     const where = `stage "${stage.title}"`;
 
-    // An empty stage is never "cleared" (buildStageViews), so it would pin the
-    // "you are here" marker to itself for everyone, forever.
+    // An empty stage is never "cleared" (buildStageViews): it would sit in the
+    // program as a stop nobody can finish.
     if (stage.goals.length === 0 && !stage.proofGoal) at(where, "has no goals");
 
     if (Boolean(stage.proof) !== Boolean(stage.proofGoal)) {
@@ -1272,7 +1277,8 @@ async function reconcile<T extends { title: string }>(
   supabase: SupabaseClient,
   table: "sprint_stages" | "sprint_goals" | "sprint_resources",
   sprintId: string,
-  rows: T[]
+  rows: T[],
+  prune = true
 ): Promise<Map<string, string>> {
   // Title is the identity here, so two seeded rows sharing one would silently
   // collapse into a single row. Cheaper to refuse than to debug the missing
@@ -1322,12 +1328,50 @@ async function reconcile<T extends { title: string }>(
   const staleIds = (existing ?? [])
     .filter((row) => kept.get(row.title) !== row.id)
     .map((row) => row.id);
-  if (staleIds.length > 0) {
+  if (prune && staleIds.length > 0) {
     const { error } = await supabase.from(table).delete().in("id", staleIds);
     if (error) throw new Error(`Pruning ${table}: ${error.message}`);
   }
 
   return kept;
+}
+
+/**
+ * Stages this seed would delete that people have handed proof in on. The
+ * hand-ins cascade with the stage (0061), so this runs before the first write.
+ */
+async function stagesLosingHandIns(
+  supabase: SupabaseClient,
+  program: ProgramSeed
+): Promise<string[]> {
+  const { data: sprint, error: findError } = await supabase
+    .from("sprints")
+    .select("id")
+    .eq("title", program.title)
+    .eq("is_demo", false)
+    .maybeSingle();
+  if (findError) throw new Error(`Looking up "${program.title}": ${findError.message}`);
+  if (!sprint) return [];
+
+  const { data: stages, error: stageError } = await supabase
+    .from("sprint_stages")
+    .select("id, title, sprint_proof_submissions(id)")
+    .eq("sprint_id", sprint.id);
+  if (stageError) throw new Error(`Reading sprint_stages: ${stageError.message}`);
+
+  const seeded = new Set(program.stages.map((stage) => stage.title));
+  return (stages ?? [])
+    .filter(
+      (stage) =>
+        stage.sprint_proof_submissions.length > 0 &&
+        // reconcile keeps only one of two stages sharing a title, so either
+        // copy may be the one that goes.
+        (!seeded.has(stage.title) || stages.filter((s) => s.title === stage.title).length > 1)
+    )
+    .map(
+      (stage) =>
+        `"${program.title}" › "${stage.title}": ${stage.sprint_proof_submissions.length} hand-in(s)`
+    );
 }
 
 async function seedProgram(
@@ -1379,8 +1423,8 @@ async function seedProgram(
 
   // Stages first — goals and resources both reference them. Note the order:
   // goals and resources are repointed at the surviving stage ids BEFORE any
-  // stage is pruned, so a stage that goes away never cascades a goal that
-  // simply moved.
+  // stage is pruned (further down), so a stage that goes away never cascades a
+  // goal that simply moved.
   const stageIds = await reconcile(
     supabase,
     "sprint_stages",
@@ -1399,7 +1443,8 @@ async function seedProgram(
       hours_low: stage.hours_low ?? null,
       hours_high: stage.hours_high ?? null,
       sort_order: index,
-    }))
+    })),
+    false
   );
 
   // Goals: sort_order runs across the whole sprint so the standings race and
@@ -1441,6 +1486,30 @@ async function seedProgram(
       });
     }
   }
+  // One proof per stage is a unique index (0056), so a reworded or moved proof
+  // goal has to give up the flag before its replacement is written.
+  const { data: oldProofs, error: proofError } = await supabase
+    .from("sprint_goals")
+    .select("id, title, stage_id")
+    .eq("sprint_id", sprintId)
+    .eq("is_proof", true);
+  if (proofError) throw new Error(`Reading proof goals: ${proofError.message}`);
+  const outgoing = (oldProofs ?? [])
+    .filter(
+      (old) =>
+        !goalRows.some(
+          (row) => row.is_proof && row.title === old.title && row.stage_id === old.stage_id
+        )
+    )
+    .map((old) => old.id);
+  if (outgoing.length > 0) {
+    const { error } = await supabase
+      .from("sprint_goals")
+      .update({ is_proof: false })
+      .in("id", outgoing);
+    if (error) throw new Error(`Clearing old proof goals: ${error.message}`);
+  }
+
   // Goal ids are needed below: a technique points at the goal it teaches, and
   // goal titles are unique per sprint (reconcile refuses duplicates), so the
   // returned title → id map is the lookup.
@@ -1513,6 +1582,14 @@ async function seedProgram(
   }
 
   await reconcile(supabase, "sprint_resources", sprintId, resourceRows);
+
+  // Nothing points at a retired stage any more, so it can go.
+  const { error: stagePruneError } = await supabase
+    .from("sprint_stages")
+    .delete()
+    .eq("sprint_id", sprintId)
+    .not("id", "in", `(${[...stageIds.values()].join(",")})`);
+  if (stagePruneError) throw new Error(`Pruning sprint_stages: ${stagePruneError.message}`);
 
   // Acceptance criteria: replaced wholesale per stage. Like practices, they
   // carry no per-person state — nobody ticks them — so there's nothing for
@@ -1664,6 +1741,19 @@ async function main() {
   const supabase = createClient(url, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+
+  // Checked for every program before the first write, like validation.
+  if (!process.argv.includes("--drop-hand-ins")) {
+    const losing = (
+      await Promise.all(keys.map((key) => stagesLosingHandIns(supabase, PROGRAMS[key])))
+    ).flat();
+    if (losing.length > 0) {
+      throw new Error(
+        `These stages are not in the seed any more, and removing them deletes the proof handed in on them:\n  ${losing.join("\n  ")}\n` +
+          "Nothing was written. Put the stage titles back, or pass --drop-hand-ins to delete them."
+      );
+    }
+  }
 
   for (const key of keys) {
     const program = PROGRAMS[key];

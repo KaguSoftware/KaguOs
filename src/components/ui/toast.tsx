@@ -78,7 +78,11 @@ type ToastApi = {
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const DEFAULT_DURATION = 4000;
+/** An error is often the only place the reason appears, so it stays longer. */
+function defaultDuration(tone: ToastTone): number | null {
+  if (tone === "loading") return null;
+  return tone === "error" ? 10_000 : 4000;
+}
 
 const TONE_META: Record<
   ToastTone,
@@ -136,6 +140,8 @@ export function ToastProvider({
 }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  /** Toasts being read (hovered, focused, or in a hidden tab): no timer runs. */
+  const held = useRef<Set<string>>(new Set());
   const counter = useRef(0);
 
   const clearTimer = useCallback((id: string) => {
@@ -154,6 +160,7 @@ export function ToastProvider({
   const dismiss = useCallback(
     (id: string) => {
       clearTimer(id);
+      held.current.delete(id);
       setToasts((prev) =>
         prev.map((t) => (t.id === id ? { ...t, exiting: true } : t))
       );
@@ -168,7 +175,7 @@ export function ToastProvider({
   const arm = useCallback(
     (id: string, duration: number | null) => {
       clearTimer(id);
-      if (duration !== null) {
+      if (duration !== null && !held.current.has(id)) {
         timers.current.set(
           id,
           setTimeout(() => dismiss(id), duration)
@@ -178,15 +185,27 @@ export function ToastProvider({
     [clearTimer, dismiss]
   );
 
+  const hold = useCallback(
+    (id: string, on: boolean, duration: number | null) => {
+      if (on === held.current.has(id)) return;
+      if (on) {
+        held.current.add(id);
+        clearTimer(id);
+      } else {
+        held.current.delete(id);
+        arm(id, duration);
+      }
+    },
+    [arm, clearTimer]
+  );
+
   const push = useCallback(
     (input: ToastInput): ToastHandle => {
       const tone = input.tone ?? "info";
       const duration =
         input.duration !== undefined
           ? input.duration
-          : tone === "loading"
-            ? null
-            : DEFAULT_DURATION;
+          : defaultDuration(tone);
       // Deterministic id (no Math.random) — a monotonic counter is enough.
       counter.current += 1;
       const id = `t${counter.current}`;
@@ -207,9 +226,7 @@ export function ToastProvider({
           const uDuration =
             u.duration !== undefined
               ? u.duration
-              : uTone === "loading"
-                ? null
-                : DEFAULT_DURATION;
+              : defaultDuration(uTone);
           setToasts((prev) =>
             prev.map((t) =>
               t.id === id
@@ -270,7 +287,7 @@ export function ToastProvider({
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <ToastViewport toasts={toasts} onDismiss={dismiss} dismissLabel={dismissLabel} />
+      <ToastViewport toasts={toasts} onDismiss={dismiss} onHold={hold} dismissLabel={dismissLabel} />
     </ToastContext.Provider>
   );
 }
@@ -290,10 +307,12 @@ export function ToastProvider({
 function ToastViewport({
   toasts,
   onDismiss,
+  onHold,
   dismissLabel,
 }: {
   toasts: Toast[];
   onDismiss: (id: string) => void;
+  onHold: HoldToast;
   dismissLabel: string;
 }) {
   return (
@@ -305,11 +324,20 @@ function ToastViewport({
       aria-live="polite"
     >
       {toasts.map((t) => (
-        <ToastItem key={t.id} toast={t} onDismiss={onDismiss} dismissLabel={dismissLabel} />
+        <ToastItem
+          key={t.id}
+          toast={t}
+          onDismiss={onDismiss}
+          onHold={onHold}
+          dismissLabel={dismissLabel}
+        />
       ))}
     </div>
   );
 }
+
+/** Stop a toast's timer (`on`), or start it again from the full `duration`. */
+type HoldToast = (id: string, on: boolean, duration: number | null) => void;
 
 type Drag = {
   id: number;
@@ -328,14 +356,19 @@ type Drag = {
  * and lets go past a third of its size or on a quick flick. Anything else
  * springs back. Movement the other way is damped, not refused, so it still
  * feels attached. Mouse input is untouched.
+ *
+ * Its timer waits while someone may be reading it: pointer over it, keyboard
+ * focus inside, or the tab in the background.
  */
 function ToastItem({
   toast: t,
   onDismiss,
+  onHold,
   dismissLabel,
 }: {
   toast: Toast;
   onDismiss: (id: string) => void;
+  onHold: HoldToast;
   dismissLabel: string;
 }) {
   const meta = TONE_META[t.tone];
@@ -346,6 +379,20 @@ function ToastItem({
   const dragged = useRef(false);
   /** Already thrown off by a swipe, so the exit below doesn't run twice. */
   const flung = useRef(false);
+  const hovered = useRef(false);
+
+  function syncHold() {
+    if (t.exiting || flung.current) return;
+    // :focus-visible, so a mouse click on the toast doesn't pin it for good.
+    const focused = ref.current?.querySelector(":focus-visible") != null;
+    onHold(t.id, hovered.current || focused || document.hidden, t.duration);
+  }
+
+  useEffect(() => {
+    if (document.hidden) syncHold();
+    document.addEventListener("visibilitychange", syncHold);
+    return () => document.removeEventListener("visibilitychange", syncHold);
+  });
 
   // The phone banner drops in from above the screen. A layout effect, so the
   // first frame painted is already the start of the drop, not the end of it.
@@ -442,6 +489,16 @@ function ToastItem({
       ref={ref}
       role="status"
       aria-live={meta.live}
+      onPointerEnter={() => {
+        hovered.current = true;
+        syncHold();
+      }}
+      onPointerLeave={() => {
+        hovered.current = false;
+        syncHold();
+      }}
+      onFocus={syncHold}
+      onBlur={syncHold}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}

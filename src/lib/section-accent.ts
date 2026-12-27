@@ -14,6 +14,8 @@ import type { Section } from "@/lib/types";
  */
 export const ACCENT_KEYS = [
   "dashboard",
+  "agreed",
+  "calendar",
   "work",
   "learn",
   "management",
@@ -43,6 +45,8 @@ export type AccentKey = (typeof ACCENT_KEYS)[number];
  */
 const ACCENT_HEX: Record<AccentKey, string> = {
   dashboard: "#4FD1E0",
+  agreed: "#F4DC5A",
+  calendar: "#FF8B5E",
   work: "#F0EFEA",
   learn: "#9B84FF",
   management: "#6E93FF",
@@ -111,6 +115,8 @@ export function accentForSection(section: Section): AccentKey | null {
  * answer without rendering a sidebar.
  */
 const BY_PREFIX: [string, AccentKey][] = [
+  ["/agreed", "agreed"],
+  ["/calendar", "calendar"],
   ["/management", "management"],
   ["/finance", "management"],
   ["/marketing", "marketing"],

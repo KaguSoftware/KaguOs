@@ -29,25 +29,20 @@ import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { ADD_CHECKS_EVENT } from "@/components/testing/add-checks-action";
 import { CaseRow } from "@/components/testing/case-row";
+import type { CaseSummary } from "@/components/testing/cases";
 import {
   buildGroupTree,
   CaseList,
   countGroups,
-  GROUPS_DATALIST,
   GroupSection,
   StatusBar,
   type TreeProps,
 } from "@/components/testing/group-tree";
 import { QuickAdd } from "@/components/testing/quick-add";
+import { useCaseTexts } from "@/components/testing/use-case-detail";
+import { useLiveCases } from "@/components/testing/use-live-cases";
 import { cn } from "@/lib/utils";
-import type {
-  MembersMap,
-  TestCase,
-  TestEnvironment,
-  TestResult,
-  TestResultImage,
-  TestStatus,
-} from "@/lib/types";
+import type { MembersMap, TestEnvironment, TestStatus } from "@/lib/types";
 
 type Filter = "all" | TestStatus | "stale";
 
@@ -64,25 +59,25 @@ const OPENED_KEY = "kagu-testing-opened";
 
 export function TestingBoard({
   projects,
-  cases,
-  results,
-  images,
+  initialCases,
   members,
   canEdit,
   canSeeDebug,
   meId,
   isAdmin,
+  showcase,
 }: {
   projects: { id: string; name: string; status: string }[];
-  cases: TestCase[];
-  results: TestResult[];
-  images: TestResultImage[];
+  initialCases: CaseSummary[];
   members: MembersMap;
   canEdit: boolean;
   canSeeDebug: boolean;
   meId: string;
   isAdmin: boolean;
+  /** Which world this board shows; realtime must match the page's query. */
+  showcase: boolean;
 }) {
+  const { cases, patch: patchCase, remove: removeCase } = useLiveCases(initialCases, showcase);
   const searchParams = useSearchParams();
   const touch = useIsTouch();
 
@@ -107,6 +102,9 @@ export function TestingBoard({
       );
   }, [projects, cases]);
 
+  // Where the add box is open: "" at the top, a group's path inside that
+  // group, null closed.
+  const [addAt, setAddAt] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string>(() => {
     const wanted = searchParams.get("project");
     if (wanted && projects.some((p) => p.id === wanted)) return wanted;
@@ -114,6 +112,20 @@ export function TestingBoard({
   });
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  // The retest bell links to ?project= and may be clicked while the board is
+  // already open, which changes the URL without remounting it. Adopted during
+  // render, like the Debug board's `f`.
+  const urlProject = searchParams.get("project") ?? "";
+  const [seenUrlProject, setSeenUrlProject] = useState(urlProject);
+  if (seenUrlProject !== urlProject) {
+    setSeenUrlProject(urlProject);
+    if (urlProject !== projectId && projects.some((p) => p.id === urlProject)) {
+      setProjectId(urlProject);
+      setFilter("all");
+      setQuery("");
+      setAddAt(null);
+    }
+  }
   const searchRef = useRef<HTMLInputElement>(null);
   // "/" jumps to the search box, like the rest of the app's list pages.
   useEffect(() => {
@@ -127,9 +139,6 @@ export function TestingBoard({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Where the add box is open: "" at the top, a group's path inside that
-  // group, null closed.
-  const [addAt, setAddAt] = useState<string | null>(null);
   const addRef = useRef<HTMLDivElement>(null);
   // The phone nav bar's "+" (AddChecksAction, rendered by the page) can't
   // reach this state directly, so it sends a window event.
@@ -232,25 +241,8 @@ export function TestingBoard({
     return out;
   }, [projectCases, now]);
 
-  const resultsByCase = useMemo(() => {
-    const map = new Map<string, TestResult[]>();
-    for (const r of results) {
-      const list = map.get(r.case_id);
-      if (list) list.push(r);
-      else map.set(r.case_id, [r]);
-    }
-    return map;
-  }, [results]);
-
-  const imagesByResult = useMemo(() => {
-    const map = new Map<string, TestResultImage[]>();
-    for (const i of images) {
-      const list = map.get(i.result_id);
-      if (list) list.push(i);
-      else map.set(i.result_id, [i]);
-    }
-    return map;
-  }, [images]);
+  // The list comes without the steps, so a search fetches them.
+  const { texts, loading: textsLoading } = useCaseTexts(projectId, query.trim() !== "");
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -259,11 +251,13 @@ export function TestingBoard({
         return false;
       }
       if (!q) return true;
-      return [c.title, c.area, c.steps, c.expected].some((f) =>
-        f?.toLowerCase().includes(q)
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.area?.toLowerCase().includes(q) ||
+        texts?.get(c.id)?.includes(q)
       );
     });
-  }, [projectCases, filter, query, now]);
+  }, [projectCases, filter, query, now, texts]);
 
   const tree = useMemo(() => buildGroupTree(visible), [visible]);
   const groupCounts = useMemo(() => countGroups(projectCases), [projectCases]);
@@ -337,15 +331,18 @@ export function TestingBoard({
         key={c.id}
         testCase={c}
         stale={isStale(c, now)}
-        results={resultsByCase.get(c.id) ?? []}
-        imagesByResult={imagesByResult}
         members={members}
+        groups={groupPaths}
+        meId={meId}
         env={env}
         canEdit={canEdit}
         canDelete={canEdit && (isAdmin || c.created_by === meId)}
         canSeeDebug={canSeeDebug}
+        onPatch={patchCase}
+        onRemove={removeCase}
       />
     ),
+    groups: groupPaths,
     canEdit,
   };
   const filterLabel = filter === "all" ? null : filter === "stale" ? "Stale" : STATUS_LABEL[filter];
@@ -671,12 +668,6 @@ export function TestingBoard({
         </div>
       </Sheet>
 
-      <datalist id={GROUPS_DATALIST}>
-        {groupPaths.map((p) => (
-          <option key={p} value={p} />
-        ))}
-      </datalist>
-
       {total === 0 ? (
         <EmptyState
           icon={FlaskConical}
@@ -691,6 +682,8 @@ export function TestingBoard({
             ) : undefined
           }
         />
+      ) : visible.length === 0 && textsLoading ? (
+        <EmptyState icon={Search} title="Searching…" hint="Looking through the steps too." />
       ) : visible.length === 0 ? (
         <EmptyState
           icon={Search}

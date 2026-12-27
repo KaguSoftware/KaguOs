@@ -18,13 +18,16 @@ import { AccentRule, RiseText } from "@/components/ui/rise-text";
  * `error.message`, which would be an empty string in prod and read as a bug in
  * the error page itself. The digest is the key to find the real error in the
  * server logs. In dev the message survives, so it's shown when present.
+ *
+ * `retry`, not `reset`: reset re-renders the same failed payload, retry fetches
+ * the segment again first.
  */
 export default function SectionError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     // Surfacing it in the browser console too — during a dev drive this is
@@ -57,7 +60,7 @@ export default function SectionError({
         )}
 
         <div className="mt-4 flex items-center gap-2">
-          <Button variant="primary" size="sm" onClick={reset}>
+          <Button variant="primary" size="sm" onClick={() => retry()}>
             <RotateCw className="size-3.5" aria-hidden />
             Try again
           </Button>

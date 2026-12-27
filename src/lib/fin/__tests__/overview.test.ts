@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildReminders, computeOverview, type OverviewInput } from "../overview";
-import { ACCOUNTS, CATS, RATES, TXS, invoice, payment, reserveEntry, rule, settings } from "./readfixtures";
+import { buildReminders, computeOverview, receivablesAsOf, rowsAsOf, type OverviewInput } from "../overview";
+import { ACCOUNTS, CATS, RATES, TXS, invoice, payment, reserveEntry, rule, settings, tx } from "./readfixtures";
 
 const TODAY = "2026-12-16";
 
@@ -63,13 +63,14 @@ describe("computeOverview", () => {
     expect(o.avgBurnTryMinor).toBe(60000);
     expect(o.runwayMonths).toBe(88.9); // 5,335,000 / 60,000
   });
-  it("next30 merges recurring occurrences and due invoices by date", () => {
+  it("next30 merges recurring occurrences, due invoices and unconfirmed rows by date", () => {
     expect(o.next30.map((n) => [n.date, n.kind, n.direction, n.amountMinor, n.currency, n.amountTryMinor])).toEqual([
+      ["2026-12-13", "pending", "out", 999999, "TRY", 999999], // due already, still to confirm
       ["2026-12-18", "recurring", "out", 12000, "USD", 360000],
       ["2026-12-25", "recurring", "out", 1700000, "TRY", 1700000],
       ["2026-12-30", "invoice", "in", 400000, "TRY", 400000],
     ]);
-    expect(o.next30[2].label).toBe("Invoice INV-i1 - ACME");
+    expect(o.next30[3].label).toBe("Invoice INV-i1 - ACME");
   });
   it("runway is null with no burn", () => {
     const r = computeOverview(input({ transactions: [], recurring: [] }));
@@ -107,5 +108,26 @@ describe("buildReminders", () => {
     const g = settings({ reminders: { kdv: { enabled: false, day: 1 }, gecici: { enabled: true, day: 17 }, income_tax: { enabled: false, month: 1, day: 1 } } });
     expect(buildReminders("2027-02-10", g)[0].due).toBe("2027-02-17");
     expect(buildReminders("2027-02-18", g)[0].due).toBe("2027-05-17");
+  });
+});
+
+describe("as of a past date", () => {
+  it("leaves out ledger and reserve entries dated later, and keeps pending rows", () => {
+    const i = input();
+    const cut = rowsAsOf({ ...i, reserve: [reserveEntry(30000), { ...reserveEntry(7), entry_date: "2026-12-10" }] }, "2026-12-05");
+    expect(cut.transactions.map((t) => t.id)).toEqual(["t1", "t5", "t6", "t7", "t11", "t13"]);
+    expect(cut.reserve.map((e) => e.amount_minor)).toEqual([30000]);
+  });
+  it("an invoice paid since reads as open again, one paid by then stays paid", () => {
+    const invoices = [
+      invoice("late", 1000, { status: "paid" }),
+      invoice("done", 1000, { status: "paid" }),
+      invoice("future", 1000, { issue_date: "2026-12-11" }),
+    ];
+    const payments = [payment("late", 1000, { transaction_id: "b" }), payment("done", 1000, { transaction_id: "a" })];
+    const txs = [tx("a", "2026-12-10", "in", "A1", 1000), tx("b", "2026-12-11", "in", "A1", 1000)];
+    const r = receivablesAsOf(invoices, payments, txs, "2026-12-10");
+    expect(r.invoices.map((v) => [v.id, v.status])).toEqual([["late", "sent"], ["done", "paid"]]);
+    expect(r.payments.map((p) => p.invoice_id)).toEqual(["done"]);
   });
 });

@@ -21,7 +21,8 @@ import { createClient } from "@/lib/supabase/client";
  *   useRealtimeRefresh(["creatives", "marketing_campaigns"]);
  *
  * Refreshes are coalesced: a burst of changes (e.g. a batch insert) triggers a
- * single refresh on the next tick, not one per row.
+ * single refresh on the next tick, not one per row. Coming back from a dropped
+ * connection also refreshes once, because missed changes are never re-sent.
  */
 /** The shape every postgres_changes handler receives. */
 export type ChangePayload = RealtimePostgresChangesPayload<
@@ -187,7 +188,15 @@ export function useRealtimeRefresh(
           }
         );
       }
-      ch.subscribe();
+      // Changes made while the channel was down are never replayed, so any join
+      // that follows a drop or a failed first try has to catch up. A clean first
+      // join doesn't: the server render it follows is already fresh.
+      let behind = false;
+      ch.subscribe((status) => {
+        if (cancelled) return;
+        if (status === "SUBSCRIBED" && behind) scheduleRefresh();
+        behind = status !== "SUBSCRIBED";
+      });
       channel = ch;
     })();
 

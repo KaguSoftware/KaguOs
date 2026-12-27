@@ -311,8 +311,8 @@ export type FinAuditEntry = {
   at: string;
 };
 
-export type ApiScope = "finance:read" | "finance:write";
-export const API_SCOPES: ApiScope[] = ["finance:read", "finance:write"];
+export type ApiScope = "finance:read" | "finance:write" | "platform:read" | "platform:write" | "secrets:read";
+export const API_SCOPES: ApiScope[] = ["finance:read", "finance:write", "platform:read", "platform:write", "secrets:read"];
 
 export type FinApiKey = {
   id: string;

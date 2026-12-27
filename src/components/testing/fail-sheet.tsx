@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { recordResult } from "@/lib/actions/testing";
+import { recordResult, type RecordResultOutcome } from "@/lib/actions/testing";
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_IMAGES_PER_TASK,
@@ -17,7 +17,9 @@ import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { isTouchDevice } from "@/lib/use-touch";
 import { useToast } from "@/components/ui/toast";
-import type { DebugPriority, TestCase, TestEnvironment } from "@/lib/types";
+import type { CaseSummary } from "@/components/testing/cases";
+import { useAttempt } from "@/components/testing/use-attempt";
+import type { DebugPriority, TestEnvironment } from "@/lib/types";
 
 const PRIORITIES: { key: DebugPriority; label: string }[] = [
   { key: "low", label: "Low" },
@@ -55,13 +57,17 @@ export function FailSheet({
   testCase,
   defaultEnv,
   onClose,
+  onSent,
 }: {
   open: boolean;
-  testCase: TestCase;
+  testCase: CaseSummary;
   defaultEnv: TestEnvironment;
   onClose: () => void;
+  /** Recorded, against this environment and this Debug task. */
+  onSent: (environment: TestEnvironment, taskId: string | null) => void;
 }) {
   const toast = useToast();
+  const attempt = useAttempt();
   // Seeded once per mount. CaseRow keys this sheet on its open count, so each
   // open re-seeds env from the current "Testing on" and starts a clean form.
   const [note, setNote] = useState("");
@@ -105,8 +111,8 @@ export function FailSheet({
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  async function send() {
-    setBusy(true);
+  /** All of them or none: sending without one would lose it as the sheet closes. */
+  async function upload() {
     const supabase = createClient();
     const images: { path: string; width: number | null; height: number | null }[] = [];
     for (const { file } of staged) {
@@ -117,25 +123,37 @@ export function FailSheet({
       const path = `testing/${testCase.id}/${crypto.randomUUID()}.${ext}`;
       const { error } = await supabase.storage.from("debug").upload(path, file);
       if (error) {
-        toast.error(`Upload failed: ${error.message}`);
-        continue;
+        // No result will ever point at the ones that did upload.
+        if (images.length > 0) {
+          await supabase.storage.from("debug").remove(images.map((i) => i.path));
+        }
+        return { ok: false as const, message: `${file.name} didn't upload: ${error.message}` };
       }
       images.push({ path, width: size?.width ?? null, height: size?.height ?? null });
     }
 
-    const res = await recordResult(testCase.id, {
-      status: "fail",
-      environment: env,
-      note,
-      priority,
-      images,
+    return { ok: true as const, images };
+  }
+
+  async function send() {
+    setBusy(true);
+    // The uploads can fail the same way the action can; either way the note and
+    // the screenshots stay in place for another try.
+    const res = await attempt<RecordResultOutcome>(async () => {
+      const uploaded = await upload();
+      if (!uploaded.ok) return uploaded;
+      return recordResult(testCase.id, {
+        status: "fail",
+        environment: env,
+        note,
+        priority,
+        images: uploaded.images,
+      });
     });
     setBusy(false);
-    if (!res || !res.ok) {
-      toast.error(res?.message ?? "Couldn't record that.");
-      return;
-    }
+    if (!res) return;
     toast.success(res.message);
+    onSent(env, res.taskId ?? null);
     staged.forEach((s) => URL.revokeObjectURL(s.preview));
     setStaged([]);
     setNote("");

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireSection } from "@/lib/data/session";
+import { requireSectionWrite } from "@/lib/data/session";
+import { demoName } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { CreatePage } from "@/components/ui/create";
 import { MeetingForm } from "@/components/comms/meeting-form";
@@ -14,11 +15,11 @@ export default async function EditMeetingPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const ctx = await requireSection("comms");
+  const ctx = await requireSectionWrite("comms");
 
   const [{ data: meeting }, profiles] = await Promise.all([
     selectOrThrow(
-      ctx.supabase.from("comms_meetings").select("*").eq("id", id).maybeSingle(),
+      ctx.supabase.from("comms_meetings").select("*").eq("id", id).eq("is_demo", ctx.showcase).maybeSingle(),
       "comms_meeting"
     ),
     rowsOrThrow(
@@ -36,7 +37,7 @@ export default async function EditMeetingPage({
 
   const members = profiles.map((p) => ({
     id: p.id,
-    name: p.full_name || p.email,
+    name: ctx.showcase ? demoName(p.id) : p.full_name || p.email,
   }));
 
   return (

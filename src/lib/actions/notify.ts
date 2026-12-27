@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import type { SessionContext } from "@/lib/data/session";
+import { isReviewAccount, type SessionContext } from "@/lib/data/session";
 import { sendPush } from "@/lib/push";
 import type { Section } from "@/lib/types";
 
@@ -26,7 +26,11 @@ type NotifyKind =
   | "creative_review"
   // Testing (0085). Only the retest trigger inserts it; listed so the type
   // matches the constraint.
-  | "test_retest";
+  | "test_retest"
+  // Agreed (0100).
+  | "team_given"
+  | "team_date"
+  | "team_vote";
 
 type NotifyInput = {
   kind: NotifyKind;
@@ -97,15 +101,17 @@ export function notifySection(
  *
  * "Everyone" means everyone at KAGU. kind = 'member' (0062): a client account
  * has an account too, and this function is how a team reminder would otherwise
- * arrive in an outsider's notification bell.
+ * arrive in an outsider's notification bell. The store review login is a member
+ * row held by an outsider, so it is skipped too.
  */
 export function notifyEveryone(ctx: SessionContext, input: NotifyInput) {
   after(async () => {
     const { data } = await ctx.supabase
       .from("profiles")
-      .select("id")
+      .select("id, email")
       .eq("kind", "member");
-    await insertFor(ctx, (data ?? []).map((p) => p.id), input);
+    const team = (data ?? []).filter((p) => !isReviewAccount(p.email));
+    await insertFor(ctx, team.map((p) => p.id), input);
   });
 }
 

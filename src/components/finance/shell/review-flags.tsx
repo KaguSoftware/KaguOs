@@ -2,24 +2,11 @@
 
 import { useState } from "react";
 import { Flag } from "lucide-react";
+import { FLAG_TITLE, type ReviewFlagView } from "@/components/finance/shell/review-flag-titles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/lib/use-action";
 import { resolveReviewFlag } from "@/lib/fin/actions/review";
-
-export type ReviewFlagView = {
-  id: string;
-  kind: "reclassify_partner_ledger" | "possible_double_count" | "other";
-  note: string;
-  resolved_at: string | null;
-  resolution_note: string | null;
-};
-
-export const FLAG_TITLE: Record<ReviewFlagView["kind"], string> = {
-  reclassify_partner_ledger: "Needs reclassification → partner ledger",
-  possible_double_count: "Possible double count",
-  other: "Needs review",
-};
 
 /**
  * The amber "look at this" strip on a flagged record. It explains the flag and

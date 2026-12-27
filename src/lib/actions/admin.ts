@@ -83,16 +83,26 @@ export async function createUser(
 
   const userId = created.user.id;
 
+  // A half-made account is a working login of the wrong kind that also blocks
+  // the retry ("already registered"), so any failure below removes it again.
+  async function undo(message: string): Promise<ActionResult> {
+    const { error: undoError } = await service.auth.admin.deleteUser(userId);
+    if (!undoError) return { ok: false, message };
+    console.error("createUser: undo", undoError);
+    return {
+      ok: false,
+      message: `${message} The half-made account is still there. Delete ${email} below, then try again.`,
+    };
+  }
+
   // `kind` goes in with the name, in one update. The auth trigger that made
-  // this row knows nothing about the column and defaults it to 'member' (0062
-  // §1) — which is the right default and the wrong answer here, so it is
-  // corrected before the account is usable rather than in a second step that
-  // could fail on its own and leave an outsider holding a member profile.
+  // this row starts every login as a client with no projects (0101), so if this
+  // fails the account can see nothing.
   const { error: profileError } = await service
     .from("profiles")
     .update({ full_name: fullName, is_admin: isAdmin, kind })
     .eq("id", userId);
-  if (profileError) return { ok: false, message: profileError.message };
+  if (profileError) return undo(profileError.message);
 
   const rows = Object.entries(access).map(([section, tier]) => ({
     user_id: userId,
@@ -103,7 +113,7 @@ export async function createUser(
     const { error: memberError } = await service
       .from("section_memberships")
       .upsert(rows);
-    if (memberError) return { ok: false, message: memberError.message };
+    if (memberError) return undo(memberError.message);
   }
 
   if (projectIds.length > 0) {
@@ -114,7 +124,7 @@ export async function createUser(
         created_by: null,
       }))
     );
-    if (assignError) return { ok: false, message: assignError.message };
+    if (assignError) return undo(assignError.message);
   }
 
   revalidatePath("/admin");
@@ -176,6 +186,12 @@ export async function setUserRole(
       .delete()
       .eq("user_id", userId);
     if (sectionError) return { ok: false, message: sectionError.message };
+
+    const { error: financeError } = await service
+      .from("fin_members")
+      .delete()
+      .eq("user_id", userId);
+    if (financeError) return { ok: false, message: financeError.message };
 
     const { error } = await service
       .from("profiles")

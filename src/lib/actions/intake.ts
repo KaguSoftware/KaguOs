@@ -220,7 +220,7 @@ export async function saveIntakeRow(
   const card = findTable(tableKey);
   if (!card) return { ok: false, message: t.actionUnknownTable };
 
-  const { error } = await ctx.supabase
+  const { data: saved, error } = await ctx.supabase
     .from("project_intake_rows")
     .update({ data: sanitizeRow(card, data) })
     .eq("id", rowId)
@@ -229,11 +229,16 @@ export async function saveIntakeRow(
     // approve the UPDATE if THIS project is theirs and the row belongs to a
     // project that isn't.
     .eq("project_id", projectId)
-    .eq("table_key", tableKey);
+    .eq("table_key", tableKey)
+    .select("id")
+    .maybeSingle();
   if (error) {
     console.error("saveIntakeRow", error);
     return { ok: false, message: t.actionSaveFailed };
   }
+  // An update that matches nothing is not an error: someone else on the
+  // project, or another tab, removed this line while it was still open here.
+  if (!saved) return { ok: false, message: t.actionLineGone };
 
   revalidatePack(projectId);
   return { ok: true, message: t.actionSaved };

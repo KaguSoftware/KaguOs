@@ -1,5 +1,7 @@
+import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { isWeekend } from "@/lib/fin/fx";
 import { fetchAndStoreTcmb, materializeRecurring, todayIstanbul } from "@/lib/fin/service";
 
 export const runtime = "nodejs";
@@ -11,7 +13,8 @@ export const maxDuration = 60;
  * bulletin, then materialise due recurring occurrences as PENDING rows.
  * Authorised by `Authorization: Bearer $CRON_SECRET` (Vercel sends it).
  * Always answers 200 with a status JSON once authorised, so a missing 0091
- * migration or TCMB being down never makes the cron "fail" noisily.
+ * migration or TCMB being down never makes the cron "fail" noisily. Nobody reads
+ * that JSON, so failures also go to the log, and to Sentry without the details.
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -24,12 +27,20 @@ export async function GET(req: Request) {
   const status: Record<string, unknown> = { today };
   try {
     const db = createServiceClient();
-    status.tcmb = await fetchAndStoreTcmb(db, today);
+    const tcmb = await fetchAndStoreTcmb(db, today);
+    status.tcmb = tcmb;
     // No human behind the cron: updated_by null is allowed by the audit trigger.
     const m = await materializeRecurring(db, { userId: null, source: "recurring" }, today);
     status.recurring = { created: m.created.length, skippedExisting: m.skippedExisting, rulesAdvanced: m.rulesAdvanced, errors: m.errors };
+    const problems = [...m.errors];
+    if (!tcmb.ok && !isWeekend(today)) problems.push(tcmb.error);
+    if (problems.length > 0) {
+      problems.forEach((p) => console.error("[cron/finance]", p));
+      Sentry.captureMessage(`Finance cron: ${problems.length} problem(s), see the function log`, "warning");
+    }
   } catch (e) {
     console.error("[cron/finance]", e instanceof Error ? e.message : "failed");
+    Sentry.captureException(e);
     status.error = "finance job failed (tables missing or database unreachable)";
   }
   return NextResponse.json(status);

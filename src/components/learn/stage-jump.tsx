@@ -50,8 +50,11 @@ export function StageJump({ milestones }: { milestones: Milestone[] }) {
   if (milestones.length < 2) return null;
 
   const cleared = milestones.filter((m) => m.done).length;
+  const clearable = milestones.filter((m) => m.total > 0).length;
   const here =
-    milestones.find((m) => m.current) ?? milestones[milestones.length - 1];
+    milestones.find((m) => m.current) ??
+    // Everything cleared, or no goals anywhere yet.
+    milestones[cleared > 0 ? milestones.length - 1 : 0];
   const hereIndex = milestones.indexOf(here);
 
   function jump(id: string) {
@@ -91,7 +94,7 @@ export function StageJump({ milestones }: { milestones: Milestone[] }) {
               {here.title}
             </span>
             <span className="shrink-0 font-mono text-xs tabular-nums text-faint">
-              {cleared}/{milestones.length}
+              {clearable > 0 && `${cleared}/${clearable}`}
             </span>
             <span className="sr-only">
               Stage {hereIndex + 1} of {milestones.length}. Open the stage list.
@@ -105,6 +108,7 @@ export function StageJump({ milestones }: { milestones: Milestone[] }) {
           milestones={milestones}
           hereIndex={hereIndex}
           cleared={cleared}
+          clearable={clearable}
           onJump={jump}
           onClose={() => setOpen(false)}
         />
@@ -166,12 +170,14 @@ function StageSheet({
   milestones,
   hereIndex,
   cleared,
+  clearable,
   onJump,
   onClose,
 }: {
   milestones: Milestone[];
   hereIndex: number;
   cleared: number;
+  clearable: number;
   onJump: (id: string) => void;
   onClose: () => void;
 }) {
@@ -285,7 +291,7 @@ function StageSheet({
               Stages
             </h2>
             <span className="ml-auto font-mono text-xs tabular-nums text-faint">
-              {cleared}/{milestones.length} cleared
+              {clearable > 0 && `${cleared}/${clearable} cleared`}
             </span>
             <button
               type="button"

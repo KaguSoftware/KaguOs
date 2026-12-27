@@ -2,23 +2,17 @@
 
 import { useState } from "react";
 import { NumberInput } from "@/components/ui/number-input";
-import { parseMajor } from "@/lib/fin/money";
+import { formatScaled, parseTypedAmount } from "@/lib/fin/money";
 
-/** "1234.50" → 123450; "" or garbage → null. Never throws into the UI. */
-function toMinor(text: string): number | null {
-  if (!text.trim()) return null;
-  try {
-    return parseMajor(text);
-  } catch {
-    return null;
-  }
-}
+/** 123450 → "1234.50"; null → "". */
+const toText = (minor: number | null | undefined) => (minor == null ? "" : formatScaled(BigInt(minor), 2));
 
 /**
  * Money entry that yields INTEGER MINOR UNITS. The visible field is the house
- * NumberInput (digits only, comma → dot, right-aligned mono); the value a form
- * submits is a hidden input called `name` holding the minor-unit integer
- * (parseMajor, never a float multiply). The visible field's own name is
+ * NumberInput (digits and separators, right-aligned mono); the value a form
+ * submits is a hidden input called `name` holding the minor-unit integer. Both
+ * come from parseTypedAmount, so on blur the field shows exactly what will be
+ * submitted ("17.000" becomes 17000.00). The visible field's own name is
  * `${name}_display` and should be ignored server-side.
  *
  * Controlled use: `onMinorChange` fires per keystroke with minor | null.
@@ -53,17 +47,14 @@ export function AmountInput({
         decimals={2}
         suffix={currency}
         placeholder={placeholder ?? "0.00"}
-        defaultValue={
-          defaultMinor === null || defaultMinor === undefined
-            ? ""
-            : (defaultMinor / 100).toFixed(2)
-        }
+        defaultValue={toText(defaultMinor)}
+        settle={(text) => toText(parseTypedAmount(text))}
         onValueChange={(text) => {
-          const next = toMinor(text);
+          const next = parseTypedAmount(text);
           setMinor(next);
           onMinorChange?.(next);
         }}
-        onCommit={(text) => onCommit?.(toMinor(text))}
+        onCommit={(text) => onCommit?.(parseTypedAmount(text))}
       />
       <input type="hidden" name={name} value={minor === null ? "" : String(minor)} />
     </div>

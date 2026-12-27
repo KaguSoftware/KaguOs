@@ -45,7 +45,9 @@ export function TabBar({
   moreBadge?: number | null;
 }) {
   useGlobalKeyboardInset();
-  const activeGroup = groupForPath(pathname);
+  // A section whose group has no tab for this person lives under More.
+  const group = groupForPath(pathname);
+  const activeGroup = tabs.some((tab) => tab.key === group) ? group : "more";
   // The hue of the place you're actually in, which for a group tab is the
   // section inside it (and for More's Account, nothing: the neutral green).
   const here = accentForPath(pathname);

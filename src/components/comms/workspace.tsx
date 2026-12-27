@@ -33,17 +33,22 @@ export function CommsWorkspace({
   notes,
   members,
   meId,
+  isAdmin,
+  canWrite,
 }: {
   external: React.ReactNode;
   meetings: CommsMeeting[];
   notes: CommsNote[];
   members: MembersMap;
   meId: string;
+  isAdmin: boolean;
+  canWrite: boolean;
 }) {
   const [active, setActive] = useState<Tab>("external");
 
-  const action =
-    active === "meetings"
+  const action = !canWrite
+    ? null
+    : active === "meetings"
       ? { href: "/comms/meetings/new", label: "Record a meeting" }
       : active === "external"
         ? { href: "/comms/new", label: "New contact" }
@@ -77,10 +82,22 @@ export function CommsWorkspace({
       <div>
         {active === "external" && external}
         {active === "meetings" && (
-          <MeetingList meetings={meetings} members={members} />
+          <MeetingList
+            meetings={meetings}
+            members={members}
+            meId={meId}
+            isAdmin={isAdmin}
+            canWrite={canWrite}
+          />
         )}
         {active === "notes" && (
-          <NoteList notes={notes} members={members} meId={meId} />
+          <NoteList
+            notes={notes}
+            members={members}
+            meId={meId}
+            isAdmin={isAdmin}
+            canWrite={canWrite}
+          />
         )}
       </div>
     </>

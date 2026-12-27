@@ -12,7 +12,7 @@ export default async function NewProjectPage() {
   const [counterparties, settings, kagu] = await Promise.all([
     loadCounterparties(ctx.supabase),
     loadSettings(ctx.supabase),
-    rowsOrThrow(ctx.supabase.from("projects").select("id, name").order("name"), "projects"),
+    rowsOrThrow(ctx.supabase.from("projects").select("id, name").eq("is_demo", ctx.showcase).order("name"), "projects"),
   ]);
   return (
     <CreatePage

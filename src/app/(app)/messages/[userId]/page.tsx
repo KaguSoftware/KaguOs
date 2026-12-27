@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Users } from "lucide-react";
-import { canAccess, getSessionContext, requireSection } from "@/lib/data/session";
+import {
+  canAccess,
+  canWrite,
+  getSessionContext,
+  requireSection,
+} from "@/lib/data/session";
 import { getPresence } from "@/lib/data/presence";
 import {
   getGroupAudience,
@@ -169,6 +174,7 @@ export default async function MessageThreadPage({
         initialMessages={thread.messages}
         initialHasOlder={thread.hasOlder}
         readOnly={former}
+        viewOnly={!canWrite(ctx, "chat")}
         firstUnreadId={firstUnreadId}
         unreadCount={unread.length}
         meId={ctx.userId}

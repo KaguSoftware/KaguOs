@@ -6,18 +6,21 @@ import {
   ArrowLeft,
   ClipboardList,
   ExternalLink,
+  Flag,
   GitBranch,
   Globe,
   Lightbulb,
   MonitorSmartphone,
 } from "lucide-react";
-import { requireSection, canAccess } from "@/lib/data/session";
+import { requireSection, canAccess, canWrite } from "@/lib/data/session";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { getIntakeSummaries } from "@/lib/data/intake";
 import { hasPack } from "@/lib/intake";
 import { PageHeader } from "@/components/shell/page-header";
 import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
-import { isAssistantOwner, markFor } from "@/lib/assistant/urgent";
+import { markFor } from "@/lib/assistant/urgent";
+import { getProjectGoal } from "@/lib/agreed/data";
+import { dueLabel, isLate } from "@/lib/agreed/logic";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { ListCell, ListGroup } from "@/components/ui/list-cell";
 import { LinkButton } from "@/components/ui/link-button";
@@ -27,7 +30,7 @@ import { ProjectActions } from "@/components/work/project-actions";
 import { ProjectPageMenu } from "@/components/work/project-page-menu";
 import { ProjectSecrets } from "@/components/work/project-secrets";
 import { ProjectTestAccounts } from "@/components/work/project-test-accounts";
-import { formatRelative } from "@/lib/utils";
+import { cn, formatRelative, todayInIstanbul } from "@/lib/utils";
 import type {
   Project,
   ProjectSecret,
@@ -65,6 +68,8 @@ export default async function ProjectPage({
     testImageRows,
     ideaCountRes,
     clientCountRes,
+    urgentMark,
+    agreed,
   ] = await Promise.all([
       // Gate the project itself on the demo/real split: in showcase mode a real
       // project id resolves to nothing (→ notFound below), so no real project —
@@ -152,9 +157,14 @@ export default async function ProjectPage({
           .eq("project_id", id),
         "client_projects count"
       ),
+      // Majed only: "Mark urgent" pushes to his phone when someone else changes the project.
+      ctx.isAdmin && !ctx.showcase ? markFor("project", id) : undefined,
+      // Whose project it is and what comes next: only for the five in Agreed.
+      getProjectGoal(ctx, id),
     ]);
   if (!project) notFound();
 
+  const today = todayInIstanbul();
   const secrets = (secretRows ?? []) as ProjectSecret[];
   const testAccounts = (testAccountRows ?? []) as ProjectTestAccount[];
   const testCategories = (testCategoryRows ?? []) as ProjectTestAccountCategory[];
@@ -178,8 +188,9 @@ export default async function ProjectPage({
           ])
         ).get(id) ?? null;
 
-  // Majed only: "Mark urgent" pushes to his phone when someone else changes the project.
-  const urgentMark = ctx.isAdmin && !ctx.showcase && (await isAssistantOwner()) ? await markFor("project", id) : undefined;
+  // The same two arms as the projects_delete policy.
+  const writable = canWrite(ctx, "work");
+  const canDelete = ctx.isAdmin || (writable && project.created_by === ctx.userId);
 
   const { repo_url: repoUrl, prod_url: prodUrl } = project as Project;
   // Phone rows for the links the edit form only offers as inputs: tappable,
@@ -216,6 +227,7 @@ export default async function ProjectPage({
               prodUrl={prodUrl}
               repoUrl={repoUrl}
               urgentMark={urgentMark}
+              canDelete={canDelete}
             />
             <div className="flex flex-wrap items-center gap-2 max-md:hidden">
               {urgentMark !== undefined && <MarkUrgentButton entity="project" entityId={id} markId={urgentMark} />}
@@ -283,8 +295,39 @@ export default async function ProjectPage({
       <div className="grid max-w-3xl gap-6">
         <Panel>
           <PanelHeader title="Details" />
-          <EditProjectForm project={project as Project} />
+          <fieldset disabled={!writable} className="min-w-0">
+            <EditProjectForm project={project as Project} />
+          </fieldset>
         </Panel>
+        {agreed && (
+          <Panel>
+            <PanelHeader
+              title="Owner and next goal"
+              action={
+                <LinkButton href="/agreed/projects" variant="outline">
+                  <Flag className="size-3.5" aria-hidden />
+                  Open
+                </LinkButton>
+              }
+            />
+            <div className="px-4 py-3.5 text-[calc(13px*var(--text-scale,1))] text-muted">
+              <p>{agreed.owner ? `Owned by ${agreed.owner}` : "Nobody owns this project yet."}</p>
+              <p className="mt-1 break-words">
+                {agreed.goal ? (
+                  <>
+                    <span className="text-ink">{agreed.goal.title}</span>
+                    {" · "}
+                    <span className={cn(isLate(agreed.goal, today) && "text-danger")}>
+                      {dueLabel(agreed.goal.due_on, today)}
+                    </span>
+                  </>
+                ) : (
+                  "No next goal."
+                )}
+              </p>
+            </div>
+          </Panel>
+        )}
         {/* ---- The client's own answers about their business (0072). Sits with
             Details rather than behind a tab: "what did they tell us" is a
             question asked constantly during a build, and a panel that shows how
@@ -376,7 +419,9 @@ export default async function ProjectPage({
             images={testImages}
           />
         )}
-        <ProjectActions projectId={project.id} projectName={project.name} />
+        {canDelete && (
+          <ProjectActions projectId={project.id} projectName={project.name} />
+        )}
       </div>
     </>
   );

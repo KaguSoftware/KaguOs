@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyBp, assertMinor, convertMinor, parseMajor, rateToMicro, roundDiv, sumMinor,
+  applyBp, assertMinor, convertMinor, parseMajor, parseTypedAmount, rateToMicro, roundDiv, sumMinor,
 } from "../money";
 
 describe("assertMinor", () => {
@@ -155,5 +155,14 @@ describe("rates arriving as JSON numbers (PostgREST numeric)", () => {
   it("refuses exponent forms and non-finite numbers", () => {
     expect(() => rateToMicro(1e-7)).toThrow(RangeError);
     expect(() => rateToMicro(Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe("parseTypedAmount", () => {
+  it.each([
+    ["17.000", 1700000], ["12.345", 1234500], ["1.234,56", 123456], ["1,234.56", 123456],
+    ["12,5", 1250], ["12.", 1200], [".5", 50], ["0.345", 35], ["", null], [".", null],
+  ])("%s", (typed, minor) => {
+    expect(parseTypedAmount(typed)).toBe(minor);
   });
 });

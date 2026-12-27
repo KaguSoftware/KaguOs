@@ -47,6 +47,19 @@ export function groupResolver(categories: Cat[]): (categoryId: string | null | u
   return resolve;
 }
 
+/** Would putting `id` under `parentId` close a loop (parentId is `id` or sits below it)? */
+export function closesLoop(categories: Pick<FinCategory, "id" | "parent_id">[], id: string, parentId: string | null): boolean {
+  const parentOf = new Map(categories.map((c) => [c.id, c.parent_id]));
+  const seen = new Set<string>();
+  let cur: string | null = parentId;
+  while (cur && !seen.has(cur)) {
+    if (cur === id) return true;
+    seen.add(cur);
+    cur = parentOf.get(cur) ?? null;
+  }
+  return false;
+}
+
 /** Sum signed amounts into the three groups (every group present, 0 when empty). */
 export function totalsByGroup(
   rows: { categoryId: string | null | undefined; minor: number }[],

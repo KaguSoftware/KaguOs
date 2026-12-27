@@ -126,7 +126,7 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
         const keyId = info?.extra?.keyId as string | undefined;
         if (!info || !userId || !keyId) return toResult(errorOut("Not authenticated."));
         if (!info.scopes?.includes(def.scope)) {
-          return toResult(errorOut(`This API key lacks the ${def.scope} scope. Create a key with that scope in KaguOS (Finance > Settings > API keys).`));
+          return toResult(errorOut(`This API key lacks the ${def.scope} scope. Create a key with that scope in KaguOS (Admin > API).`));
         }
         if (!limiter.take(keyId)) return toResult(errorOut("Rate limit exceeded: 120 requests per minute per API key. Wait a moment and retry."));
         try {
@@ -134,7 +134,8 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
           if (!(await isMember(db, userId))) return toResult(errorOut("This key's owner is no longer a finance member."));
           const out = await def.run(args, { db, actor: { userId, source: "mcp" }, today: deps.today?.() ?? todayIstanbul() });
           return toResult(out);
-        } catch {
+        } catch (e) {
+          console.error(`[mcp] ${def.name}:`, e instanceof Error ? e.message : "failed");
           // Never echo internals, payloads or keys.
           return toResult(errorOut("The finance service hit an unexpected error. Try again; if it persists, check the server logs."));
         }
@@ -149,10 +150,10 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
     title: "Finance overview",
     description: `Company cash position as of a date (default today): bank balances per account, tax reserve, undeclared KDV, AVAILABLE CASH (bank - reserve - undeclared KDV; an estimate, not tax advice), receivables and overdue, this month's income/expenses/profit, average burn, runway in months, next-30-days expected money in/out, and tax reminders. ${UNITS} Base currency is TRY.`,
     scope: "finance:read",
-    input: z.object({ as_of: dateString.optional().describe("Date to compute as of; default today (Istanbul).") }),
+    input: z.object({ as_of: dateString.optional().describe("Date to compute as of (later entries are left out); default today (Istanbul). Undeclared KDV still uses the current declared-through setting.") }),
     annotations: READ_ANN,
     run: async (a, c) => {
-      const o = await getOverviewData(c.db, a.as_of ?? c.today);
+      const o = await getOverviewData(c.db, c.today, a.as_of);
       if ("error" in o) return errorOut(o.error);
       return {
         summary: `As of ${o.today}: available cash ${formatMoney(o.availableCashTryMinor, "TRY")}, bank ${formatMoney(o.bankTryMinor, "TRY")}, receivables ${formatMoney(o.receivablesTryMinor, "TRY")} (overdue ${formatMoney(o.overdueTryMinor, "TRY")}), this month profit ${formatMoney(o.thisMonth.profitTryMinor, "TRY")}, runway ${o.runwayMonths === null ? "n/a (no burn)" : `${o.runwayMonths} months`}.`,
@@ -210,10 +211,10 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
     title: "Receivables aging and DSO",
     description: `Unpaid invoices bucketed by days overdue (current, 1-30, 31-60, 61-90, 90+), with per-client detail and DSO (days sales outstanding, last 90 days). Outstanding = gross - active payment allocations; TRY at the invoice's own rate. ${UNITS}`,
     scope: "finance:read",
-    input: z.object({ as_of: dateString.optional() }),
+    input: z.object({ as_of: dateString.optional().describe("Leave out invoices and payments after this date; default today (Istanbul).") }),
     annotations: READ_ANN,
     run: async (a, c) => {
-      const r = await getAgingData(c.db, a.as_of ?? c.today);
+      const r = await getAgingData(c.db, c.today, a.as_of);
       return {
         summary: `Receivables ${formatMoney(r.totalTryMinor, "TRY")} across ${r.byClient.length} client(s); 90+ days: ${formatMoney(r.buckets.d90_plus, "TRY")}; DSO ${r.dsoDays ?? "n/a"} days.`,
         data: r,
@@ -261,7 +262,7 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
   define({
     name: "cash_forecast",
     title: "Cash forecast",
-    description: `Month-by-month cash forecast with best / expected / worst scenarios: recurring rules + unpaid invoices by due date + open deals x probability. Starting cash is AVAILABLE cash (after tax reserve and undeclared KDV). ${UNITS}`,
+    description: `Month-by-month cash forecast with best / expected / worst scenarios: recurring rules + charges awaiting confirmation + unpaid invoices by due date + open deals x probability. Starting cash is AVAILABLE cash (after tax reserve and undeclared KDV). ${UNITS}`,
     scope: "finance:read",
     input: z.object({ months: z.number().int().min(1).max(12).default(3) }),
     annotations: READ_ANN,

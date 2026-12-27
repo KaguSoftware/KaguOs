@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupResolver, totalsByGroup } from "../groups";
+import { closesLoop, groupResolver, totalsByGroup } from "../groups";
 
 const cats = [
   { id: "soft", parent_id: null, expense_group: "subscription" as const },
@@ -48,5 +48,15 @@ describe("totalsByGroup", () => {
         g
       )
     ).toEqual({ company_fee: 17000, subscription: 1300, other: 0 });
+  });
+});
+
+describe("closesLoop", () => {
+  it("refuses itself and anything below it, and survives an existing loop", () => {
+    expect(closesLoop(cats, "soft", "soft")).toBe(true);
+    expect(closesLoop(cats, "soft", "deep")).toBe(true);
+    expect(closesLoop(cats, "deep", "fees")).toBe(false);
+    expect(closesLoop(cats, "soft", null)).toBe(false);
+    expect(closesLoop(cats, "soft", "cyc1")).toBe(false);
   });
 });

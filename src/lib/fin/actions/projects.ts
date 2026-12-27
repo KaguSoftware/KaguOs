@@ -86,6 +86,27 @@ export async function updateProject(
     return { ok: false, message: "Pick a currency for the contract value." };
   }
 
+  // Invoiced, paid and outstanding only count invoices in the project's currency.
+  const { data: current, error: readError } = await ctx.supabase
+    .from("fin_projects")
+    .select("currency")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return { ok: false, message: readError.message };
+  const was = (current?.currency as string | null | undefined) ?? "TRY";
+  if ((parsed.data.currency ?? "TRY") !== was) {
+    const { count, error: countError } = await ctx.supabase
+      .from("fin_invoices")
+      .select("id", { count: "exact", head: true })
+      .eq("fin_project_id", id)
+      .eq("currency", was)
+      .neq("status", "void");
+    if (countError) return { ok: false, message: countError.message };
+    if ((count ?? 0) > 0) {
+      return { ok: false, message: `Not saved. This project has ${was} invoices, so its currency has to stay ${was}.` };
+    }
+  }
+
   const { error } = await ctx.supabase
     .from("fin_projects")
     .update({ ...parsed.data, source: "ui" })

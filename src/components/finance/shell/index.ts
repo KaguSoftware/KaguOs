@@ -6,13 +6,12 @@ export {
   CategoryDropdown,
   CounterpartyDropdown,
   ProjectDropdown,
-  flattenCategories,
   CURRENCY_NAMES,
   type AccountOption,
-  type CategoryOption,
   type CounterpartyOption,
   type ProjectOption,
 } from "./dropdowns";
 export { FxBadge } from "./fx-badge";
 export { TransactionStatusChip, InvoiceStatusChip, StatusChip } from "./status-chip";
 export { FinanceSubnav } from "./subnav";
+export { flattenCategories, type CategoryOption } from "./categories";

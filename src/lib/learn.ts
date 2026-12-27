@@ -12,7 +12,7 @@ export type StageView = {
   total: number;
   /** Every goal ticked, proof included. */
   cleared: boolean;
-  /** The first stage that isn't cleared — the one you're on. */
+  /** The first stage with goals that isn't cleared — the one you're on. */
   current: boolean;
 };
 
@@ -76,8 +76,9 @@ export function buildStageViews(
 
   // You are on the first stage you haven't cleared. When everything is cleared
   // nothing is current — the sprint is behind you, and marking a "current"
-  // stage then would point at a finished thing.
-  const currentIndex = views.findIndex((v) => !v.cleared);
+  // stage then would point at a finished thing. An empty stage is skipped:
+  // nobody can clear it, so it would hold everyone there forever.
+  const currentIndex = views.findIndex((v) => v.total > 0 && !v.cleared);
   if (currentIndex !== -1) views[currentIndex].current = true;
 
   return views;

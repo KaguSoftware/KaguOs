@@ -9,9 +9,11 @@
  *    (months with no rows count as 0).
  *  - undeclaredKdv = KDV on income since settings.kdv_declared_through (all if
  *    null) minus KDV on expenses in the same window (input KDV), floored at 0.
- *  - next30 = active recurring occurrences in [today, today+30] plus open
- *    invoices due in [today, today+30]. Overdue invoices are in overdueTryMinor
- *    and not repeated here.
+ *  - next30 = active recurring occurrences in [today, today+30], open invoices
+ *    due in [today, today+30], and every pending (unconfirmed) row dated up to
+ *    today+30, late ones included: once a charge falls due its rule has moved on
+ *    and the pending row is the only trace of it. Overdue invoices are in
+ *    overdueTryMinor and not repeated here.
  */
 import { agingBucket, openInvoices } from "./aging";
 import { averageBurn, runwayMonths } from "./metrics";
@@ -46,7 +48,7 @@ export type Next30Item = {
   amountMinor: number;
   currency: string;
   amountTryMinor: number;
-  kind: "recurring" | "invoice";
+  kind: "recurring" | "invoice" | "pending";
 };
 export type Reminder = { key: "kdv" | "gecici" | "income_tax"; label: string; due: string };
 
@@ -67,6 +69,8 @@ export type Overview = {
 
 export type OverviewInput = {
   today: string;
+  /** Set for a past date: opening balances dated later are ignored. Pass rows already cut by rowsAsOf. */
+  asOf?: string;
   settings: FinSettings;
   accounts: FinAccount[];
   transactions: FinTransaction[];
@@ -128,10 +132,43 @@ function rateTry(minor: number, currency: string, rates: Record<string, string>)
   return r ? convertMinor(minor, r) : 0;
 }
 
+/**
+ * Receivables as they stood at the end of `asOf`. A payment counts from its
+ * transaction's date. An invoice since paid reads as sent again when a payment
+ * came later; one marked paid without a later payment stays paid.
+ */
+export function receivablesAsOf(
+  invoices: FinInvoice[],
+  payments: FinInvoicePayment[],
+  transactions: FinTransaction[],
+  asOf: string,
+): { invoices: FinInvoice[]; payments: FinInvoicePayment[] } {
+  const later = new Set(transactions.filter((t) => t.occurred_on > asOf).map((t) => t.id));
+  const reopened = new Set(payments.filter((p) => later.has(p.transaction_id)).map((p) => p.invoice_id));
+  return {
+    invoices: invoices
+      .filter((v) => v.issue_date <= asOf)
+      .map((v) => (v.status === "paid" && reopened.has(v.id) ? { ...v, status: "sent" as const } : v)),
+    payments: payments.filter((p) => !later.has(p.transaction_id)),
+  };
+}
+
+/** The dated rows as they stood at the end of `asOf`. Pending rows stay: they count in no balance. */
+export function rowsAsOf(
+  i: Pick<OverviewInput, "transactions" | "reserve" | "invoices" | "payments">,
+  asOf: string,
+): Pick<OverviewInput, "transactions" | "reserve" | "invoices" | "payments"> {
+  return {
+    ...receivablesAsOf(i.invoices, i.payments, i.transactions, asOf),
+    transactions: i.transactions.filter((t) => t.status === "pending" || t.occurred_on <= asOf),
+    reserve: i.reserve.filter((e) => e.entry_date <= asOf),
+  };
+}
+
 export function computeOverview(i: OverviewInput): Overview {
   const { today, settings } = i;
   const categories = i.categories;
-  const balances: AccountBalance[] = accountBalances(i.accounts, i.transactions, i.latestRates);
+  const balances: AccountBalance[] = accountBalances(i.accounts, i.transactions, i.latestRates, i.asOf);
   const bankTry = balances.reduce((s, a) => s + a.balanceTryMinor, 0);
   const reserveTry = i.reserve.filter((e) => e.status === "posted").reduce((s, e) => s + e.amount_minor, 0);
 
@@ -185,6 +222,18 @@ export function computeOverview(i: OverviewInput): Overview {
         kind: "recurring",
       });
     }
+  }
+  for (const t of i.transactions) {
+    if (t.status !== "pending" || t.direction === "transfer" || t.occurred_on > horizon) continue;
+    next30.push({
+      date: t.occurred_on,
+      label: t.description ?? "Pending entry",
+      direction: t.direction,
+      amountMinor: t.amount_minor,
+      currency: t.currency,
+      amountTryMinor: t.amount_try_minor ?? rateTry(t.amount_minor, t.currency, i.latestRates),
+      kind: "pending",
+    });
   }
   for (const o of open) {
     if (!o.dueDate || o.dueDate < today || o.dueDate > horizon) continue;

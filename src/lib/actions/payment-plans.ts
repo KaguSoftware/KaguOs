@@ -23,9 +23,10 @@ import {
 } from "@/lib/actions/portal-write";
 import {
   cleanCustomSchedule,
-  countBetween,
+  continuedPaymentDate,
   layOutSchedule,
   MAX_PAYMENTS,
+  paymentCount,
   paymentDate,
 } from "@/lib/payments";
 import { todayInIstanbul } from "@/lib/utils";
@@ -181,13 +182,13 @@ export async function createPaymentPlan(
       : layOutSchedule({
           startsOn,
           cadence,
-          // How many payments to lay out, in order of how explicitly it was
-          // said: a typed count, then an end date, then the default for this
-          // kind of plan.
-          count:
-            countOf(formData.get("count"), MAX_PAYMENTS) ??
-            (endsOn ? countBetween(startsOn, endsOn, cadence) : null) ??
-            (kind === "recurring" ? 12 : 1),
+          count: paymentCount({
+            count: formData.get("count"),
+            startsOn,
+            endsOn,
+            cadence,
+            kind,
+          }),
           each,
           total,
         });
@@ -320,13 +321,35 @@ export async function updatePaymentPlan(
     return { ok: false, message: "The end date is before the start date." };
   }
 
+  // The client reads this figure above the payments, so it has to be true of
+  // every one still owed or paid.
+  const amountEach = amountOf(input.amount_each);
+  if (amountEach !== null) {
+    const { data: different, error: rowsError } = await ctx.supabase
+      .from("project_payment_installments")
+      .select("id")
+      .eq("plan_id", planId)
+      .eq("project_id", projectId)
+      .neq("status", "waived")
+      .neq("amount", amountEach)
+      .limit(1);
+    if (rowsError) return { ok: false, message: rowsError.message };
+    if (different.length > 0) {
+      return {
+        ok: false,
+        message:
+          "The payments below aren't all that amount. Change them first, or leave Amount each blank.",
+      };
+    }
+  }
+
   const { error } = await ctx.supabase
     .from("project_payment_plans")
     .update({
       title,
       kind: asKind(input.kind) ?? "installments",
       currency: asCurrency(input.currency) ?? "USD",
-      amount_each: amountOf(input.amount_each),
+      amount_each: amountEach,
       cadence: asCadence(input.cadence) ?? "monthly",
       starts_on: startsOn,
       ends_on: endsOn,
@@ -393,7 +416,7 @@ export async function updateInstallment(
   const status = asInstallmentStatus(input.status) ?? "scheduled";
   const paidOn = date(input.paid_on);
 
-  const { error } = await ctx.supabase
+  const { data: saved, error } = await ctx.supabase
     .from("project_payment_installments")
     .update({
       label: text(input.label, 160),
@@ -407,8 +430,29 @@ export async function updateInstallment(
       note: text(input.note, 2000),
     })
     .eq("id", installmentId)
-    .eq("project_id", projectId);
+    .eq("project_id", projectId)
+    .select("plan_id")
+    .maybeSingle();
   if (error) return { ok: false, message: error.message };
+  if (!saved) return { ok: false, message: "That payment is gone." };
+
+  // Same rule as addInstallment: a headline that is no longer true of every
+  // payment stops being a headline. A waived payment doesn't count either way.
+  if (status !== "waived") {
+    const { error: planError } = await ctx.supabase
+      .from("project_payment_plans")
+      .update({ amount_each: null })
+      .eq("id", saved.plan_id)
+      .eq("project_id", projectId)
+      .neq("amount_each", amount);
+    if (planError) {
+      revalidateBoth(projectId);
+      return {
+        ok: false,
+        message: `Payment saved, but the plan's headline amount could not be cleared: ${planError.message}`,
+      };
+    }
+  }
 
   revalidateBoth(projectId);
   return { ok: true, message: "Saved." };
@@ -594,11 +638,16 @@ export async function extendPaymentPlan(
     .eq("plan_id", planId)
     .eq("project_id", projectId)
     .order("due_on", { ascending: false })
-    .order("seq", { ascending: false })
-    .limit(1);
+    .order("seq", { ascending: false });
   if (rowsError) return { ok: false, message: rowsError.message };
+  if (rows.length + howMany > MAX_PAYMENTS) {
+    return {
+      ok: false,
+      message: `A plan holds at most ${MAX_PAYMENTS} payments, and this one has ${rows.length}.`,
+    };
+  }
 
-  const last = rows?.[0];
+  const last = rows[0];
   const cadence = (plan.cadence as PaymentCadence) ?? "monthly";
   const amount =
     (plan.amount_each === null || plan.amount_each === undefined
@@ -612,12 +661,9 @@ export async function extendPaymentPlan(
     };
   }
 
-  const anchor = last?.due_on ?? plan.starts_on;
-  const startSeq = (last?.seq ?? 0) + 1;
-  // `anchor` is an existing payment when there is one, so the new ones start at
-  // index 1 off it; on an empty plan the anchor is the start date itself and
-  // index 0 is the first payment.
-  const offset = last ? 1 : 0;
+  // Not `last.seq`: a payment added later with an earlier date can hold the
+  // highest number.
+  const startSeq = Math.max(0, ...rows.map((row) => row.seq)) + 1;
 
   const { error } = await ctx.supabase
     .from("project_payment_installments")
@@ -627,7 +673,10 @@ export async function extendPaymentPlan(
         project_id: projectId,
         seq: startSeq + index,
         amount,
-        due_on: paymentDate(anchor, cadence, index + offset),
+        // On an empty plan the start date itself is the first payment.
+        due_on: last
+          ? continuedPaymentDate(plan.starts_on, last.due_on, cadence, index + 1)
+          : paymentDate(plan.starts_on, cadence, index),
       }))
     );
   if (error) return { ok: false, message: error.message };

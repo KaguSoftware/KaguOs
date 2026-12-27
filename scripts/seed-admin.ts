@@ -80,7 +80,7 @@ async function main() {
 
   const { error: profileError } = await supabase
     .from("profiles")
-    .update({ is_admin: true, full_name: ADMIN_NAME })
+    .update({ kind: "member", is_admin: true, full_name: ADMIN_NAME })
     .eq("id", userId);
   if (profileError) throw profileError;
 

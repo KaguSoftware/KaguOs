@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ExternalLink, Megaphone, Trash2 } from "lucide-react";
 import { useAction } from "@/lib/use-action";
+import { useServerDraft, useServerValue } from "@/lib/use-server-value";
 import {
   deleteCampaign,
   saveCampaignRetro,
@@ -69,7 +70,7 @@ function CampaignRow({
   canWrite: boolean;
 }) {
   const { pending, run } = useAction();
-  const [status, setStatus] = useState<CampaignStatus>(campaign.status);
+  const [status, lead, drop] = useServerValue(campaign.status);
 
   // Spend against budget as a bar, because the only question anyone asks of
   // these two numbers is "how much is left" and a ratio answers it faster than
@@ -108,13 +109,12 @@ function CampaignRow({
                 value={status}
                 options={CAMPAIGN_STATUS_OPTIONS}
                 disabled={pending}
-                onChange={(next) => {
-                  const was = status;
+                onChange={(next) =>
                   run(() => setCampaignStatus(campaign.id, next as CampaignStatus), {
-                    optimistic: () => setStatus(next as CampaignStatus),
-                    rollback: () => setStatus(was),
-                  });
-                }}
+                    optimistic: () => lead(next as CampaignStatus),
+                    rollback: drop,
+                  })
+                }
               />
             )}
           </div>
@@ -202,8 +202,8 @@ function Retro({
 }) {
   const { pending, run } = useAction();
   const [open, setOpen] = useState(campaign.status === "done");
-  const [worked, setWorked] = useState(campaign.retro_worked ?? "");
-  const [avoid, setAvoid] = useState(campaign.retro_avoid ?? "");
+  const [worked, setWorked] = useServerDraft(campaign.retro_worked ?? "");
+  const [avoid, setAvoid] = useServerDraft(campaign.retro_avoid ?? "");
   const hasRetro = Boolean(campaign.retro_worked || campaign.retro_avoid);
 
   if (!open) {

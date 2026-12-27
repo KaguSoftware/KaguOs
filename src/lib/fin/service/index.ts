@@ -7,6 +7,7 @@ export {
   materializeRecurring,
   updateRecurringRule,
   endRecurringRule,
+  reactivationPatch,
   type MaterializeResult,
   type RuleChangePlan,
 } from "./recurring";

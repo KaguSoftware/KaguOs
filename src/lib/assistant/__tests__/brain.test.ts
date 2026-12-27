@@ -81,6 +81,12 @@ describe("brain client", () => {
     await expect(createBrainClient(config(fetch), USER_TOKEN).status()).rejects.toMatchObject({ code: "unreachable", status: 503 });
   });
 
+  it("brain client: an answer cut off halfway reads as unreachable, so an approval is looked up again", async () => {
+    const cut = new ReadableStream({ start: (c) => c.error(new DOMException("timed out", "TimeoutError")) });
+    const { fetch } = fakeFetch(() => new Response(cut));
+    await expect(createBrainClient(config(fetch), USER_TOKEN).approve(DRAFT_ID, HASH)).rejects.toMatchObject({ code: "unreachable", status: 503 });
+  });
+
   it("brain client: rejects a response that doesn't match the API schema", async () => {
     const { fetch } = fakeFetch(() => Response.json({ drafts: [{ id: "nope" }] }));
     await expect(createBrainClient(config(fetch), USER_TOKEN).drafts()).rejects.toMatchObject({ code: "bad_response" });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Mail, Send } from "lucide-react";
 import { sendClientEmail } from "@/lib/actions/client-email";
 import { Button } from "@/components/ui/button";
@@ -113,6 +113,9 @@ export function SendClientEmail({
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [note, setNote] = useState("");
   const noteId = useId();
+  // The send in progress. Kept while it has failed and nothing was changed, so
+  // pressing Send again reaches only the people it missed.
+  const attempt = useRef<{ id: string; content: string } | null>(null);
   const config = KINDS[kind];
 
   // Nobody to write to. Said here rather than by hiding the panel: a producer
@@ -205,12 +208,23 @@ export function SendClientEmail({
             onClick={() =>
               run(
                 async () => {
-                  const result = await sendClientEmail(projectId, kind, locale, note);
+                  const content = JSON.stringify([kind, locale, note]);
+                  if (attempt.current?.content !== content) {
+                    attempt.current = { id: crypto.randomUUID(), content };
+                  }
+                  const result = await sendClientEmail(
+                    projectId,
+                    kind,
+                    locale,
+                    note,
+                    attempt.current.id
+                  );
                   // Toasted here rather than through `run`'s `success` option,
                   // which takes a fixed string. The sentence worth reading is
-                  // the one the action wrote — "Sent to 2 people", or "Sent to
-                  // 2, but 1 failed: …" — and this component cannot know it.
+                  // the one the action wrote ("Sent to 2 people") and this
+                  // component cannot know it.
                   if (result?.ok) {
+                    attempt.current = null;
                     haptic("light");
                     toast.success(result.message);
                   }

@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { Dropdown } from "@/components/ui/dropdown";
 import type { DropdownOption } from "@/components/ui/dropdown";
-import type { CategoryKind, ExpenseGroup } from "@/lib/fin/types";
+import { flattenCategories, type CategoryOption } from "@/components/finance/shell/categories";
+import type { CategoryKind } from "@/lib/fin/types";
 
 type Common = {
   name?: string;
@@ -83,41 +84,6 @@ export function AccountDropdown({
     [accounts, allowNone, noneLabel, rest.value, rest.defaultValue]
   );
   return <Dropdown {...rest} options={options} placeholder={rest.placeholder ?? "Choose an account…"} />;
-}
-
-export type CategoryOption = {
-  id: string;
-  name: string;
-  kind: CategoryKind;
-  parent_id: string | null;
-  sort_order?: number;
-  archived_at?: string | null;
-  expense_group?: ExpenseGroup | null;
-};
-
-/** Depth-first flatten so children follow their parent, indented in the label. */
-export function flattenCategories(categories: CategoryOption[]) {
-  const byParent = new Map<string | null, CategoryOption[]>();
-  const ids = new Set(categories.map((c) => c.id));
-  for (const c of categories) {
-    // An orphan (parent archived out of the list) surfaces at the root.
-    const key = c.parent_id && ids.has(c.parent_id) ? c.parent_id : null;
-    const list = byParent.get(key) ?? [];
-    list.push(c);
-    byParent.set(key, list);
-  }
-  for (const list of byParent.values()) {
-    list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name));
-  }
-  const out: { category: CategoryOption; depth: number }[] = [];
-  const walk = (parent: string | null, depth: number) => {
-    for (const c of byParent.get(parent) ?? []) {
-      out.push({ category: c, depth });
-      walk(c.id, depth + 1);
-    }
-  };
-  walk(null, 0);
-  return out;
 }
 
 const KIND_HINT: Record<CategoryKind, string> = {

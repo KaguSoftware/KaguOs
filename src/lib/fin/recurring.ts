@@ -44,6 +44,18 @@ function occurrence(rule: RecurringShape, k: number): string {
   return `${pad(y, 4)}-${pad(m)}-${pad(Math.min(anchor, isoDaysInMonth(y, m)))}`;
 }
 
+/**
+ * The anchor day a rule should have once its next date is `nextDate`. A date
+ * still on the anchor's schedule (28 Feb for the 31st) keeps it; any other date
+ * is a new charge day, and the dates after it follow.
+ */
+export function anchorDayFor(nextDate: string, anchorDay: number | null): number | null {
+  if (anchorDay === null) return null;
+  const day = Number(nextDate.slice(8, 10));
+  const last = isoDaysInMonth(Number(nextDate.slice(0, 4)), Number(nextDate.slice(5, 7)));
+  return day === Math.min(anchorDay, last) ? anchorDay : day;
+}
+
 function pastEnd(rule: RecurringShape, date: string): boolean {
   return !!rule.end_date && date > rule.end_date;
 }

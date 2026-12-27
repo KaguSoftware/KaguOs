@@ -60,10 +60,12 @@ export function MilestoneNav({ milestones }: { milestones: Milestone[] }) {
   if (milestones.length < 2) return null;
 
   const doneCount = milestones.filter((m) => m.done).length;
+  const clearable = milestones.filter((m) => m.total > 0).length;
   const focus =
     milestones.find((m) => m.id === pointed) ??
     milestones.find((m) => m.current) ??
-    milestones[milestones.length - 1];
+    // Everything cleared, or no goals anywhere yet.
+    milestones[doneCount > 0 ? milestones.length - 1 : 0];
   const last = milestones.length - 1;
 
   return (
@@ -93,7 +95,7 @@ export function MilestoneNav({ milestones }: { milestones: Milestone[] }) {
           )}
         </p>
         <p className="shrink-0 font-mono text-xs tabular-nums text-faint">
-          {doneCount}/{milestones.length} cleared
+          {clearable > 0 && `${doneCount}/${clearable} cleared`}
         </p>
       </div>
 

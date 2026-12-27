@@ -166,7 +166,11 @@ const detailsSchema = z.object({
   fin_project_id: z.string().uuid().nullable(),
 });
 
-/** Descriptive fields only — the DB guard refuses anything else on a posted row. */
+/**
+ * Descriptive fields only — the DB guard refuses anything else on a posted row.
+ * A reversed entry and its reversal cancel out only while they share category,
+ * counterparty and project, so those are written to both.
+ */
 export async function updateTransactionDetails(input: {
   id: string;
   description: string;
@@ -184,12 +188,26 @@ export async function updateTransactionDetails(input: {
     fin_project_id: input.fin_project_id || null,
   });
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
-  const { id, ...patch } = parsed.data;
+  const { id, description, ...shared } = parsed.data;
+  const stamp = { updated_by: ctx.userId, source: "ui" as const };
+  const { data: row, error: readError } = await ctx.supabase
+    .from("fin_transactions")
+    .select("reverses_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return { ok: false, message: `Could not save: ${readError.message}` };
+  if (!row) return { ok: false, message: "Unknown transaction." };
+  const original = (row.reverses_id as string | null) ?? id;
+  const { error: sharedError } = await ctx.supabase
+    .from("fin_transactions")
+    .update({ ...shared, ...stamp })
+    .or(`id.eq.${original},reverses_id.eq.${original}`);
+  if (sharedError) return { ok: false, message: `Could not save: ${sharedError.message}` };
   const { error } = await ctx.supabase
     .from("fin_transactions")
-    .update({ ...patch, updated_by: ctx.userId, source: "ui" })
+    .update({ description, ...stamp })
     .eq("id", id);
-  if (error) return { ok: false, message: `Could not save: ${error.message}` };
+  if (error) return { ok: false, message: `Could not save the description: ${error.message}` };
   refresh();
   return { ok: true, message: "Saved." };
 }

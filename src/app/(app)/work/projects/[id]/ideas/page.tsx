@@ -38,7 +38,7 @@ export default async function ProjectIdeasPage({
       ctx.supabase
         .from("ideas")
         .select(
-          "id, title, created_by, created_at, idea_votes(user_id, value), idea_comments(count)"
+          "id, title, status, created_by, created_at, idea_votes(user_id, value), idea_comments(count)"
         )
         .eq("project_id", id)
         .eq("is_demo", ctx.showcase)

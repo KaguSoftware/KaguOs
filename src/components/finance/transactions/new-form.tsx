@@ -32,9 +32,9 @@ import {
   setTransactionAttachment,
   type FxPreview,
 } from "@/lib/fin/actions/transactions";
+import type { ActionResult } from "@/lib/actions/account";
 import { RECEIPT_ACCEPT, uploadTransactionFiles } from "@/components/finance/transactions/detail-actions";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
 import { Paperclip, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CategoryKind, Direction, FxSource } from "@/lib/fin/types";
@@ -118,7 +118,6 @@ export function NewTransactionForm({
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<{ key: string; result: FxPreview } | null>(null);
   const [receipts, setReceipts] = useState<File[]>([]);
-  const toast = useToast();
 
   // A new entry starts in the amount, on desktop only (a phone's keyboard would
   // cover the form before anyone asked to type).
@@ -151,20 +150,33 @@ export function NewTransactionForm({
     [accountOptions, accountId]
   );
 
+  /** Receipts go up inside the action, once the row exists, so the form stays pending until they are stored. */
+  async function recordWithReceipts(prev: ActionResult, formData: FormData): Promise<ActionResult> {
+    const result = await createTransaction(prev, formData);
+    if (!result?.ok || !result.id || receipts.length === 0) return result;
+    // The entry is saved whatever happens here: never throw, or it gets recorded twice.
+    const problems: string[] = [];
+    try {
+      const { last, errors } = await uploadTransactionFiles(result.id, receipts);
+      problems.push(...errors);
+      if (last) {
+        const saved = await setTransactionAttachment(result.id, last);
+        if (saved && !saved.ok) problems.push(saved.message);
+      }
+    } catch {
+      problems.push("The receipts could not be uploaded.");
+    }
+    if (problems.length === 0) return result;
+    return { ...result, message: `${result.message} Not every receipt was attached: ${problems.join(" ")} Add them on the entry's page.` };
+  }
+
   return (
     <CreateForm
-      action={createTransaction}
+      action={recordWithReceipts}
       fieldLabels={{ amount_minor: "Amount", description: "Description" }}
       submitLabel="Record transaction"
       onCancel={() => router.back()}
-      onDone={async (result) => {
-        // Receipts go up once the row exists.
-        if (receipts.length && result.id) {
-          const { last, errors } = await uploadTransactionFiles(result.id, receipts);
-          errors.forEach((e) => toast.error(e));
-          if (last) await setTransactionAttachment(result.id, last);
-          setReceipts([]);
-        }
+      onDone={(result) => {
         if (addAnother) {
           // A fresh form (new key) that keeps date, direction and account.
           const q = new URLSearchParams({ again: String(Date.now()), d: date, dir: direction, acct: accountId });
@@ -312,7 +324,7 @@ export function NewTransactionForm({
 /**
  * Receipts staged on the create form: pick, drop, or paste a screenshot.
  * Nothing uploads here — there is no transaction id to file them under yet.
- * They go up in onDone, once the row exists (uploadTransactionFiles).
+ * They go up in recordWithReceipts, once the row exists.
  */
 function ReceiptPicker({ files, onChange }: { files: File[]; onChange: (next: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null);

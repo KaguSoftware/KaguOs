@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 /** Live presence state for one teammate, derived from the presence channel. */
@@ -35,7 +35,8 @@ type Listener = (states: Record<string, LiveState>) => void;
  * app — teammates would see you flicker offline), and tearing down on the
  * last unmount reopens the shared-channel race (a leaving channel stays in
  * the client's list until the server acks, so a quick remount would adopt the
- * dying instance). It restarts only if the user identity changes.
+ * dying instance). It restarts only if the user identity changes, and stops only
+ * when StopLivePresence mounts (signed out, or in the client portal).
  */
 type Store = {
   meId: string;
@@ -96,8 +97,7 @@ function startStore(meId: string): Store {
 
   (async () => {
     // Presence rides the same authed socket as postgres_changes; set the JWT
-    // first so a private/RLS-guarded realtime setup still authorizes us. Safe
-    // to set even when the channel is public.
+    // first, or this private channel refuses us.
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -116,7 +116,8 @@ function startStore(meId: string): Store {
     if (cancelled) return;
 
     const ch = supabase.channel("presence:team", {
-      config: { presence: { key: meId } },
+      // Private: 0101 lets only the team join, not clients or the review login.
+      config: { private: true, presence: { key: meId } },
     });
     ch.on("presence", { event: "sync" }, sync);
     ch.subscribe(async (status) => {
@@ -145,6 +146,19 @@ function startStore(meId: string): Store {
     }
   };
   return s;
+}
+
+/**
+ * Takes this tab off the team's presence list. Mounted by the (auth) and
+ * (client) layouts: signing out is a client-side navigation, so without it the
+ * module-level store keeps announcing the previous user.
+ */
+export function StopLivePresence() {
+  useEffect(() => {
+    store?.stop();
+    store = null;
+  }, []);
+  return null;
 }
 
 /**

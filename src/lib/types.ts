@@ -333,6 +333,7 @@ export type Idea = {
 export type ProjectIdeaRow = {
   id: string;
   title: string;
+  status: IdeaStatus;
   created_by: string | null;
   created_at: string;
   idea_votes: { user_id: string; value: number }[];
@@ -862,7 +863,11 @@ export type Notification = {
     /** A client pressed Send on their project's input pack (0072). */
     | "client_intake"
     /** The debug task a failed check filed was marked done (0085). */
-    | "test_retest";
+    | "test_retest"
+    /** Agreed (0100): given something, a date in question, a new vote. */
+    | "team_given"
+    | "team_date"
+    | "team_vote";
   title: string;
   href: string | null;
   read_at: string | null;

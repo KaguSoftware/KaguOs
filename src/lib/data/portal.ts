@@ -297,6 +297,21 @@ export function milestoneProgress(
   };
 }
 
+/**
+ * The phases a client session gets back (0101): published, and inside a
+ * published parent. For member sessions, which read every phase.
+ */
+export function clientVisibleMilestones(
+  milestones: ProjectMilestone[]
+): ProjectMilestone[] {
+  const published = new Set(
+    milestones.filter((m) => m.visible_to_client).map((m) => m.id)
+  );
+  return milestones.filter(
+    (m) => published.has(m.id) && (!m.parent_id || published.has(m.parent_id))
+  );
+}
+
 /* ── The payment plan ─────────────────────────────────────────────────────── */
 
 export async function getPaymentPlans(

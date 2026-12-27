@@ -45,7 +45,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       loadCategories(ctx.supabase),
       loadMilestones(ctx.supabase, id),
       loadSettings(ctx.supabase),
-      rowsOrThrow(ctx.supabase.from("projects").select("id, name").order("name"), "projects"),
+      rowsOrThrow(ctx.supabase.from("projects").select("id, name").eq("is_demo", ctx.showcase).order("name"), "projects"),
       loadShares(ctx.supabase, id),
       loadPartners(ctx.supabase),
       loadProjectPayouts(ctx.supabase, id),

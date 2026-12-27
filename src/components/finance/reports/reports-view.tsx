@@ -16,7 +16,7 @@ import {
   PnlTable,
   ProjectsTable,
 } from "@/components/finance/reports/report-tables";
-import type { ReportData, ReportKey } from "@/components/finance/reports/data";
+import type { ReportKey, ReportSummary } from "@/components/finance/reports/data";
 import { recentMonths } from "@/components/finance/planning/months";
 
 
@@ -35,7 +35,7 @@ export function ReportsView({
   today,
   reservePercent,
 }: {
-  data: ReportData;
+  data: ReportSummary;
   initialTab: ReportKey;
   today: string;
   reservePercent: string;

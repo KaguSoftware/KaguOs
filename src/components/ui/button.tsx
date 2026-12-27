@@ -31,7 +31,7 @@ export function SubmitButton({
   children,
   disabled,
   ...props
-}: ButtonProps) {
+}: ButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
   const { pending } = useFormStatus();
   return (
     <Button

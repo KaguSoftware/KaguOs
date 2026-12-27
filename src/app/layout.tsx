@@ -41,6 +41,8 @@ const geistMono = Geist_Mono({
 const notoArabic = Noto_Sans_Arabic({
   variable: "--font-arabic",
   subsets: ["arabic"],
+  // Only the Arabic portal shows it, so no other page should fetch it up front.
+  preload: false,
 });
 
 /**

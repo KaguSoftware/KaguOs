@@ -20,6 +20,7 @@ import {
 } from "@/lib/nav-groups";
 import { matches, type RouteShape } from "@/components/skeletons/types";
 import { coreRoutes } from "@/components/skeletons/routes/core";
+import { agreedRoutes } from "@/components/skeletons/routes/agreed";
 import { adminRoutes } from "@/components/skeletons/routes/admin";
 import { assistantRoutes } from "@/components/skeletons/routes/assistant";
 import { commsRoutes } from "@/components/skeletons/routes/comms";
@@ -60,6 +61,7 @@ import { workRoutes } from "@/components/skeletons/routes/work";
  */
 
 const ROUTES: RouteShape[] = [
+  ...agreedRoutes,
   ...workRoutes,
   ...debugRoutes,
   ...testingRoutes,

@@ -1,6 +1,7 @@
 import {
   PAYMENT_CADENCE_MONTHS,
   type PaymentCadence,
+  type PaymentPlanKind,
 } from "@/lib/types";
 import { addDays, addMonths } from "@/lib/utils";
 
@@ -49,6 +50,26 @@ export function paymentDate(
 }
 
 /**
+ * The nth payment date AFTER a plan's last one.
+ *
+ * A last payment sitting on a month end may be there only because the clamp put
+ * it there: a plan from the 31st has a payment on 28 February, and the one
+ * after it is 31 March. So when the plan's own day, clamped to that month, IS
+ * the last date, the plan's day is what gets stepped.
+ */
+export function continuedPaymentDate(
+  startsOn: string,
+  lastDueOn: string,
+  cadence: PaymentCadence,
+  index: number
+): string {
+  if (cadence === "weekly") return paymentDate(lastDueOn, cadence, index);
+  const planDay = `${lastDueOn.slice(0, 8)}${startsOn.slice(8)}`;
+  const anchor = addMonths(planDay, 0) === lastDueOn ? planDay : lastDueOn;
+  return paymentDate(anchor, cadence, index);
+}
+
+/**
  * How many payments fit between two dates at this cadence.
  *
  * Inclusive of both ends: a plan running 1 Jan → 1 Dec monthly is twelve
@@ -66,6 +87,32 @@ export function countBetween(
     count += 1;
   }
   return count > 0 ? count : null;
+}
+
+/**
+ * How many payments to lay out, in order of how explicitly it was said: a typed
+ * count, then an end date, then the default for this kind of plan.
+ */
+export function paymentCount({
+  count,
+  startsOn,
+  endsOn,
+  cadence,
+  kind,
+}: {
+  /** As typed. Blank, or anything below 1, means it was not said. */
+  count: unknown;
+  startsOn: string;
+  endsOn: string | null;
+  cadence: PaymentCadence;
+  kind: PaymentPlanKind;
+}): number {
+  const typed = Math.floor(Number(String(count ?? "").trim()));
+  if (typed >= 1) return Math.min(typed, MAX_PAYMENTS);
+  return (
+    (endsOn ? countBetween(startsOn, endsOn, cadence) : null) ??
+    (kind === "recurring" ? 12 : 1)
+  );
 }
 
 /**

@@ -50,12 +50,17 @@ export function TaskImages({
 	taskId,
 	images,
 	canEdit,
+	meId,
+	isAdmin,
 	onChange,
 	className,
 }: {
 	taskId: string;
 	images: DebugTaskImage[];
 	canEdit: boolean;
+	/** Who's looking: an image can be removed by whoever added it, or an admin. */
+	meId: string;
+	isAdmin: boolean;
 	onChange: (next: DebugTaskImage[]) => void;
 	/**
 	 * Outer spacing, so the caller can own it. Defaults to the `mt-2.5` this
@@ -162,55 +167,59 @@ export function TaskImages({
 		const supabase = createClient();
 		const added: DebugTaskImage[] = [];
 
-		for (const file of picked.slice(0, room)) {
-			if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-				toastError(`${file.name} isn't a PNG, JPEG, WebP or GIF.`);
-				continue;
-			}
-			if (file.size > MAX_IMAGE_BYTES) {
-				toastError(`${file.name} is over 5MB.`);
-				continue;
-			}
+		try {
+			for (const file of picked.slice(0, room)) {
+				if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+					toastError(`${file.name} isn't a PNG, JPEG, WebP or GIF.`);
+					continue;
+				}
+				if (file.size > MAX_IMAGE_BYTES) {
+					toastError(`${file.name} is over 5MB.`);
+					continue;
+				}
 
-			const size = await measure(file);
-			const ext = (file.name.split(".").pop() ?? "png")
-				.toLowerCase()
-				.replace(/[^a-z0-9]/g, "");
-			const path = `${taskId}/${crypto.randomUUID()}.${ext || "png"}`;
+				const size = await measure(file);
+				const ext = (file.name.split(".").pop() ?? "png")
+					.toLowerCase()
+					.replace(/[^a-z0-9]/g, "");
+				const path = `${taskId}/${crypto.randomUUID()}.${ext || "png"}`;
 
-			const { error } = await supabase.storage
-				.from("debug")
-				.upload(path, file);
-			if (error) {
-				toastError(`Upload failed: ${error.message}`);
-				continue;
+				const { error } = await supabase.storage
+					.from("debug")
+					.upload(path, file);
+				if (error) {
+					toastError(`Upload failed: ${error.message}`);
+					continue;
+				}
+
+				const res = await addTaskImage({
+					taskId,
+					filePath: path,
+					width: size?.width ?? null,
+					height: size?.height ?? null,
+				});
+				if (!res?.ok || !res.id) {
+					toastError(res?.message ?? "Couldn't attach that image.");
+					continue;
+				}
+
+				added.push({
+					id: res.id,
+					task_id: taskId,
+					file_path: path,
+					width: size?.width ?? null,
+					height: size?.height ?? null,
+					is_demo: false,
+					created_by: meId,
+					created_at: new Date().toISOString(),
+				});
 			}
-
-			const res = await addTaskImage({
-				taskId,
-				filePath: path,
-				width: size?.width ?? null,
-				height: size?.height ?? null,
-			});
-			if (res && !res.ok) {
-				toastError(res.message);
-				continue;
-			}
-
-			added.push({
-				id: crypto.randomUUID(),
-				task_id: taskId,
-				file_path: path,
-				width: size?.width ?? null,
-				height: size?.height ?? null,
-				is_demo: false,
-				created_by: null,
-				created_at: new Date().toISOString(),
-			});
+		} catch {
+			toastError("Something went wrong. Please try again.");
+		} finally {
+			setBusy(false);
+			if (fileRef.current) fileRef.current.value = "";
 		}
-
-		setBusy(false);
-		if (fileRef.current) fileRef.current.value = "";
 		if (added.length > 0) {
 			onChange([...images, ...added]);
 			toastSuccess(
@@ -222,12 +231,17 @@ export function TaskImages({
 	function remove(image: DebugTaskImage) {
 		const before = images;
 		onChange(images.filter((i) => i.id !== image.id));
-		deleteTaskImage(image.id).then((res) => {
-			if (res && !res.ok) {
-				onChange(before);
-				toastError(res.message);
-			}
-		});
+		deleteTaskImage(image.id)
+			.catch(() => ({
+				ok: false,
+				message: "Something went wrong. Please try again.",
+			}))
+			.then((res) => {
+				if (res && !res.ok) {
+					onChange(before);
+					toastError(res.message);
+				}
+			});
 	}
 
 	if (images.length === 0 && !canEdit) return null;
@@ -300,7 +314,7 @@ export function TaskImages({
 									className="h-20 w-auto max-w-40 object-cover"
 								/>
 							</button>
-							{canEdit && (
+							{canEdit && (isAdmin || image.created_by === meId) && (
 								<button
 									type="button"
 									onClick={() => remove(image)}

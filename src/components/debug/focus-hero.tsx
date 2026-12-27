@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Pencil, Plus, Search, Target, X } from "lucide-react";
 import {
@@ -325,7 +325,7 @@ function Chip({
 
 /**
  * The focus editor — same modal language as the sidebar status editor
- * (portaled, frosted, pop-in, Esc/backdrop close, scroll lock).
+ * (Escape and the scroll lock come from CreateOverlay).
  *
  * The window shows the CURRENT LIST first: focus is usually a small edit to
  * what's already there ("drop Site, bump Pet app"), not a fresh composition.
@@ -352,19 +352,6 @@ function FocusModal({
   const [boardQuery, setBoardQuery] = useState("");
   // Local mirror so reordering feels instant; the server reconciles on refresh.
   const [order, setOrder] = useState(items);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
 
   const namesFor = (ids: string[]) =>
     ids

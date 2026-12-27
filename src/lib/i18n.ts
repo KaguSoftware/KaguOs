@@ -213,6 +213,7 @@ const en = {
   saving: "Saving…",
   saved: "Saved",
   savesAsYouGo: "Saves as you go",
+  notSaved: "Not saved",
   sections: "Sections",
   sectionsNav: "Pack sections",
   back: "Back",
@@ -335,6 +336,7 @@ const en = {
   accountFullName: "Full name",
   accountSaveName: "Save name",
   accountPassword: "Password",
+  accountCurrentPassword: "Current password",
   accountNewPassword: "New password",
   accountRepeatPassword: "Repeat new password",
   accountChangePassword: "Change password",
@@ -380,6 +382,11 @@ const en = {
   errorRetry: "Try again",
   errorReference: "Reference",
 
+  /* ── the not-found screens, (client)/not-found.tsx and app/not-found.tsx ── */
+  notFoundTitle: "Not found",
+  notFoundHint: "This page doesn't exist, or you can't open it.",
+  notFoundHome: "Back to dashboard",
+
   /* ── action results ────────────────────────────────────────────────────── */
   /* What a server action hands back. The action resolves these itself from the
      request's own cookie, so what arrives at a toast is a finished sentence.
@@ -394,12 +401,15 @@ const en = {
   actionSaved: "Saved.",
   actionLineAdded: "Line added.",
   actionLineRemoved: "Line removed.",
+  actionLineGone:
+    "Someone removed this line, so it can't be saved. Remove it here and add it again.",
   actionSaveFailed: "Couldn't save that. Please try again.",
   actionSentDetail:
     "Sent to Kagu. We'll come back to you on anything unclear.",
   accountNameLength: "Name must be 1–80 characters.",
   accountNotSignedIn: "Not signed in.",
   accountNameSaved: "Name updated.",
+  accountCurrentPasswordWrong: "Your current password is incorrect.",
   accountPasswordShort: "Password must be at least 8 characters.",
   accountPasswordMismatch: "Passwords don't match.",
   accountPasswordSaved: "Password changed.",
@@ -691,6 +701,7 @@ const ar: Dict = {
   saving: "جارٍ الحفظ…",
   saved: "تم الحفظ",
   savesAsYouGo: "يُحفظ تلقائيًا",
+  notSaved: "لم يُحفظ",
   sections: "الأقسام",
   sectionsNav: "أقسام الحزمة",
   back: "السابق",
@@ -835,6 +846,7 @@ const ar: Dict = {
   accountFullName: "الاسم الكامل",
   accountSaveName: "حفظ الاسم",
   accountPassword: "كلمة المرور",
+  accountCurrentPassword: "كلمة المرور الحالية",
   accountNewPassword: "كلمة المرور الجديدة",
   accountRepeatPassword: "أعيدوا كتابة كلمة المرور",
   accountChangePassword: "تغيير كلمة المرور",
@@ -873,6 +885,11 @@ const ar: Dict = {
   errorRetry: "حاولوا مرة أخرى",
   errorReference: "الرمز المرجعي",
 
+  /* ── the not-found screens ─────────────────────────────────────────────── */
+  notFoundTitle: "الصفحة غير موجودة",
+  notFoundHint: "هذه الصفحة غير موجودة، أو لا يمكنكم فتحها.",
+  notFoundHome: "العودة إلى لوحة التحكم",
+
   /* ── action results ────────────────────────────────────────────────────── */
   actionMissingProject: "لم يُحدَّد المشروع.",
   actionUnknownQuestion: "هذا السؤال ليس ضمن الحزمة.",
@@ -884,11 +901,14 @@ const ar: Dict = {
   actionSaved: "تم الحفظ.",
   actionLineAdded: "أُضيف السطر.",
   actionLineRemoved: "حُذف السطر.",
+  actionLineGone:
+    "حُذف هذا السطر من مكان آخر، لذلك لا يمكن حفظه. احذفوه هنا وأضيفوه من جديد.",
   actionSaveFailed: "تعذّر حفظ ذلك. يرجى المحاولة مرة أخرى.",
   actionSentDetail: "أُرسل إلى كاغو. سنعود إليكم بشأن أي شيء غير واضح.",
   accountNameLength: "يجب أن يتراوح الاسم بين حرف واحد و80 حرفًا.",
   accountNotSignedIn: "لم تسجّلوا الدخول.",
   accountNameSaved: "تم تحديث الاسم.",
+  accountCurrentPasswordWrong: "كلمة المرور الحالية غير صحيحة.",
   accountPasswordShort: "يجب ألّا تقلّ كلمة المرور عن 8 أحرف.",
   accountPasswordMismatch: "كلمتا المرور غير متطابقتين.",
   accountPasswordSaved: "تم تغيير كلمة المرور.",

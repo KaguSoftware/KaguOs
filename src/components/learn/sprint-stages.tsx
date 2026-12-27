@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Flag, Lock } from "lucide-react";
+import type { useAction } from "@/lib/use-action";
 import { ResourceRow } from "@/components/learn/resource-row";
 import { ProofBlock } from "@/components/learn/proof-block";
 import { MoreMark, ShowMore, useDisclosures } from "@/components/learn/show-more";
@@ -48,6 +49,7 @@ export function SprintStages({
   techniques,
   isDone,
   onToggle,
+  run,
   onProofSent,
   onProofWithdrawn,
   isWatched,
@@ -69,6 +71,7 @@ export function SprintStages({
   techniques: Map<string, Technique[]>;
   isDone: (goalId: string) => boolean;
   onToggle: (goalId: string, next: boolean) => void;
+  run: ReturnType<typeof useAction>["run"];
   /** Handing in clears the stage, so the proof goal's tick moves with it. */
   onProofSent: (goalId: string | null) => void;
   onProofWithdrawn: (goalId: string | null) => void;
@@ -115,7 +118,7 @@ export function SprintStages({
         const capstone = view.stage?.kind === "capstone";
         const title = view.stage?.title ?? "Goals";
         const resources = resourcesByStage.get(id) ?? [];
-        const ahead = !view.cleared && !view.current;
+        const ahead = view.total > 0 && !view.cleared && !view.current;
         const celebrate = justCleared === id;
         // The spine above a node is lit when the stage before it is cleared,
         // so the line reads as ground you've already covered.
@@ -338,6 +341,7 @@ export function SprintStages({
                         done={view.proof ? isDone(view.proof.id) : view.cleared}
                         readOnly={readOnly}
                         more={more}
+                        run={run}
                         onSubmitted={() => onProofSent(view.proof?.id ?? null)}
                         onWithdrawn={() => onProofWithdrawn(view.proof?.id ?? null)}
                       />

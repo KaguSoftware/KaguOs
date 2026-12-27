@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
 import { Plus, Users } from "lucide-react";
-import { requireSection } from "@/lib/data/session";
+import { canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
 import { LiveRefresh } from "@/components/shell/live-refresh";
@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { Badge } from "@/components/ui/badge";
 import { ListCell } from "@/components/ui/list-cell";
-import { CONTACT_STATUS_TONE, CONTACT_STATUS_LABEL } from "@/components/comms/bits";
+import { CONTACT_STATUS_TONE, CONTACT_STATUS_LABEL } from "@/components/comms/contact-status";
 import { CommsWorkspace } from "@/components/comms/workspace";
 import { formatDate } from "@/lib/utils";
 import type { CommsMeeting, CommsNote, Contact } from "@/lib/types";
@@ -19,6 +19,7 @@ export const metadata: Metadata = { title: "Comms" };
 
 export default async function CommsPage() {
   const ctx = await requireSection("comms");
+  const writable = canWrite(ctx, "comms");
 
   const [contacts, interactions, members, meetings, notes] = await Promise.all([
       rowsOrThrow(
@@ -93,12 +94,15 @@ export default async function CommsPage() {
         notes={notes as CommsNote[]}
         members={members}
         meId={ctx.userId}
+        isAdmin={ctx.isAdmin}
+        canWrite={writable}
         external={<ExternalContacts
           rows={rows}
           leads={leads}
           clients={clients}
           members={members}
           lastByContact={lastByContact}
+          canWrite={writable}
         />}
       />
     </>
@@ -112,12 +116,14 @@ function ExternalContacts({
   clients,
   members,
   lastByContact,
+  canWrite,
 }: {
   rows: Contact[];
   leads: Contact[];
   clients: Contact[];
   members: Record<string, { name: string; color: string }>;
   lastByContact: Map<string, { happened_on: string; summary: string }>;
+  canWrite: boolean;
 }) {
   return (
     <>
@@ -128,10 +134,12 @@ function ExternalContacts({
             title="No contacts yet"
             hint="Track every lead and client here: status, owner, and links to everything about them."
             action={
-              <LinkButton href="/comms/new">
-                <Plus className="size-3.5" aria-hidden />
-                New contact
-              </LinkButton>
+              canWrite && (
+                <LinkButton href="/comms/new">
+                  <Plus className="size-3.5" aria-hidden />
+                  New contact
+                </LinkButton>
+              )
             }
           />
         </div>

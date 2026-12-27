@@ -15,6 +15,12 @@ const STATUSES: ContactStatus[] = [
   "new", "contacted", "negotiating", "won", "lost", "active", "dormant",
 ];
 
+// Row security deletes zero rows, without an error, for anyone else (0053).
+const NOT_YOURS: ActionResult = {
+  ok: false,
+  message: "Only the person who added this or an admin can delete it.",
+};
+
 function str(v: FormDataEntryValue | null, max = 300): string | null {
   const s = String(v ?? "").trim().slice(0, max);
   return s || null;
@@ -56,8 +62,6 @@ export async function updateContact(
   fields: {
     name: string;
     company: string;
-    kind: ContactKind;
-    status: ContactStatus;
     email: string;
     phone: string;
     notes: string;
@@ -74,8 +78,6 @@ export async function updateContact(
     .update({
       name,
       company: fields.company.trim() || null,
-      kind: KINDS.includes(fields.kind) ? fields.kind : "lead",
-      status: STATUSES.includes(fields.status) ? fields.status : "new",
       email: fields.email.trim() || null,
       phone: fields.phone.trim() || null,
       notes: fields.notes.trim() || null,
@@ -112,9 +114,16 @@ export async function deleteContact(contactId: string): Promise<ActionResult> {
   const stop = await blockIfReadOnly("comms");
   if (stop) return stop;
   const ctx = await requireSection("comms");
-  const { error } = await ctx.supabase.from("contacts").delete().eq("id", contactId);
+  const { data, error } = await ctx.supabase
+    .from("contacts")
+    .delete()
+    .eq("id", contactId)
+    .select("id");
   if (error) return { ok: false, message: error.message };
+  if (!data.length) return NOT_YOURS;
 
+  // Redirect here, not in the button: the response would otherwise re-render
+  // this contact's page first and flash "not found".
   revalidatePath("/comms");
   redirect("/comms");
 }
@@ -253,11 +262,13 @@ export async function deleteMeeting(meetingId: string): Promise<ActionResult> {
   if (stop) return stop;
   const ctx = await requireSection("comms");
 
-  const { error } = await ctx.supabase
+  const { data, error } = await ctx.supabase
     .from("comms_meetings")
     .delete()
-    .eq("id", meetingId);
+    .eq("id", meetingId)
+    .select("id");
   if (error) return { ok: false, message: error.message };
+  if (!data.length) return NOT_YOURS;
 
   revalidatePath("/comms");
   return { ok: true, message: "Meeting removed." };
@@ -311,11 +322,13 @@ export async function deleteNote(noteId: string): Promise<ActionResult> {
   if (stop) return stop;
   const ctx = await requireSection("comms");
 
-  const { error } = await ctx.supabase
+  const { data, error } = await ctx.supabase
     .from("comms_notes")
     .delete()
-    .eq("id", noteId);
+    .eq("id", noteId)
+    .select("id");
   if (error) return { ok: false, message: error.message };
+  if (!data.length) return NOT_YOURS;
 
   revalidatePath("/comms");
   return { ok: true, message: "Note removed." };

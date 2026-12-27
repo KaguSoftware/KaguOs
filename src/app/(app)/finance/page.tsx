@@ -6,7 +6,6 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { CashflowChart } from "@/components/management/finance-charts-lazy";
-import { loadRefData } from "@/components/finance/shell/ref-data";
 import { loadLedgerSnapshot } from "@/components/finance/overview/data";
 import { buildOverviewView } from "@/components/finance/overview/build";
 import { NeedsYou, OverviewTiles } from "@/components/finance/overview/tiles";
@@ -23,9 +22,18 @@ export const metadata: Metadata = { title: "Overview" };
 
 export default async function FinanceOverviewPage() {
   const ctx = await requireFinance();
-  const ref = await loadRefData(ctx);
+  const today = todayInIstanbul();
+  const [snapshot, flagCount] = await Promise.all([
+    loadLedgerSnapshot(ctx),
+    // Open review flags (migration findings, later Claude ones): a head count only.
+    ctx.supabase
+      .from("fin_review_flags")
+      .select("id", { count: "exact", head: true })
+      .is("resolved_at", null)
+      .then((r) => r.count ?? 0),
+  ]);
 
-  if (!ref.settings) {
+  if (!snapshot.settings) {
     return (
       <>
         <PageHeader title="Finance" description="Company money, in one place." />
@@ -38,17 +46,7 @@ export default async function FinanceOverviewPage() {
     );
   }
 
-  const today = todayInIstanbul();
-  const [snapshot, flagCount] = await Promise.all([
-    loadLedgerSnapshot(ctx, ref.settings),
-    // Open review flags (migration findings, later Claude ones): a head count only.
-    ctx.supabase
-      .from("fin_review_flags")
-      .select("id", { count: "exact", head: true })
-      .is("resolved_at", null)
-      .then((r) => r.count ?? 0),
-  ]);
-  const v = buildOverviewView(today, ref.settings, snapshot);
+  const v = buildOverviewView(today, snapshot.settings, snapshot);
   const o = v.overview;
 
   // What needs a person, counted from the snapshot already in hand (no extra trip).

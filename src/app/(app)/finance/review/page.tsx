@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Money } from "@/components/finance/shell";
-import { FLAG_TITLE, type ReviewFlagView } from "@/components/finance/shell/review-flags";
+import { FLAG_TITLE, type ReviewFlagView } from "@/components/finance/shell/review-flag-titles";
 import { formatDateTR } from "@/lib/fin/format";
 
 export const metadata: Metadata = { title: "To review" };

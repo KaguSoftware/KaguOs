@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import type { ActionResult } from "@/lib/actions/account";
+import { closesLoop } from "@/lib/fin/groups";
 import { firstIssue, guard, intField, opt, refresh, text } from "./shared";
 
 /* Categories: a tree. Create / edit / archive, never delete. */
@@ -28,9 +29,24 @@ export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<A
   });
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
   if (parsed.data.kind !== "expense") parsed.data.expense_group = null;
-  if (id && parsed.data.parent_id === id) return { ok: false, message: "A category can't be its own parent." };
   const stamp = { updated_by: ctx.userId, source: "ui" as const };
   if (id) {
+    const [all, txs, rules] = await Promise.all([
+      ctx.supabase.from("fin_categories").select("id, kind, parent_id"),
+      ctx.supabase.from("fin_transactions").select("id", { count: "exact", head: true }).eq("category_id", id),
+      ctx.supabase.from("fin_recurring_rules").select("id", { count: "exact", head: true }).eq("category_id", id),
+    ]);
+    const readError = all.error ?? txs.error ?? rules.error;
+    if (readError) return { ok: false, message: `Could not save: ${readError.message}` };
+    const current = (all.data ?? []).find((c) => c.id === id);
+    if (!current) return { ok: false, message: "Unknown category." };
+    // Reports read a row's kind from its category, so a new kind would rewrite past profit.
+    if (current.kind !== parsed.data.kind && ((txs.count ?? 0) > 0 || (rules.count ?? 0) > 0)) {
+      return { ok: false, message: "This category is in use, so its kind is locked. Create a new category for the other kind." };
+    }
+    if (closesLoop(all.data ?? [], id, parsed.data.parent_id)) {
+      return { ok: false, message: "A category can't sit under itself or one of its own subcategories." };
+    }
     const { error } = await ctx.supabase.from("fin_categories").update({ ...parsed.data, ...stamp }).eq("id", id);
     if (error) return { ok: false, message: `Could not save: ${error.message}` };
     refresh();

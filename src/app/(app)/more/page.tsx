@@ -3,6 +3,7 @@ import { FileText, LifeBuoy, Scale, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { ListCell, ListGroup } from "@/components/ui/list-cell";
 import { canAccess, getSessionContext } from "@/lib/data/session";
+import { isTeamMember } from "@/lib/agreed/access";
 import { getPresence } from "@/lib/data/presence";
 import { getPulse } from "@/lib/data/pulse";
 import { dict } from "@/lib/i18n";
@@ -26,11 +27,16 @@ export const metadata: Metadata = { title: "More" };
 export default async function MorePage() {
   const ctx = await getSessionContext();
   // Both cache()-deduped against the layout's own calls this request.
-  const [presence, pulse] = await Promise.all([getPresence(ctx), getPulse(ctx)]);
+  const [presence, pulse, team_] = await Promise.all([
+    getPresence(ctx),
+    getPulse(ctx),
+    isTeamMember(ctx),
+  ]);
   const items = moreItems({
     sections: [...ctx.sections],
     isAdmin: ctx.isAdmin,
     showcase: ctx.showcase,
+    team: team_,
   });
   const canStatus = canAccess(ctx, "status");
   const team = canStatus && presence && presence.length > 0 ? presence : null;

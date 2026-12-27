@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Lightbox } from "@/components/ui/lightbox";
 import {
   Composer,
+  measure,
   type Attachment,
   type ComposerHandle,
   type SendRefs,
@@ -45,6 +46,20 @@ import {
 } from "@/components/messages/message-refs";
 import { useTyping } from "@/lib/use-typing";
 import { RichText } from "@/components/messages/rich-text";
+import { firstName as firstWord } from "@/components/messages/rich-tokens";
+import {
+  findTemp,
+  isDelivered,
+  mergePage,
+  settleTemp,
+  withRemovedQuotes,
+} from "@/components/messages/thread-merge";
+import {
+  dropUnsent,
+  onUnsent,
+  readUnsent,
+  saveUnsent,
+} from "@/components/messages/unsent";
 import { accentVar } from "@/lib/section-accent";
 
 /** Your own bubbles, the unread divider — Messages' hue (DESIGN.md exception). */
@@ -78,6 +93,15 @@ const RESIGN_AFTER_MS = 50 * 60 * 1000;
 const RESIGN_CHECK_MS = 5 * 60 * 1000;
 /** Full-size URLs are minted in the click handler, so they need seconds only. */
 const FULL_TTL_S = 60;
+/** How far a catch-up walks back to meet the held rows before it gives up. */
+const CATCH_UP_PAGES = 10;
+
+/** What a failed line needs besides its row: enough to send it again. */
+type FailedSend = {
+  files: Attachment[];
+  mentions: string[];
+  lostImages: boolean;
+};
 
 function firstName(members: MembersMap, id: string) {
   return (members[id]?.name ?? "Former member").split(" ")[0];
@@ -121,12 +145,14 @@ type Row = {
  * hears every thread's traffic.
  *
  * Sends are optimistic (Parsa "fast" rule): the line lands in the list on
- * submit, reconciles with the server row, and rolls back + toasts on reject.
+ * submit and reconciles with the server row. One that fails stays put, marked
+ * "Not sent" with Retry and Discard, and is kept in storage (unsent.ts).
  */
 export function MessageThread({
   initialMessages,
   initialHasOlder,
   readOnly = false,
+  viewOnly = false,
   firstUnreadId = null,
   unreadCount = 0,
   meId,
@@ -142,6 +168,8 @@ export function MessageThread({
   initialHasOlder: boolean;
   /** Readable but not writable — the partner has left the work team. */
   readOnly?: boolean;
+  /** I hold Messages without edit access: I read, but can't write. */
+  viewOnly?: boolean;
   /** First line I hadn't read at open — where the "N new" divider sits. */
   firstUnreadId?: string | null;
   /** How many were unread at open, for the divider's label. */
@@ -210,24 +238,70 @@ export function MessageThread({
     // would file older history AFTER newer lines. The fresh row wins (it
     // carries read_at flips) but keeps locally-held images if it has none,
     // exactly like the realtime UPDATE handler below.
-    setMessages((prev) => {
-      const fresh = new Map(initialMessages.map((m) => [m.id, m]));
-      const merged = prev.map((m) => {
-        const next = fresh.get(m.id);
-        return next
-          ? {
-              ...next,
-              images: next.images ?? m.images,
-              reply_to: next.reply_to ?? m.reply_to,
-              task: next.task ?? m.task,
-            }
-          : m;
-      });
-      const held = new Set(prev.map((m) => m.id));
-      for (const m of initialMessages) if (!held.has(m.id)) merged.push(m);
-      return merged.sort((a, b) => a.created_at.localeCompare(b.created_at));
-    });
+    setMessages((prev) => mergePage(prev, initialMessages, meId));
   }
+
+  const draftKey = `kagu:draft:${otherId ?? "team"}`;
+  const [failed, setFailed] = useState<Record<string, FailedSend>>({});
+  const mounted = useRef(true);
+  // Read by the socket handlers and by sends that outlive a render.
+  const messagesRef = useRef(messages);
+  const failedRef = useRef(failed);
+  useEffect(() => {
+    messagesRef.current = messages;
+    failedRef.current = failed;
+  }, [messages, failed]);
+
+  // Bring back lines that failed before this thread was last left.
+  useEffect(() => {
+    const load = () => {
+      // Mine only: storage belongs to the browser, and someone else may have
+      // signed in on it since.
+      const lines = readUnsent(draftKey).filter(
+        (l) => l.message.sender_id === meId
+      );
+      if (lines.length === 0) return;
+      setFailed((prev) => ({
+        ...Object.fromEntries(
+          lines.map((l) => [
+            l.message.id,
+            { files: [], mentions: l.mentions, lostImages: l.lostImages },
+          ])
+        ),
+        ...prev,
+      }));
+      // Dated now, so an old failure sits at the end where it can be seen.
+      const now = new Date().toISOString();
+      setMessages((prev) => {
+        const held = new Set(prev.map((m) => m.id));
+        const back = lines
+          .filter(
+            (l) =>
+              !held.has(l.message.id) &&
+              // Saved after all, and only the answer was lost. Left out here,
+              // the effect below clears it from storage.
+              !prev.some((m) => isDelivered(l.message, m))
+          )
+          .map((l) => ({ ...l.message, created_at: now }));
+        return back.length > 0 ? withRemovedQuotes([...prev, ...back]) : prev;
+      });
+    };
+    load();
+    return onUnsent(draftKey, load);
+  }, [draftKey, meId]);
+
+  // A failed line that has left the list was discarded, or its real row turned
+  // up after all. Either way it must not come back on the next visit.
+  useEffect(() => {
+    for (const id of Object.keys(failed))
+      if (!messages.some((m) => m.id === id)) dropUnsent(draftKey, id);
+  }, [messages, failed, draftKey]);
+
+  // A pinned reply holds its own copy of the words too.
+  useEffect(() => {
+    for (const m of messages)
+      if (m.body === REMOVED_BODY) composerRef.current?.unpinReply(m.id);
+  }, [messages]);
 
   const accepts = useMemo(() => {
     return (m: Message) =>
@@ -275,14 +349,87 @@ export function MessageThread({
   // Opening the thread consumes its unread. Skipped when there's nothing unread:
   // marking refreshes the tree (that's how the badge drops), and doing that on
   // every quiet open would be a server round trip for nothing.
+  const openedRef = useRef(false);
   useEffect(() => {
+    const opening = !openedRef.current;
+    openedRef.current = true;
+    if (!initialUnread) return;
     // markNow, not mark: opening a thread IS reading it, and the "N new" divider
     // means we deliberately don't land at the bottom, so the near-bottom gate
     // would hold the mark exactly when there is something to clear.
-    if (initialUnread) markNow();
-    // Mount-only by design — later unreads are handled by the INSERT stream.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (opening) markNow();
+    // Turned unread by a later refresh: lines missed while the connection was
+    // down never reach the INSERT stream, so nothing else asks for this mark.
+    else mark();
+  }, [initialUnread, mark, markNow]);
+
+  /**
+   * CATCHING UP. The stream never replays what was inserted while the socket
+   * was down (sleep, a dropped network, the moment between render and join), so
+   * the newest page is fetched on every join and on waking, and merged.
+   *
+   * `syncedAt` is the newest row known to have no hole behind it. A row that
+   * streams in only moves it while `live`, i.e. once a catch-up has finished
+   * since the last join; otherwise the first line after an outage would hide
+   * the hole in front of it.
+   */
+  const syncedAt = useRef(initialMessages.at(-1)?.created_at ?? null);
+  const live = useRef(false);
+  const catchUpState = useRef<"idle" | "busy" | "again">("idle");
+  const catchUp = useCallback(async () => {
+    if (catchUpState.current !== "idle") {
+      catchUpState.current = "again";
+      return;
+    }
+    const pull = async () => {
+      const first = await loadOlderMessages(otherId);
+      if (!first.ok || !first.messages) return;
+      let page = first.messages;
+      let more = first.hasOlder ?? false;
+      const since = syncedAt.current ? Date.parse(syncedAt.current) : null;
+      const meets = () =>
+        !more ||
+        (since !== null &&
+          page.length > 0 &&
+          Date.parse(page[0]!.created_at) <= since);
+      for (let i = 0; since !== null && !meets() && i < CATCH_UP_PAGES; i++) {
+        const res = await loadOlderMessages(otherId, page[0]!.created_at);
+        if (!res.ok || !res.messages) return;
+        page = [...res.messages, ...page];
+        more = res.hasOlder ?? false;
+      }
+      if (!mounted.current) return;
+      const gap = !meets();
+      const held = new Set(messagesRef.current.map((m) => m.id));
+      const missed = page.filter((m) => !held.has(m.id));
+      if (missed.length > 0)
+        setKnownIds((prev) => new Set([...prev, ...missed.map((m) => m.id)]));
+      if (gap) setHasOlder(true);
+      setMessages((prev) => mergePage(prev, page, meId, gap));
+      syncedAt.current = page.at(-1)?.created_at ?? syncedAt.current;
+      // Asked again meanwhile = the socket rejoined, and this page may predate it.
+      live.current = catchUpState.current === "busy";
+      if (missed.some((m) => m.sender_id !== meId)) markRef.current();
+    };
+    do {
+      catchUpState.current = "busy";
+      try {
+        await pull();
+      } catch {
+        // Still offline. The next join or wake asks again.
+      }
+      // Read through the ref's own type: TS narrows it to the value set above.
+    } while ((catchUpState.current as string) === "again" && mounted.current);
+    catchUpState.current = "idle";
+  }, [otherId, meId]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void catchUp();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [catchUp]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -300,14 +447,25 @@ export function MessageThread({
       }
       if (cancelled) return;
 
+      // Coming straight back to a thread can find its old channel still
+      // leaving, and channel() would hand us that dying one. Same fix as
+      // lib/use-typing.ts; the client prefixes topics with "realtime:".
+      const topic = `messages-${otherId ?? "team"}`;
+      for (const existing of supabase.getChannels()) {
+        if (existing.topic === `realtime:${topic}`)
+          await supabase.removeChannel(existing);
+      }
+      if (cancelled) return;
+
       channel = supabase
-        .channel(`messages-${otherId ?? "team"}`)
+        .channel(topic)
         .on(
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "messages" },
           (payload) => {
             const row = payload.new as Message;
             if (!accepts(row)) return;
+            if (live.current) syncedAt.current = row.created_at;
             setMessages((prev) => {
               if (prev.some((m) => m.id === row.id)) return prev;
               // My own line can stream in BEFORE sendMessage resolves — swap
@@ -316,20 +474,13 @@ export function MessageThread({
               // The temp's hydrated ref cards ride along: the stream payload
               // carries only the bare ids.
               if (row.sender_id === meId) {
-                const temp = prev.find(
-                  (m) => m.id.startsWith("temp-") && m.body === row.body
+                const temp = findTemp(
+                  prev,
+                  row,
+                  (id) => id in failedRef.current
                 );
                 if (temp)
-                  return prev.map((m) =>
-                    m.id === temp.id
-                      ? {
-                          ...row,
-                          images: m.images,
-                          reply_to: m.reply_to,
-                          task: m.task,
-                        }
-                      : m
-                  );
+                  return prev.map((m) => (m === temp ? settleTemp(m, row) : m));
               }
               return [...prev, row];
             });
@@ -374,17 +525,23 @@ export function MessageThread({
             // body is the cue to drop them along with the task card.
             const removed = row.body === REMOVED_BODY;
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === row.id
-                  ? {
-                      ...row,
-                      images: removed ? [] : m.images,
-                      reply_to: m.reply_to,
-                      task: removed ? null : m.task,
-                    }
-                  : m
+              withRemovedQuotes(
+                prev.map((m) =>
+                  m.id === row.id
+                    ? {
+                        ...row,
+                        images: removed ? [] : m.images,
+                        reply_to: m.reply_to,
+                        task: removed ? null : m.task,
+                      }
+                    : m
+                ),
+                removed ? row.id : undefined
               )
             );
+            // The original may sit behind the loaded pages, where the effect
+            // that watches the list can't see it.
+            if (removed) composerRef.current?.unpinReply(row.id);
           }
         )
         .on(
@@ -416,14 +573,19 @@ export function MessageThread({
             );
           }
         )
-        .subscribe();
+        // Fires again on every rejoin, not just the first join.
+        .subscribe((status) => {
+          if (cancelled) return;
+          live.current = false;
+          if (status === "SUBSCRIBED") void catchUp();
+        });
     })();
 
     return () => {
       cancelled = true;
       if (channel) supabase.removeChannel(channel);
     };
-  }, [otherId, meId, accepts]);
+  }, [otherId, meId, accepts, catchUp]);
 
   // The pane shrinks when the phone keyboard opens (messages/layout.tsx sizes it
   // with --kb), and so does this scroller when the composer grows a line or the
@@ -627,10 +789,13 @@ export function MessageThread({
    *    EXTENDS the work instead of restarting it. Only unmount abandons results.
    */
   const inFlight = useRef<Set<string>>(new Set());
-  const mounted = useRef(true);
   useEffect(() => {
+    mounted.current = true;
     return () => {
       mounted.current = false;
+      // Failed lines keep their previews for a retry; that ends here.
+      for (const f of Object.values(failedRef.current))
+        for (const a of f.files) URL.revokeObjectURL(a.previewUrl);
     };
   }, []);
 
@@ -804,9 +969,7 @@ export function MessageThread({
   // after someone leaves the team.
   const mentionNames = useMemo(
     () =>
-      new Set(
-        Object.values(members).map((m) => m.name.split(" ")[0]!.toLowerCase())
-      ),
+      new Set(Object.values(members).map((m) => firstWord(m.name))),
     [members]
   );
   const myFirstName = useMemo(
@@ -838,13 +1001,10 @@ export function MessageThread({
     if (loadingOlder || !hasOlder) return;
     const oldest = messages.find((m) => !m.id.startsWith("temp-"));
     if (!oldest) return;
-    const el = listRef.current;
-    if (el) restoreFromBottom.current = el.scrollHeight - el.scrollTop;
     setLoadingOlder(true);
     try {
       const result = await loadOlderMessages(otherId, oldest.created_at);
       if (!result.ok || !result.messages) {
-        restoreFromBottom.current = null;
         autoOlderPaused.current = true;
         toastError(result.message);
         return;
@@ -855,17 +1015,17 @@ export function MessageThread({
       // identity won't change, the layout effect won't run, and a pending
       // restore would fire on some LATER change and jerk the reader.
       const held = new Set(messages.map((m) => m.id));
-      if (older.every((m) => held.has(m.id))) {
-        restoreFromBottom.current = null;
-        return;
-      }
+      if (older.every((m) => held.has(m.id))) return;
       setKnownIds((prev) => new Set([...prev, ...older.map((m) => m.id)]));
+      // Measured now, not before the request: people keep scrolling while the
+      // page loads, and any line arriving meanwhile would have used it up.
+      const el = listRef.current;
+      if (el) restoreFromBottom.current = el.scrollHeight - el.scrollTop;
       setMessages((prev) => {
         const ids = new Set(prev.map((m) => m.id));
         return [...older.filter((m) => !ids.has(m.id)), ...prev];
       });
     } catch (e) {
-      restoreFromBottom.current = null;
       autoOlderPaused.current = true;
       toastError(
         e instanceof Error ? e.message : "Could not load older messages."
@@ -929,7 +1089,7 @@ export function MessageThread({
   // No `sending` gate: sends PIPELINE. Each line gets its own temp row and its
   // own reconcile, so a quick second message never waits on the first one's
   // round-trip — the composer clears and you keep typing.
-  async function handleSend(
+  function handleSend(
     clean: string,
     pending: Attachment[],
     mentions: string[] = [],
@@ -940,7 +1100,7 @@ export function MessageThread({
     // the throttle rather than announcing a stop — the next keystroke then
     // re-announces immediately instead of waiting out the window.
     resetThrottle();
-    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const tempId = `temp-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const temp: Message = {
       id: tempId,
@@ -966,11 +1126,57 @@ export function MessageThread({
     };
     forceScroll.current = true;
     setMessages((prev) => [...prev, temp]);
+    void deliver(temp, pending, mentions);
+  }
 
+  function retry(id: string) {
+    const send = failed[id];
+    const line = messages.find((m) => m.id === id);
+    if (!send || !line) return;
+    dropUnsent(draftKey, id);
+    setFailed((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id))
+    );
+    const again = { ...line, created_at: new Date().toISOString() };
+    forceScroll.current = true;
+    setMessages((prev) => [...prev.filter((m) => m.id !== id), again]);
+    void deliver(again, send.files, send.mentions);
+  }
+
+  function discard(id: string) {
+    for (const a of failed[id]?.files ?? []) URL.revokeObjectURL(a.previewUrl);
+    setMessages((prev) => prev.filter((m) => m.id !== id));
+  }
+
+  /** Upload, send, and settle the optimistic line `temp` either way. */
+  async function deliver(
+    temp: Message,
+    pending: Attachment[],
+    mentions: string[]
+  ) {
+    const tempId = temp.id;
+    const clean = temp.body;
+
+    // The line stays where it is with Retry beside it. Putting the words back
+    // in the composer lost them whenever something else was typed there, or
+    // the thread had been left.
     const fail = (message: string) => {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      // Hand the words back — the composer refuses to overwrite new typing.
-      composerRef.current?.restore(clean, pending, refs);
+      // Its real row already streamed in: it was sent, only the answer got lost.
+      if (!messagesRef.current.some((m) => m.id === tempId)) return;
+      haptic("error");
+      // The thread was left, so no retry can use these previews.
+      if (!mounted.current)
+        for (const a of pending) URL.revokeObjectURL(a.previewUrl);
+      setFailed((prev) => ({
+        ...prev,
+        [tempId]: { files: pending, mentions, lostImages: false },
+      }));
+      if (clean || temp.task_id)
+        saveUnsent(draftKey, {
+          message: { ...temp, images: undefined },
+          mentions,
+          lostImages: pending.length > 0,
+        });
       toastError(message);
     };
 
@@ -990,17 +1196,20 @@ export function MessageThread({
               upsert: false,
             });
           if (error) throw new Error(error.message);
-          return { path, width: a.width, height: a.height };
+          // Sent before the composer had finished measuring it.
+          const size = a.width ? a : await measure(a.file);
+          return {
+            path,
+            width: size?.width ?? null,
+            height: size?.height ?? null,
+          };
         })
       );
       const result = await sendMessage(otherId, clean, uploaded, mentions, {
-        replyToId: refs.replyTo?.id ?? null,
-        taskId: refs.task?.id ?? null,
+        replyToId: temp.reply_to_id,
+        taskId: temp.task_id,
       });
-      if (!result.ok) {
-        haptic("error");
-        return fail(result.message);
-      }
+      if (!result.ok) return fail(result.message);
       // A tap, not a toast: the bubble landing in the list IS the
       // confirmation, and a toast per chat line would bury every other one.
       haptic("success");
@@ -1022,24 +1231,23 @@ export function MessageThread({
               // (they were kept to avoid a flash); the returned row carries the
               // real image rows, and those blob URLs are about to be revoked.
               .map((m) =>
-                m.id === row.id && row.images?.length
-                  ? { ...m, images: row.images }
-                  : m
+                m.id === row.id && row.images ? { ...m, images: row.images } : m
               )
           : prev.map((m) => (m.id === tempId ? row : m))
       );
+      // Only now: a failed line still shows these, and a retry needs them.
+      for (const a of pending) URL.revokeObjectURL(a.previewUrl);
     } catch (e) {
       fail(
         e instanceof Error ? e.message : "Something went wrong. Please try again."
       );
-    } finally {
-      for (const a of pending) URL.revokeObjectURL(a.previewUrl);
     }
   }
 
   // The line the touch action sheet is pointed at. Gone (a removed or blocked
   // line, or the thread changed underneath) = no sheet.
   const menuRow = menu ? rows.find((r) => r.m.id === menu.id) ?? null : null;
+  const canReply = !readOnly && !blockedName && !viewOnly;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1066,7 +1274,7 @@ export function MessageThread({
         // for every sr-only span inside it (those are position:absolute).
         // Without it they are placed against the PAGE, and each one below the
         // fold stretched the document — the page itself scrolled with history.
-        className="relative min-h-0 flex-1 space-y-1 overflow-y-auto py-4 pe-1 focus-visible:outline-none"
+        className="relative min-h-0 flex-1 space-y-1 overflow-y-auto py-4 pe-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-dim"
       >
         {hasOlder && (
           <div ref={olderRef} className="flex justify-center pb-2">
@@ -1117,7 +1325,7 @@ export function MessageThread({
           // invitation to nowhere — and a temp row (no real id yet) or a
           // removed line gets no menu at all.
           const removed = r.m.body === REMOVED_BODY;
-          const canReply = !readOnly && !blockedName;
+          const unsent = failed[r.m.id];
           const showMenu =
             !removed &&
             !r.m.id.startsWith("temp-") &&
@@ -1291,7 +1499,12 @@ export function MessageThread({
                         {REMOVED_BODY}
                       </p>
                     ) : r.m.body && (
-                      <p className="whitespace-pre-wrap wrap-break-word text-[calc(15px*var(--text-scale,1))] leading-relaxed">
+                      <p
+                        dir="auto"
+                        // plaintext: each line picks its own direction, so an
+                        // English line under a Persian one still reads right.
+                        className="whitespace-pre-wrap wrap-break-word [unicode-bidi:plaintext] text-[calc(15px*var(--text-scale,1))] leading-relaxed"
+                      >
                         <RichText
                           body={r.m.body}
                           mentionNames={mentionNames}
@@ -1361,7 +1574,31 @@ export function MessageThread({
                     />
                   )}
                 </div>
-                {(r.lastInRun || timeFor === r.m.id) && (
+                {unsent && (
+                  <div className="flex flex-wrap items-center justify-end gap-x-1 px-1 pt-1">
+                    <span role="status" className="text-xs text-danger">
+                      Not sent.
+                      {unsent.lostImages && " Its images are gone, attach them again."}
+                    </span>
+                    {canReply && (r.m.body || r.m.task_id || unsent.files.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => retry(r.m.id)}
+                        className={buttonClasses("ghost", "sm")}
+                      >
+                        Retry
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => discard(r.m.id)}
+                      className={buttonClasses("ghost", "sm")}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                )}
+                {!unsent && (r.lastInRun || timeFor === r.m.id) && (
                   <div
                     className={cn(
                       "flex items-center gap-2 pt-1",
@@ -1462,6 +1699,12 @@ export function MessageThread({
             </button>
           </p>
         </div>
+      ) : viewOnly ? (
+        <div className={cn("pt-2", PANE_FOOT_PB)}>
+          <p className="py-2 text-center text-[calc(13px*var(--text-scale,1))] text-faint">
+            You have view-only access, so you can read messages but not send them.
+          </p>
+        </div>
       ) : (
         <Composer
           ref={composerRef}
@@ -1469,7 +1712,7 @@ export function MessageThread({
           // Desktop only: the composer skips it on touch, where it would raise
           // the keyboard over the thread you opened to read.
           autoFocus
-          draftKey={`kagu:draft:${otherId ?? "team"}`}
+          draftKey={draftKey}
           onTyping={notifyTyping}
           // Group chat only: a DM's recipient is notified anyway, so @ there
           // would just be a second bell for the same message.
@@ -1484,7 +1727,7 @@ export function MessageThread({
           title={`${menuRow.mine ? "You" : menuRow.senderName} · ${menuRow.timeLabel}`}
           messageId={menuRow.m.id}
           body={menuRow.m.body}
-          onReply={!readOnly && !blockedName ? () => startReply(menuRow) : undefined}
+          onReply={canReply ? () => startReply(menuRow) : undefined}
           canReport={!menuRow.mine}
         />
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
 import {
@@ -146,12 +146,15 @@ const STATE_LABEL: Record<DebugState, string> = {
 	done: "Done",
 };
 
-export function TaskRow({
+/** Memoised: the board re-renders on every search keystroke and cursor move, so
+ *  every prop must be stable for a row that didn't change. */
+export const TaskRow = memo(function TaskRow({
 	task,
 	cursored,
 	members,
 	meId,
 	isAdmin,
+	canEdit,
 	canMessage,
 	urgentMarks,
 	projects,
@@ -176,6 +179,8 @@ export function TaskRow({
 	members: MembersMap;
 	meId: string;
 	isAdmin: boolean;
+	/** False for view-only members: read the board, copy from it, change nothing. */
+	canEdit: boolean;
 	/** The viewer can open /messages (work section, not showcase). */
 	canMessage: boolean;
 	/** Majed only (null for everyone else): his urgent marks, task id → mark id. */
@@ -190,7 +195,7 @@ export function TaskRow({
 	foundByTitle?: string | null;
 	/** Screenshots attached to this task. */
 	images: DebugTaskImage[];
-	onImagesChange: (next: DebugTaskImage[]) => void;
+	onImagesChange: (taskId: string, next: DebugTaskImage[]) => void;
 	/** The task's notes thread, oldest first. Streams from the board's channel. */
 	notes: DebugTaskNote[];
 	/** Part of the brainstorm session trail — tinted until the trail is cleared. */
@@ -264,7 +269,9 @@ export function TaskRow({
 	});
 
 	const mine = task.assignee_id === meId;
-	const canDelete = isAdmin || task.created_by === meId;
+	const canDelete = canEdit && (isAdmin || task.created_by === meId);
+	const canAttach = canEdit && !task.archived_at;
+	const setImages = (next: DebugTaskImage[]) => onImagesChange(task.id, next);
 
 	// The task's author, when a DM with them can actually happen: the viewer can
 	// open Messages (canMessage), the author isn't the viewer (messaging
@@ -444,6 +451,8 @@ export function TaskRow({
 		});
 	}
 
+	const canSetState = canEdit && Boolean(task.assignee_id);
+
 	/**
 	 * The look of one state segment, shared by the row control (desktop) and the
 	 * drawer control (phone) so the two can never drift apart.
@@ -462,20 +471,22 @@ export function TaskRow({
 					? "bg-amber/15 text-amber"
 					: "bg-raised text-ink";
 		}
-		return task.assignee_id
+		return canSetState
 			? "text-faint hover:bg-raised hover:text-muted"
 			: "cursor-not-allowed text-faint opacity-40";
 	}
 
 	// Why, not just "no" — a dead control with no reason reads as broken.
-	const stateLockReason = task.assignee_id
-		? undefined
-		: "Claim the task first: state tracks whoever holds it.";
+	const stateLockReason = !canEdit
+		? "You have view-only access to Debug."
+		: task.assignee_id
+			? undefined
+			: "Claim the task first: state tracks whoever holds it.";
 
 	// TaskNotes renders nothing when there's no thread and no right to start one.
 	// Ask the same question before framing a band around it, or an archived task
 	// with no notes shows an empty bordered strip.
-	const showNotes = notes.length > 0 || !task.archived_at;
+	const showNotes = notes.length > 0 || canAttach;
 
 	// Done rows recede via the title's own colour + strikethrough, NOT a blanket
 	// opacity. `opacity-60` multiplied against text that is already `muted`/
@@ -697,7 +708,7 @@ export function TaskRow({
 						<button
 							key={state}
 							type="button"
-							disabled={task.state === state || !task.assignee_id}
+							disabled={task.state === state || !canSetState}
 							onClick={() =>
 								patchTask(() => setTaskState(task.id, state), {
 									state,
@@ -735,7 +746,7 @@ export function TaskRow({
 									: (members[task.assignee_id]?.name ??
 										"Someone")}
 							</span>
-							{(mine || isAdmin) && (
+							{canEdit && (mine || isAdmin) && (
 								<Button
 									variant="ghost"
 									size="sm"
@@ -751,7 +762,7 @@ export function TaskRow({
 								</Button>
 							)}
 						</>
-					) : (
+					) : canEdit ? (
 						<Button
 							variant="outline"
 							size="sm"
@@ -764,6 +775,10 @@ export function TaskRow({
 							<Hand className="size-3.5" aria-hidden />
 							Claim
 						</Button>
+					) : (
+						<span className="text-[calc(13px*var(--text-scale,1))] text-faint">
+							Unclaimed
+						</span>
 					)}
 				</div>
 			</div>
@@ -809,8 +824,7 @@ export function TaskRow({
 										key={state}
 										type="button"
 										disabled={
-											task.state === state ||
-											!task.assignee_id
+											task.state === state || !canSetState
 										}
 										onClick={() =>
 											patchTask(
@@ -859,7 +873,9 @@ export function TaskRow({
 									// The segments above are dead until someone claims; their
 									// title= reason can't show on touch, so say it here.
 									<span className="text-faint">
-										Unclaimed. Claim it to set a state.
+										{canEdit
+											? "Unclaimed. Claim it to set a state."
+											: "Unclaimed"}
 									</span>
 								)}
 							</span>
@@ -869,7 +885,7 @@ export function TaskRow({
 									aria-hidden
 								/>
 							)}
-							{task.assignee_id ? (
+							{!canEdit ? null : task.assignee_id ? (
 								(mine || isAdmin) && (
 									<Button
 										variant="outline"
@@ -932,8 +948,10 @@ export function TaskRow({
 							<TaskImages
 								taskId={task.id}
 								images={images}
-								canEdit={!task.archived_at}
-								onChange={onImagesChange}
+								canEdit={canAttach}
+								meId={meId}
+								isAdmin={isAdmin}
+								onChange={setImages}
 								className="lg:mt-0"
 							/>
 						</div>
@@ -951,7 +969,7 @@ export function TaskRow({
 								members={members}
 								meId={meId}
 								isAdmin={isAdmin}
-								canEdit={!task.archived_at}
+								canEdit={canAttach}
 								className="mt-0"
 							/>
 						</div>
@@ -966,18 +984,20 @@ export function TaskRow({
                   this kind of work gets finished. */}
 							{task.kind === "audit" && (
 								<>
-									<Button
-										variant="outline"
-										size="sm"
-										className={ACTION_HEIGHT}
-										onClick={() => setFiling((v) => !v)}
-									>
-										<ListPlus
-											className="size-3.5"
-											aria-hidden
-										/>
-										Log findings
-									</Button>
+									{canEdit && (
+										<Button
+											variant="outline"
+											size="sm"
+											className={ACTION_HEIGHT}
+											onClick={() => setFiling((v) => !v)}
+										>
+											<ListPlus
+												className="size-3.5"
+												aria-hidden
+											/>
+											Log findings
+										</Button>
+									)}
 									{/* The count is its OWN link, not part of the button above.
                       The button opens the composer — overloading it would mean
                       one control doing two unrelated things. Before this, an
@@ -1040,26 +1060,29 @@ export function TaskRow({
 								<Copy className="size-3.5" aria-hidden />
 								Copy
 							</Button>
-							<Button
-								variant="ghost"
-								size="sm"
-								className={ACTION_HEIGHT}
-								onClick={() => {
-									setDraft({
-										title: task.title,
-										description: task.description ?? "",
-										priority: task.priority,
-										kind: task.kind,
-										due_on: task.due_on ?? "",
-										project_id: task.project_id ?? "",
-										suggested_for: task.suggested_for ?? "",
-									});
-									setEditing(true);
-								}}
-							>
-								<Pencil className="size-3.5" aria-hidden />
-								Edit
-							</Button>
+							{canEdit && (
+								<Button
+									variant="ghost"
+									size="sm"
+									className={ACTION_HEIGHT}
+									onClick={() => {
+										setDraft({
+											title: task.title,
+											description: task.description ?? "",
+											priority: task.priority,
+											kind: task.kind,
+											due_on: task.due_on ?? "",
+											project_id: task.project_id ?? "",
+											suggested_for:
+												task.suggested_for ?? "",
+										});
+										setEditing(true);
+									}}
+								>
+									<Pencil className="size-3.5" aria-hidden />
+									Edit
+								</Button>
+							)}
 							{/* Delete is pushed to the far end. On a phone the bar wraps and
                   it lands alone on the second line — exactly the separation a
                   destructive action should have from "Copy", which it used to
@@ -1180,8 +1203,10 @@ export function TaskRow({
 							<TaskImages
 								taskId={task.id}
 								images={images}
-								canEdit={!task.archived_at}
-								onChange={onImagesChange}
+								canEdit={canAttach}
+								meId={meId}
+								isAdmin={isAdmin}
+								onChange={setImages}
 							/>
 							<div className="flex flex-wrap items-center gap-2">
 								<Dropdown
@@ -1288,4 +1313,4 @@ export function TaskRow({
 			)}
 		</li>
 	);
-}
+});

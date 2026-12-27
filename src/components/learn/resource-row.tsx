@@ -136,6 +136,18 @@ export function ResourceRow({
           {meta}
         </span>
       )}
+
+      {resource.url && resource.file_path && (
+        <SignedFileLink
+          bucket="learn"
+          path={resource.file_path}
+          ariaLabel={`Open the file for ${resource.title}`}
+          className="chrome pressable flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink touch:min-h-11 touch:px-3"
+        >
+          <FileText className="size-3.5 shrink-0 text-faint" aria-hidden />
+          file
+        </SignedFileLink>
+      )}
     </li>
   );
 }

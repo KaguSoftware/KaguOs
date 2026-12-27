@@ -40,20 +40,20 @@ import { dict, type PortalDict } from "@/lib/i18n";
  * Four strings duplicated in this file instead would be four strings that drift
  * from the dictionary the moment someone rewords them.
  *
- * ── Why `unstable_retry` and not `reset` ───────────────────────────────────
+ * ── Why `retry` and not `reset` ────────────────────────────────────────────
  *
  * `reset()` only clears the boundary and re-renders the same children; every
  * error that lands here is a failed fetch, so re-rendering without re-fetching
- * would show the same failure again. `unstable_retry()` (Next 16.2) re-fetches
- * the segment first, which is the only thing that can actually make "Try again"
- * do something. `(app)/error.tsx` still uses `reset` and is left alone.
+ * would show the same failure again. `retry()` re-fetches the segment
+ * first, which is the only thing that can actually make "Try again"
+ * do something.
  */
 export default function PortalError({
   error,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  unstable_retry: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     // The whole message, in the browser console only. This is the one place it
@@ -67,14 +67,14 @@ export default function PortalError({
         t={dict("en")}
         lang="en"
         digest={error.digest}
-        onRetry={unstable_retry}
+        onRetry={retry}
         className="rtl:hidden"
       />
       <ErrorCard
         t={dict("ar")}
         lang="ar"
         digest={error.digest}
-        onRetry={unstable_retry}
+        onRetry={retry}
         className="ltr:hidden"
       />
     </>

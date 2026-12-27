@@ -6,7 +6,13 @@ import { redirect } from "next/navigation";
 import { createClient as createIsolatedClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { canAccess, getUserId, getSessionContext } from "@/lib/data/session";
+import {
+  blockIfShowcase,
+  canAccess,
+  getSessionContext,
+  getUserId,
+  type SessionContext,
+} from "@/lib/data/session";
 import { notifyChatTeam } from "@/lib/actions/notify";
 import { forgetThisDevice } from "@/lib/actions/push";
 import { isValidColorKey } from "@/lib/colors";
@@ -128,6 +134,9 @@ export async function updateMyStatus(fields: {
   /** Relative expiry in ms from now; 0/absent = open-ended. */
   durationMs?: number | null;
 }): Promise<ActionResult> {
+  const stop = await blockIfShowcase();
+  if (stop) return stop;
+
   let kind: StatusKind = STATUS_KINDS.includes(fields.kind) ? fields.kind : "none";
   const text = (fields.text ?? "").trim().slice(0, 80);
   const emojiRaw = (fields.emoji ?? "").trim().slice(0, 16);
@@ -180,9 +189,11 @@ export async function updateMyStatus(fields: {
     const label = emoji ? `${emoji} ${base}` : base;
     const name = prev.full_name || "A teammate";
     const tail = until
-      ? ` — till ${new Date(until).toLocaleTimeString([], {
+      ? ` — till ${new Date(until).toLocaleTimeString("en-GB", {
           hour: "2-digit",
           minute: "2-digit",
+          // The server runs in UTC; the team reads Istanbul time.
+          timeZone: "Europe/Istanbul",
         })}`
       : "";
     notifyChatTeam(ctx, {
@@ -197,14 +208,41 @@ export async function updateMyStatus(fields: {
 }
 
 /**
+ * Is this the signed-in user's password? Asked on a throwaway, non-persisting
+ * client, so the check can't touch the real session cookies.
+ */
+async function isMyPassword(ctx: SessionContext, password: string): Promise<boolean> {
+  const verifier = createIsolatedClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } }
+  );
+  const { data, error } = await verifier.auth.signInWithPassword({
+    email: ctx.profile.email,
+    password,
+  });
+  if (error || data.user?.id !== ctx.userId) return false;
+  // The throwaway session has done its job; don't leave a live refresh token.
+  await verifier.auth.signOut({ scope: "local" }).catch(() => {});
+  return true;
+}
+
+/**
  * Change your own password. Shared with /portal/account exactly as updateName
  * is, and localised the same way and for the same reason.
+ *
+ * Refused in showcase and asks for the current password: the password is what
+ * unlocks showcase, so whoever is holding a demo must not be able to set it.
  */
 export async function updatePassword(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
   const t = dict(parseLocale((await cookies()).get(LOCALE_COOKIE)?.value));
+  const stop = await blockIfShowcase();
+  if (stop) return stop;
+
+  const current = String(formData.get("current") ?? "");
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
   if (password.length < 8) {
@@ -212,6 +250,9 @@ export async function updatePassword(
   }
   if (password !== confirm) {
     return { ok: false, message: t.accountPasswordMismatch };
+  }
+  if (!current || !(await isMyPassword(await getSessionContext(), current))) {
+    return { ok: false, message: t.accountCurrentPasswordWrong };
   }
 
   const supabase = await createClient();
@@ -239,8 +280,7 @@ export async function updatePassword(
  * login is pinned to showcase — must be able to do it.
  *
  * Order matters:
- *   1. Re-check the password on a throwaway, non-persisting client, so the
- *      check can't touch the real session cookies.
+ *   1. Re-check the password (isMyPassword).
  *   2. Refuse for the last admin — the company can't lose its only key.
  *   3. Best effort, never fatal: remove the files this user owns from storage,
  *      and the screenshot rows that pointed at them; drop their push tokens.
@@ -255,23 +295,14 @@ export async function deleteMyAccount(password: string): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const uid = ctx.userId;
 
-  const verifier = createIsolatedClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } }
-  );
-  const { data: verified, error: authError } =
-    await verifier.auth.signInWithPassword({ email: ctx.profile.email, password });
-  if (authError || verified.user?.id !== uid) {
+  if (!(await isMyPassword(ctx, password))) {
     return { ok: false, message: t.accountDeleteWrongPassword };
   }
-  // The throwaway session has done its job; don't leave a live refresh token.
-  await verifier.auth.signOut({ scope: "local" }).catch(() => {});
 
   const service = createServiceClient();
 
   // Read is_admin from the row, not ctx.isAdmin, which is forced false for a
-  // client — the database is the authority on who still holds the key.
+  // client and in showcase — the database is the authority on who still holds the key.
   if (ctx.profile.is_admin) {
     const { count, error } = await service
       .from("profiles")

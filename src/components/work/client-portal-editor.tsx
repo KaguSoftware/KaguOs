@@ -243,14 +243,19 @@ function TouchRowActions({
 function MilestoneEditor({
   projectId,
   milestone,
+  rolledUp = false,
   first,
   last,
+  canEdit,
   onDone,
 }: {
   projectId: string;
   milestone: ProjectMilestone;
+  /** It has steps, so the database works its completion out from them (0078). */
+  rolledUp?: boolean;
   first: boolean;
   last: boolean;
+  canEdit: boolean;
   onDone: () => void;
 }) {
   const { run, pending } = useAction();
@@ -282,7 +287,7 @@ function MilestoneEditor({
   const contribution = (Number(weight) || 0) * ((Number(completion) || 0) / 100);
 
   return (
-    <div className="grid gap-4">
+    <fieldset disabled={!canEdit} className="grid min-w-0 gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor={`m-title-${milestone.id}`}>
@@ -348,13 +353,20 @@ function MilestoneEditor({
               once — so without the key, marking a phase done would move the
               value about to be saved without moving the number on screen,
               which is the exact mismatch `changeStatus` exists to prevent. */}
-          <NumberInput
-            key={`m-completion-${milestone.id}-${status}`}
-            name={`m-completion-${milestone.id}`}
-            defaultValue={completion}
-            onValueChange={setCompletion}
-            suffix="%"
-          />
+          {rolledUp ? (
+            <p className="py-2 text-[calc(13px*var(--text-scale,1))] text-muted">
+              <span className="font-mono tabular-nums text-ink">{pct(completion)}</span>{" "}
+              worked out from its steps
+            </p>
+          ) : (
+            <NumberInput
+              key={`m-completion-${milestone.id}-${status}`}
+              name={`m-completion-${milestone.id}`}
+              defaultValue={completion}
+              onValueChange={setCompletion}
+              suffix="%"
+            />
+          )}
         </div>
 
         <p className="text-[calc(12px*var(--text-scale,1))] text-faint sm:col-span-2">
@@ -400,89 +412,138 @@ function MilestoneEditor({
         label="Visible to the client"
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={pending}
-          onClick={() =>
-            run(
-              () =>
-                updateMilestone(projectId, milestone.id, {
-                  title,
-                  detail,
-                  status,
-                  target_on: targetOn,
-                  done_on: doneOn,
-                  weight,
-                  completion,
-                  visible_to_client: visible,
-                }),
-              { success: "Saved.", onSuccess: onDone }
-            )
-          }
-        >
-          Save
-        </Button>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () =>
+                  updateMilestone(projectId, milestone.id, {
+                    title,
+                    detail,
+                    status,
+                    target_on: targetOn,
+                    done_on: doneOn,
+                    weight,
+                    completion: rolledUp ? undefined : completion,
+                    visible_to_client: visible,
+                  }),
+                { success: "Saved.", onSuccess: onDone }
+              )
+            }
+          >
+            Save
+          </Button>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          className="touch:hidden"
-          disabled={pending || first}
-          aria-label="Move up"
-          onClick={() => run(() => moveMilestone(projectId, milestone.id, "up"))}
-        >
-          <ChevronUp className="size-3.5" aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="touch:hidden"
-          disabled={pending || last}
-          aria-label="Move down"
-          onClick={() => run(() => moveMilestone(projectId, milestone.id, "down"))}
-        >
-          <ChevronDown className="size-3.5" aria-hidden />
-        </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="touch:hidden"
+            disabled={pending || first}
+            aria-label="Move up"
+            onClick={() => run(() => moveMilestone(projectId, milestone.id, "up"))}
+          >
+            <ChevronUp className="size-3.5" aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="touch:hidden"
+            disabled={pending || last}
+            aria-label="Move down"
+            onClick={() => run(() => moveMilestone(projectId, milestone.id, "down"))}
+          >
+            <ChevronDown className="size-3.5" aria-hidden />
+          </Button>
 
-        <ConfirmButton
-          size="sm"
-          className="ml-auto touch:hidden"
-          disabled={pending}
-          sheetTitle={`Delete “${milestone.title}”?`}
-          sheetMessage={milestoneDeleteMessage}
-          onConfirm={() =>
-            run(() => deleteMilestone(projectId, milestone.id), {
-              success: "Milestone removed.",
-              onSuccess: onDone,
-            })
-          }
-        >
-          <Trash2 className="size-3.5" aria-hidden />
-          Delete
-        </ConfirmButton>
+          <ConfirmButton
+            size="sm"
+            className="ml-auto touch:hidden"
+            disabled={pending}
+            sheetTitle={`Delete “${milestone.title}”?`}
+            sheetMessage={milestoneDeleteMessage}
+            onConfirm={() =>
+              run(() => deleteMilestone(projectId, milestone.id), {
+                success: "Milestone removed.",
+                onSuccess: onDone,
+              })
+            }
+          >
+            <Trash2 className="size-3.5" aria-hidden />
+            Delete
+          </ConfirmButton>
 
-        <TouchRowActions
-          title={milestone.title}
-          pending={pending}
-          onMove={(direction) => run(() => moveMilestone(projectId, milestone.id, direction))}
-          first={first}
-          last={last}
-          deleteTitle={`Delete “${milestone.title}”?`}
-          deleteMessage={milestoneDeleteMessage}
-          onDelete={() =>
-            run(() => deleteMilestone(projectId, milestone.id), {
-              success: "Milestone removed.",
-              onSuccess: onDone,
-            })
-          }
-        />
-      </div>
-    </div>
+          <TouchRowActions
+            title={milestone.title}
+            pending={pending}
+            onMove={(direction) => run(() => moveMilestone(projectId, milestone.id, direction))}
+            first={first}
+            last={last}
+            deleteTitle={`Delete “${milestone.title}”?`}
+            deleteMessage={milestoneDeleteMessage}
+            onDelete={() =>
+              run(() => deleteMilestone(projectId, milestone.id), {
+                success: "Milestone removed.",
+                onSuccess: onDone,
+              })
+            }
+          />
+        </div>
+      )}
+    </fieldset>
   );
 }
 
+
+/**
+ * What the weights add up to, in one sentence. The client's bar is fed by the
+ * published phases alone, so a weighted phase that is still hidden is the first
+ * thing to say: every number after it would be about a bar nobody sees.
+ */
+function weightNote(top: ProjectMilestone[]): { text: string; warn: boolean } {
+  const total = (phases: ProjectMilestone[]) =>
+    Math.round(phases.reduce((sum, m) => sum + (Number(m.weight) || 0), 0) * 100) / 100;
+  const visible = top.filter((m) => m.visible_to_client);
+  const allocated = total(top);
+  const shown = total(visible);
+
+  if (allocated === 0) {
+    return {
+      text: `No phase is weighted, so all ${top.length} count equally: ${pct(100 / top.length)} each. Give them weights to make the big ones move the bar further.`,
+      warn: false,
+    };
+  }
+  if (shown < allocated && shown <= 100) {
+    const outcome =
+      visible.length === 0
+        ? "the client sees no plan yet"
+        : shown === 0
+          ? "the client's bar counts the published ones equally"
+          : shown === 100
+            ? "the client's bar already reaches 100 without them"
+            : `the client's bar stops at ${pct(shown)}`;
+    return {
+      text: `Weights add up to ${pct(allocated)}, but ${pct(allocated - shown)} is on hidden phases, so ${outcome}.`,
+      warn: true,
+    };
+  }
+  if (allocated === 100) {
+    return {
+      text: "Weights add up to 100%. The bar reaches 100 when the plan does.",
+      warn: false,
+    };
+  }
+  return {
+    text:
+      allocated < 100
+        ? `Weights add up to ${pct(allocated)}, so ${pct(100 - allocated)} of the project is unallocated and this plan can only ever reach ${pct(allocated)}.`
+        : `Weights add up to ${pct(allocated)}, past a whole project. Every phase is scaled down to fit, so each one moves the bar less than its number says.`,
+    warn: true,
+  };
+}
 
 /**
  * The plan, with its weights adding up (or not) in plain sight.
@@ -499,9 +560,11 @@ function MilestoneEditor({
 export function MilestonesPanel({
   projectId,
   milestones,
+  canEdit,
 }: {
   projectId: string;
   milestones: ProjectMilestone[];
+  canEdit: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   // Top level only, everywhere in this panel. A sub-phase's weight is a share
@@ -511,10 +574,7 @@ export function MilestonesPanel({
   const tree = milestoneTree(milestones);
   const top = tree.map((node) => node.phase);
   const published = top.filter((m) => m.visible_to_client).length;
-  const allocated =
-    Math.round(top.reduce((sum, m) => sum + (Number(m.weight) || 0), 0) * 100) /
-    100;
-  const weighted = allocated > 0;
+  const weights = weightNote(top);
 
   return (
     <Panel>
@@ -532,14 +592,16 @@ export function MilestonesPanel({
             <span className="font-mono text-xs text-faint max-md:hidden">
               {published}/{top.length} published
             </span>
-            <LinkButton
-              href={`/work/projects/${projectId}/client/new-milestone`}
-              variant="outline"
-              size="sm"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Add
-            </LinkButton>
+            {canEdit && (
+              <LinkButton
+                href={`/work/projects/${projectId}/client/new-milestone`}
+                variant="outline"
+                size="sm"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                Add
+              </LinkButton>
+            )}
           </span>
         }
       />
@@ -548,30 +610,10 @@ export function MilestonesPanel({
         <p
           className={cn(
             "border-b border-line px-4 py-2.5 text-[calc(12px*var(--text-scale,1))]",
-            weighted && allocated !== 100 ? "text-amber" : "text-faint"
+            weights.warn ? "text-amber" : "text-faint"
           )}
         >
-          {!weighted ? (
-            <>
-              No phase is weighted, so all {top.length} count equally:{" "}
-              {pct(100 / top.length)} each. Give them weights to make the
-              big ones move the bar further.
-            </>
-          ) : allocated === 100 ? (
-            <>Weights add up to 100%. The bar reaches 100 when the plan does.</>
-          ) : allocated < 100 ? (
-            <>
-              Weights add up to {pct(allocated)}, so {pct(100 - allocated)} of the
-              project is unallocated, so this plan can only ever reach{" "}
-              {pct(allocated)}.
-            </>
-          ) : (
-            <>
-              Weights add up to {pct(allocated)}, past a whole project. Every
-              phase is scaled down to fit, so each one moves the bar less than
-              its number says.
-            </>
-          )}
+          {weights.text}
         </p>
       )}
 
@@ -623,8 +665,10 @@ export function MilestonesPanel({
                   <MilestoneEditor
                     projectId={projectId}
                     milestone={phase}
+                    rolledUp={steps.length > 0}
                     first={index === 0}
                     last={index === tree.length - 1}
+                    canEdit={canEdit}
                     onDone={() => setOpenId(null)}
                   />
                 </Row>
@@ -638,7 +682,7 @@ export function MilestonesPanel({
                   {steps.map((step, stepIndex) => (
                     <Row
                       key={step.id}
-                      hidden={!step.visible_to_client}
+                      hidden={!step.visible_to_client || !phase.visible_to_client}
                       open={openId === step.id}
                       onToggle={() =>
                         setOpenId((current) => (current === step.id ? null : step.id))
@@ -668,6 +712,7 @@ export function MilestonesPanel({
                         milestone={step}
                         first={stepIndex === 0}
                         last={stepIndex === steps.length - 1}
+                        canEdit={canEdit}
                         onDone={() => setOpenId(null)}
                       />
                     </Row>
@@ -688,10 +733,12 @@ export function MilestonesPanel({
 function InvoiceEditor({
   projectId,
   invoice,
+  canEdit,
   onDone,
 }: {
   projectId: string;
   invoice: ProjectInvoice;
+  canEdit: boolean;
   onDone: () => void;
 }) {
   const { run, pending } = useAction();
@@ -706,7 +753,7 @@ function InvoiceEditor({
   const [note, setNote] = useState(invoice.note ?? "");
 
   return (
-    <div className="grid gap-4">
+    <fieldset disabled={!canEdit} className="grid min-w-0 gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={LABEL} htmlFor={`i-number-${invoice.id}`}>
@@ -807,52 +854,54 @@ function InvoiceEditor({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={pending}
-          onClick={() =>
-            run(
-              () =>
-                updateInvoice(projectId, invoice.id, {
-                  number,
-                  title,
-                  amount,
-                  currency,
-                  status,
-                  issued_on: issuedOn,
-                  due_on: dueOn,
-                  paid_on: paidOn,
-                  note,
-                }),
-              { success: "Saved.", onSuccess: onDone }
-            )
-          }
-        >
-          Save
-        </Button>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () =>
+                  updateInvoice(projectId, invoice.id, {
+                    number,
+                    title,
+                    amount,
+                    currency,
+                    status,
+                    issued_on: issuedOn,
+                    due_on: dueOn,
+                    paid_on: paidOn,
+                    note,
+                  }),
+                { success: "Saved.", onSuccess: onDone }
+              )
+            }
+          >
+            Save
+          </Button>
 
-        {/* One secondary action, so no ⋯ here: ConfirmButton already asks
-            through a confirm sheet on touch. */}
-        <ConfirmButton
-          size="sm"
-          className="ml-auto"
-          disabled={pending}
-          sheetTitle={`Delete invoice “${invoice.number}”?`}
-          sheetMessage="The client stops seeing it straight away."
-          onConfirm={() =>
-            run(() => deleteInvoice(projectId, invoice.id), {
-              success: "Invoice removed.",
-              onSuccess: onDone,
-            })
-          }
-        >
-          <Trash2 className="size-3.5" aria-hidden />
-          Delete
-        </ConfirmButton>
-      </div>
-    </div>
+          {/* One secondary action, so no ⋯ here: ConfirmButton already asks
+              through a confirm sheet on touch. */}
+          <ConfirmButton
+            size="sm"
+            className="ml-auto"
+            disabled={pending}
+            sheetTitle={`Delete invoice “${invoice.number}”?`}
+            sheetMessage="The client stops seeing it straight away."
+            onConfirm={() =>
+              run(() => deleteInvoice(projectId, invoice.id), {
+                success: "Invoice removed.",
+                onSuccess: onDone,
+              })
+            }
+          >
+            <Trash2 className="size-3.5" aria-hidden />
+            Delete
+          </ConfirmButton>
+        </div>
+      )}
+    </fieldset>
   );
 }
 
@@ -860,9 +909,11 @@ function InvoiceEditor({
 export function InvoicesPanel({
   projectId,
   invoices,
+  canEdit,
 }: {
   projectId: string;
   invoices: ProjectInvoice[];
+  canEdit: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const drafts = invoices.filter((invoice) => invoice.status === "draft").length;
@@ -883,14 +934,16 @@ export function InvoicesPanel({
             <span className="font-mono text-xs text-faint max-md:hidden">
               {invoices.length} total{drafts > 0 && ` · ${drafts} draft`}
             </span>
-            <LinkButton
-              href={`/work/projects/${projectId}/client/new-invoice`}
-              variant="outline"
-              size="sm"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Add
-            </LinkButton>
+            {canEdit && (
+              <LinkButton
+                href={`/work/projects/${projectId}/client/new-invoice`}
+                variant="outline"
+                size="sm"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                Add
+              </LinkButton>
+            )}
           </span>
         }
       />
@@ -931,6 +984,7 @@ export function InvoicesPanel({
               <InvoiceEditor
                 projectId={projectId}
                 invoice={invoice}
+                canEdit={canEdit}
                 onDone={() => setOpenId(null)}
               />
             </Row>
@@ -980,6 +1034,7 @@ function LinkEditor({
   phases,
   first,
   last,
+  canEdit,
   onDone,
 }: {
   projectId: string;
@@ -987,6 +1042,7 @@ function LinkEditor({
   phases: { value: string; label: string }[];
   first: boolean;
   last: boolean;
+  canEdit: boolean;
   onDone: () => void;
 }) {
   const { run, pending } = useAction();
@@ -997,8 +1053,24 @@ function LinkEditor({
   const [milestoneId, setMilestoneId] = useState(link.milestone_id ?? NO_PHASE);
   const [visible, setVisible] = useState(link.visible_to_client);
 
+  const openLink = (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-[calc(12px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink",
+        // Someone who can edit has it in the row's ⋯ menu on touch.
+        canEdit ? "touch:hidden" : "justify-self-start touch:min-h-11"
+      )}
+    >
+      <ExternalLink className="size-3.5" aria-hidden />
+      Open it
+    </a>
+  );
+
   return (
-    <div className="grid gap-4">
+    <fieldset disabled={!canEdit} className="grid min-w-0 gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor={`l-label-${link.id}`}>
@@ -1070,98 +1142,93 @@ function LinkEditor({
         label="Visible to the client"
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={pending}
-          onClick={() =>
-            run(
-              () =>
-                updateProjectLink(projectId, link.id, {
-                  label,
-                  url,
-                  kind,
-                  detail,
-                  milestone_id: milestoneId,
-                  visible_to_client: visible,
-                }),
-              { success: "Saved.", onSuccess: onDone }
-            )
-          }
-        >
-          Save
-        </Button>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () =>
+                  updateProjectLink(projectId, link.id, {
+                    label,
+                    url,
+                    kind,
+                    detail,
+                    milestone_id: milestoneId,
+                    visible_to_client: visible,
+                  }),
+                { success: "Saved.", onSuccess: onDone }
+              )
+            }
+          >
+            Save
+          </Button>
 
-        {/* Opens the thing itself. The one check nobody performs unless it is
-            one click away — and a dead preview URL on a client's portal is a
-            worse look than no link at all. */}
-        <a
-          href={link.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-[calc(12px*var(--text-scale,1))] text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink touch:hidden"
-        >
-          <ExternalLink className="size-3.5" aria-hidden />
-          Open it
-        </a>
+          {/* Opens the thing itself. The one check nobody performs unless it is
+              one click away — and a dead preview URL on a client's portal is a
+              worse look than no link at all. */}
+          {openLink}
 
-        <Button
-          variant="ghost"
-          size="sm"
-          className="touch:hidden"
-          disabled={pending || first}
-          aria-label="Move up"
-          onClick={() => run(() => moveProjectLink(projectId, link.id, "up"))}
-        >
-          <ChevronUp className="size-3.5" aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="touch:hidden"
-          disabled={pending || last}
-          aria-label="Move down"
-          onClick={() => run(() => moveProjectLink(projectId, link.id, "down"))}
-        >
-          <ChevronDown className="size-3.5" aria-hidden />
-        </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="touch:hidden"
+            disabled={pending || first}
+            aria-label="Move up"
+            onClick={() => run(() => moveProjectLink(projectId, link.id, "up"))}
+          >
+            <ChevronUp className="size-3.5" aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="touch:hidden"
+            disabled={pending || last}
+            aria-label="Move down"
+            onClick={() => run(() => moveProjectLink(projectId, link.id, "down"))}
+          >
+            <ChevronDown className="size-3.5" aria-hidden />
+          </Button>
 
-        <ConfirmButton
-          size="sm"
-          className="ml-auto touch:hidden"
-          disabled={pending}
-          sheetTitle={`Delete “${link.label}”?`}
-          sheetMessage="The client stops seeing it straight away."
-          onConfirm={() =>
-            run(() => deleteProjectLink(projectId, link.id), {
-              success: "Link removed.",
-              onSuccess: onDone,
-            })
-          }
-        >
-          <Trash2 className="size-3.5" aria-hidden />
-          Delete
-        </ConfirmButton>
+          <ConfirmButton
+            size="sm"
+            className="ml-auto touch:hidden"
+            disabled={pending}
+            sheetTitle={`Delete “${link.label}”?`}
+            sheetMessage="The client stops seeing it straight away."
+            onConfirm={() =>
+              run(() => deleteProjectLink(projectId, link.id), {
+                success: "Link removed.",
+                onSuccess: onDone,
+              })
+            }
+          >
+            <Trash2 className="size-3.5" aria-hidden />
+            Delete
+          </ConfirmButton>
 
-        <TouchRowActions
-          title={link.label}
-          pending={pending}
-          openUrl={link.url}
-          onMove={(direction) => run(() => moveProjectLink(projectId, link.id, direction))}
-          first={first}
-          last={last}
-          deleteTitle={`Delete “${link.label}”?`}
-          deleteMessage="The client stops seeing it straight away."
-          onDelete={() =>
-            run(() => deleteProjectLink(projectId, link.id), {
-              success: "Link removed.",
-              onSuccess: onDone,
-            })
-          }
-        />
-      </div>
-    </div>
+          <TouchRowActions
+            title={link.label}
+            pending={pending}
+            openUrl={link.url}
+            onMove={(direction) => run(() => moveProjectLink(projectId, link.id, direction))}
+            first={first}
+            last={last}
+            deleteTitle={`Delete “${link.label}”?`}
+            deleteMessage="The client stops seeing it straight away."
+            onDelete={() =>
+              run(() => deleteProjectLink(projectId, link.id), {
+                success: "Link removed.",
+                onSuccess: onDone,
+              })
+            }
+          />
+        </div>
+      )}
+      {!canEdit && openLink}
+    </fieldset>
   );
 }
 
@@ -1185,11 +1252,13 @@ export function LinksPanel({
   projectId,
   links,
   milestones,
+  canEdit,
 }: {
   projectId: string;
   links: ProjectLink[];
   /** For the "belongs to" dropdown and for naming a link's phase in the list. */
   milestones: ProjectMilestone[];
+  canEdit: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const phases = phaseOptions(milestones);
@@ -1212,14 +1281,16 @@ export function LinksPanel({
             <span className="font-mono text-xs text-faint max-md:hidden">
               {published}/{links.length} published
             </span>
-            <LinkButton
-              href={`/work/projects/${projectId}/client/new-link`}
-              variant="outline"
-              size="sm"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Add
-            </LinkButton>
+            {canEdit && (
+              <LinkButton
+                href={`/work/projects/${projectId}/client/new-link`}
+                variant="outline"
+                size="sm"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                Add
+              </LinkButton>
+            )}
           </span>
         }
       />
@@ -1271,6 +1342,7 @@ export function LinksPanel({
                   phases={phases}
                   first={index === 0}
                   last={index === links.length - 1}
+                  canEdit={canEdit}
                   onDone={() => setOpenId(null)}
                 />
               </Row>

@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { selectOrThrow } from "@/lib/data/query";
 import { dict } from "@/lib/i18n";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import {
@@ -35,6 +36,7 @@ export type SessionContext = {
    * of the tier is that those two questions must stay visibly different.
    */
   access: Map<Section, SectionAccess>;
+  /** Always false for a client and in showcase, whatever the row says. */
   isAdmin: boolean;
   /** When true, the app shows obviously-fake demo data (client showcase). */
   showcase: boolean;
@@ -90,12 +92,14 @@ export const getSessionContext = cache(async function getSessionContext(): Promi
   // count, are what to optimise. The function reads auth.uid() internally, so
   // there's no id to pass and nothing for a client to tamper with.
   //
-  // ⚠️ Deliberately NOT wrapped in selectOrThrow. This is the one place where a
-  // failed read must NOT throw: a missing/failed session means "signed out", and
-  // the correct response is the redirect below, not an error screen. Throwing
-  // here would turn an expired token into a crash on every route, including the
-  // path out to /login.
-  const { data: row } = await supabase.rpc("session_context");
+  // The JWT was already verified above, so a failed read here is an outage, not
+  // "signed out". Redirecting to /login on it would loop: the proxy sends anyone
+  // holding a valid JWT from /login straight back to /. So it throws, and the
+  // error boundary offers a retry.
+  const { data: row } = await selectOrThrow(
+    supabase.rpc("session_context"),
+    "session_context"
+  );
   const ctx = row as {
     profile: Profile;
     sections: Section[];
@@ -114,7 +118,9 @@ export const getSessionContext = cache(async function getSessionContext(): Promi
     // yet sees an empty portal, never someone else's project.
     client_project_ids?: string[] | null;
   } | null;
-  if (!ctx?.profile) redirect("/login");
+  // A valid JWT with no profile is a deleted account. Its cookies have to go
+  // before /login will stay put, and only a route handler can clear them.
+  if (!ctx?.profile) redirect("/signed-out");
 
   const profile = ctx.profile;
   const sections = new Set<Section>(ctx.sections ?? []);
@@ -140,6 +146,12 @@ export const getSessionContext = cache(async function getSessionContext(): Promi
   // one place this value is decided is the same place `client_id` comes from.
   const kind: ProfileKind = ctx.kind ?? profile.kind ?? "member";
   const isClient = kind === "client";
+  // A locked review account (REVIEW_ACCOUNT_EMAILS) is in showcase whatever
+  // the column says: exitShowcase refuses it, and this covers any other way
+  // the column could be flipped (it is user-updatable, 0015).
+  const showcase =
+    (Boolean(profile.showcase_mode) || isReviewAccount(profile.email)) &&
+    !isClient;
 
   return {
     supabase,
@@ -151,13 +163,11 @@ export const getSessionContext = cache(async function getSessionContext(): Promi
     // (0062 §1 as a constraint, §4 in the gate functions); mirrored here so the
     // UI cannot render an admin nav or a showcase banner for one even if a row
     // somehow carried the flag.
-    isAdmin: profile.is_admin && !isClient,
-    // A locked review account (REVIEW_ACCOUNT_EMAILS) is in showcase whatever
-    // the column says: exitShowcase refuses it, and this covers any other way
-    // the column could be flipped (it is user-updatable, 0015).
-    showcase:
-      (Boolean(profile.showcase_mode) || isReviewAccount(profile.email)) &&
-      !isClient,
+    //
+    // Nor is a showcase session: the person holding it is a guest, and the
+    // admin page and the assistant work on real data.
+    isAdmin: profile.is_admin && !isClient && !showcase,
+    showcase,
     kind,
     clientId: isClient ? (ctx.client_id ?? null) : null,
     // Gated on `isClient` rather than passed through: a member's assignments

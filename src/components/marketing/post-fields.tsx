@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { advancePost, deletePost, updatePost } from "@/lib/actions/marketing";
 import { useAction } from "@/lib/use-action";
+import { useServerDraft, useServerValue } from "@/lib/use-server-value";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { Field } from "@/components/ui/field";
 import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
 import { UrlInput } from "@/components/ui/typed-inputs";
-import { nextPostStatus, POST_ADVANCE_LABEL } from "@/lib/posts";
+import { cleanUrl, nextPostStatus, POST_ADVANCE_LABEL } from "@/lib/posts";
 import { CHANNEL_OPTIONS } from "@/lib/options";
 import type { MarketingPost, MembersMap } from "@/lib/types";
 import { usePendingPush } from "@/components/shell/route-progress";
@@ -37,8 +37,9 @@ export function PostFields({
   const router = useRouter();
   const push = usePendingPush();
   const { pending, run } = useAction();
-  const [notes, setNotes] = useState(post.notes ?? "");
-  const [url, setUrl] = useState(post.url ?? "");
+  const [notes, setNotes] = useServerDraft(post.notes ?? "");
+  const [url, setUrl] = useServerDraft(post.url ?? "");
+  const [publishOn, leadPublishOn, dropPublishOn] = useServerValue(post.publish_on ?? "");
 
   const memberOptions = [
     { value: "", label: "Unassigned" },
@@ -47,8 +48,8 @@ export function PostFields({
 
   const next = nextPostStatus(post.status);
 
-  function save(patch: Parameters<typeof updatePost>[1], success?: string) {
-    run(() => updatePost(post.id, patch), success ? { success } : {});
+  function save(patch: Parameters<typeof updatePost>[1]) {
+    run(() => updatePost(post.id, patch));
   }
 
   return (
@@ -102,8 +103,14 @@ export function PostFields({
               <DatePicker
                 id="post-publish"
                 name="publish_on"
-                defaultValue={post.publish_on ?? ""}
-                onChange={(iso) => canWrite && save({ publish_on: iso || null })}
+                value={publishOn}
+                disabled={!canWrite}
+                onChange={(iso) =>
+                  run(() => updatePost(post.id, { publish_on: iso || null }), {
+                    optimistic: () => leadPublishOn(iso),
+                    rollback: dropPublishOn,
+                  })
+                }
               />
             </Field>
             <Field label="Campaign" htmlFor="post-campaign">
@@ -133,14 +140,15 @@ export function PostFields({
                 disabled={!canWrite}
                 onChange={(e) => setUrl(e.target.value)}
                 onBlur={() => {
-                  const cleaned = url.trim();
-                  if (cleaned === (post.url ?? "")) return;
-                  save({ url: cleaned || null });
+                  if (url === (post.url ?? "")) return;
+                  const cleaned = cleanUrl(url);
+                  setUrl(cleaned ?? "");
+                  if (cleaned !== post.url) save({ url: cleaned });
                 }}
               />
               {post.url && (
                 <a
-                  href={post.url}
+                  href={cleanUrl(post.url) ?? undefined}
                   target="_blank"
                   rel="noreferrer"
                   className="pressable grid shrink-0 place-items-center text-faint transition-colors duration-150 hover:text-ink touch:size-11"

@@ -1,5 +1,5 @@
 /**
- * OAuth 2.0 Protected Resource Metadata (RFC 9728) for the finance MCP endpoint.
+ * OAuth 2.0 Protected Resource Metadata (RFC 9728) for the MCP endpoint.
  *
  * mcp-handler's 401 always points clients here (WWW-Authenticate:
  * resource_metadata=…), so this must answer with JSON, not the login page.
@@ -26,8 +26,8 @@ export function GET(request: Request) {
       resource: `${origin}/api/mcp`,
       authorization_servers: [],
       bearer_methods_supported: ["header"],
-      resource_name: "KaguOS Finance",
-      resource_documentation: `${origin}/finance/settings/api-keys`,
+      resource_name: "KaguOS",
+      resource_documentation: `${origin}/admin/api`,
     },
     { headers: { ...CORS, "Cache-Control": "public, max-age=3600" } }
   );

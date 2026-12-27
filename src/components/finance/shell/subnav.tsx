@@ -74,7 +74,6 @@ const SUBS: Partial<Record<Area, Sub[]>> = {
     { href: "/finance/settings", label: "General" },
     { href: "/finance/settings/accounts", label: "Accounts" },
     { href: "/finance/settings/categories", label: "Categories" },
-    { href: "/finance/settings/api-keys", label: "API keys" },
   ],
 };
 

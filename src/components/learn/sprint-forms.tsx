@@ -25,7 +25,6 @@ import { FileInput, UrlInput } from "@/components/ui/typed-inputs";
 import { CreateForm, CreateOverlay } from "@/components/ui/create";
 import { useToast } from "@/components/ui/toast";
 import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
-import { iconButtonSize } from "@/lib/utils";
 import { useAction } from "@/lib/use-action";
 import { GoalListEditor, type GoalItem } from "@/components/learn/goal-list-editor";
 import type { Sprint, SprintGoal, SprintResource } from "@/lib/types";
@@ -157,7 +156,7 @@ export function GoalsEditor({
       .map((l) => l.trim())
       .filter(Boolean);
     if (titles.length === 0) return;
-    run(() => addGoals(sprintId, titles, list.length), {
+    run(() => addGoals(sprintId, titles), {
       success: titles.length === 1 ? "Goal added." : `${titles.length} goals added.`,
       onSuccess: () => {
         setText("");
@@ -200,6 +199,7 @@ export function GoalsEditor({
         onReorder={reorder}
         onRename={rename}
         onRemove={remove}
+        removeWarning="Everyone's progress on it goes too."
       />
 
       {adding ? (
@@ -266,7 +266,7 @@ export function ResourcesEditor({
   resources: SprintResource[];
 }) {
   const [adding, setAdding] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const isTouch = useIsTouch();
 
   // Upload happens in the browser (straight to the private `learn` bucket,
@@ -301,20 +301,29 @@ export function ResourcesEditor({
               )}
               <span className="truncate">{resource.title}</span>
             </span>
-            <button
-              type="button"
+            <ConfirmButton
+              variant="ghost"
+              size="sm"
               disabled={pending}
-              onClick={() =>
-                startTransition(async () => {
-                  await removeResource(resource.id, sprintId);
-                })
+              confirmLabel="Remove?"
+              sheetTitle={`Remove “${resource.title}”?`}
+              sheetMessage={
+                resource.file_path
+                  ? "Its uploaded file is deleted too."
+                  : "It comes off the sprint for everyone."
               }
+              sheetConfirmLabel="Remove resource"
               title="Remove resource"
               aria-label={`Remove resource ${resource.title}`}
-              className={`chrome pressable -me-1 inline-flex shrink-0 items-center justify-center rounded-md text-faint hover:text-danger disabled:opacity-50 ${iconButtonSize}`}
+              className="-me-1 h-8 min-w-8 px-2 text-faint hover:text-danger touch:size-11 touch:px-0"
+              onConfirm={() =>
+                run(() => removeResource(resource.id, sprintId), {
+                  success: "Resource removed.",
+                })
+              }
             >
               <Trash2 className="size-3.5" aria-hidden />
-            </button>
+            </ConfirmButton>
           </li>
         ))}
         {resources.length === 0 && (
@@ -380,7 +389,7 @@ export function DuplicateSprintButton({ sprintId }: { sprintId: string }) {
             toast.error(result?.message ?? "Failed to duplicate.");
             return;
           }
-          if (result.ok) toast.success("Duplicated. Set the dates and go.");
+          if (result.ok) toast.success(result.message);
           else toast.error(result.message);
           push(`/learn/${result.id}/edit`);
         })

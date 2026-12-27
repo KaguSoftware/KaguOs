@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useToast } from "@/components/ui/toast";
 import type { ActionResult } from "@/lib/actions/account";
+import { isGuardRedirect, redirectTarget } from "@/lib/redirect-target";
 
 type RunOptions = {
   /** Toast on success. Omit for silent success (optimistic UI already shows it). */
@@ -48,8 +49,16 @@ export function useAction() {
         }
         if (opts.success) toast.success(opts.success);
         opts.onSuccess?.();
-      } catch {
+      } catch (error) {
+        // An action that ends in redirect() rejects here while the page is
+        // already changing. That is how a delete succeeds, not a failure.
+        const target = redirectTarget(error);
+        if (target !== null && !isGuardRedirect(target)) {
+          if (opts.success) toast.success(opts.success);
+          return;
+        }
         opts.rollback?.();
+        if (target !== null) return;
         toast.error(opts.fallbackError ?? "Something went wrong. Please try again.");
       }
     });

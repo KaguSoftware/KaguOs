@@ -70,6 +70,25 @@ Contracts w/ PDFs), **Debug** (everyone: per-project boards, self-claim-only, re
 - Chart colors are validated (dataviz skill): income `oklch(0.62 0.13 160)`, expense
   `oklch(0.55 0.16 25)` — L band 0.48–0.67 on dark; re-validate any new chart palette.
 
+## Current status (2026-12-28)
+
+**Migrations 0100, 0101 and 0102 must be on production before this code is deployed.**
+Rehearse them with `scripts/rehearse-migrations.mjs` (saves nothing), apply them in order with
+`scripts/apply-migration.mjs`, record each with `migration repair`, then push the code.
+
+- **Agreed** (`/agreed`, 0100): meetings, decisions, votes, to-dos, project owners and goals, weekly
+  call view, WhatsApp recap. Only the five in `team_members` can open it, admins included.
+  Rules live in database functions (`team_*`); `lib/agreed/logic.ts` holds the pure ones.
+  Adding inside a meeting is inline on purpose (speed in a call), an agreed exception to the
+  create-flow rule above.
+- **Calendar** (`/calendar`): one month of what the viewer may already open. It stores nothing.
+- **API** (`/admin/api`, 0102): one key for the whole platform, over MCP (`/api/mcp`) and HTTP
+  (`/api/v1`). A key acts as its owner under the normal access rules. See `docs/api/README.md`.
+  A new table stays closed to the API until it is added to `private.api_tables()`.
+- **Full audit** of the web app: 193 confirmed findings, fixes in 0101 and across `src/`.
+  The report is not in this repo, which is public: Parsa has it.
+- Database tests: `scripts/test-agreed-db.sh`, `scripts/test-api-db.sh` (local Supabase only).
+
 ## Current status (2026-12-16)
 
 ### 🟢 FINANCE V2 + MCP CONNECTOR + PWA ZOOM FIX (2026-12-16)

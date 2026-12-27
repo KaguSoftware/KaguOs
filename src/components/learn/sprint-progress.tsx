@@ -42,6 +42,7 @@ export function SprintProgress({
   progress,
   watched,
   meId,
+  iParticipate,
   isAdmin,
   mayWrite,
   method,
@@ -61,6 +62,7 @@ export function SprintProgress({
   progress: { goal_id: string; user_id: string }[];
   watched: { resource_id: string }[];
   meId: string;
+  iParticipate: boolean;
   isAdmin: boolean;
   /** False for a view-only Learn member: the run is readable, not tickable. */
   mayWrite: boolean;
@@ -74,7 +76,7 @@ export function SprintProgress({
    */
   header?: ReactNode;
 }) {
-  const { run } = useAction();
+  const { pending, run } = useAction();
   const [done, setDone] = useState(
     () => new Set(progress.map((p) => `${p.goal_id}:${p.user_id}`))
   );
@@ -82,18 +84,19 @@ export function SprintProgress({
 
   // Adopted during render, not in an effect — see board.tsx. An effect would
   // commit the stale set first, flashing a just-ticked row back for a frame.
+  // Held while my own tick is being saved: a refresh someone else's change set
+  // off may have been read before it landed, and would untick it.
   const [seenProgress, setSeenProgress] = useState(progress);
-  if (seenProgress !== progress) {
+  if (seenProgress !== progress && !pending) {
     setSeenProgress(progress);
     setDone(new Set(progress.map((p) => `${p.goal_id}:${p.user_id}`)));
   }
   const [seenWatched, setSeenWatched] = useState(watched);
-  if (seenWatched !== watched) {
+  if (seenWatched !== watched && !pending) {
     setSeenWatched(watched);
     setSeen(new Set(watched.map((w) => w.resource_id)));
   }
 
-  const iParticipate = participants.some((p) => p.id === meId);
   const readOnly = !iParticipate || !mayWrite;
 
   const isDone = (goalId: string) => done.has(`${goalId}:${meId}`);
@@ -191,8 +194,10 @@ export function SprintProgress({
 
   const myDone = goals.filter((g) => isDone(g.id)).length;
   const clearedStages = views.filter((v) => v.cleared).length;
+  // An empty stage can't be cleared, so it doesn't count toward finishing.
+  const clearableStages = views.filter((v) => v.total > 0).length;
   const currentView = views.find((v) => v.current);
-  const finished = views.length > 0 && clearedStages === views.length;
+  const finished = clearableStages > 0 && clearedStages === clearableStages;
   const hasSetup = goals.length > 0 && participants.length > 0;
   const nextGoal = currentView
     ? [...currentView.goals, ...(currentView.proof ? [currentView.proof] : [])].find(
@@ -215,9 +220,9 @@ export function SprintProgress({
               {iParticipate ? "Your run" : "The run"}
             </h2>
             <p className="font-mono text-xs tabular-nums text-faint">
-              {views.length > 1 && (
+              {clearableStages > 1 && (
                 <>
-                  {clearedStages}/{views.length} stages
+                  {clearedStages}/{clearableStages} stages
                   <span aria-hidden> · </span>
                 </>
               )}
@@ -253,6 +258,7 @@ export function SprintProgress({
             techniques={techniques}
             isDone={isDone}
             onToggle={toggle}
+            run={run}
             onProofSent={(goalId) => flipProofTick(goalId, true)}
             onProofWithdrawn={(goalId) => flipProofTick(goalId, false)}
             isWatched={isWatched}

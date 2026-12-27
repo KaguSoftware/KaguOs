@@ -40,6 +40,11 @@ export function MilestonesSection({
   const [editing, setEditing] = useState<FinMilestone | "new" | null>(null);
   // Optimistic status, keyed by id; cleared once the server value lands via refresh.
   const [optimistic, setOptimistic] = useState<Record<string, MilestoneStatus>>({});
+  const [seen, setSeen] = useState(milestones);
+  if (seen !== milestones) {
+    setSeen(milestones);
+    setOptimistic({});
+  }
 
   const current = editing && editing !== "new" ? editing : null;
 

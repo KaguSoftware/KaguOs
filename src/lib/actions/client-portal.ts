@@ -20,6 +20,7 @@ import {
   text,
   urlOf,
 } from "@/lib/actions/portal-write";
+import { moveInOrder } from "@/lib/reorder";
 import { todayInIstanbul } from "@/lib/utils";
 
 /**
@@ -88,7 +89,7 @@ export type MilestoneInput = {
   done_on?: string;
   /** Share of the whole build, 0–100. Blank means "not sized yet". */
   weight?: string;
-  /** How far through this phase alone, 0–100. */
+  /** How far through this phase alone, 0–100. Left out = unchanged. */
   completion?: string;
   visible_to_client?: boolean;
 };
@@ -183,7 +184,8 @@ export async function updateMilestone(
       // Sent as typed. The trigger has the last word on the pair — done forces
       // 100, 100 forces done — so this action does not also try to reconcile
       // them and end up disagreeing with the database about which won.
-      completion: percentOf(input.completion),
+      completion:
+        input.completion === undefined ? undefined : percentOf(input.completion),
       visible_to_client: input.visible_to_client ?? true,
     })
     .eq("id", milestoneId)
@@ -216,12 +218,12 @@ export async function deleteMilestone(
 }
 
 /**
- * Move one milestone up or down.
+ * Move one milestone up or down within its own level: a phase among the phases,
+ * a sub-phase among its parent's steps, which is how the editor draws them.
  *
- * A swap of two `sort` values rather than a renumber of the whole list: the
- * plan is what the client reads top to bottom, two writes is cheap, and
- * renumbering means every row in the table changes every time somebody nudges
- * one — which realtime then broadcasts to every open portal.
+ * Usually a swap of two `sort` values rather than a renumber of the whole list
+ * (see `moveInOrder`): renumbering means every row changes every time somebody
+ * nudges one, which realtime then broadcasts to every open portal.
  */
 export async function moveMilestone(
   projectId: string,
@@ -233,40 +235,27 @@ export async function moveMilestone(
 
   const { data: rows, error: readError } = await ctx.supabase
     .from("project_milestones")
-    .select("id, sort")
+    .select("id, sort, parent_id")
     .eq("project_id", projectId)
     .order("sort")
     .order("created_at");
   if (readError) return { ok: false, message: readError.message };
 
-  const list = rows ?? [];
-  const index = list.findIndex((row) => row.id === milestoneId);
-  if (index === -1) return { ok: false, message: "That milestone is gone." };
+  const moved = rows.find((row) => row.id === milestoneId);
+  if (!moved) return { ok: false, message: "That milestone is gone." };
+  const siblings = rows.filter((row) => row.parent_id === moved.parent_id);
 
-  const swapWith = direction === "up" ? index - 1 : index + 1;
-  if (swapWith < 0 || swapWith >= list.length) return { ok: true, message: "" };
-
-  const a = list[index];
-  const b = list[swapWith];
-  // Two rows can share a sort value (both default to 0 before anybody
-  // reorders), and swapping equal numbers is a no-op that looks like a broken
-  // button. Fall back to their positions when that happens.
-  const aSort = a.sort === b.sort ? swapWith : b.sort;
-  const bSort = a.sort === b.sort ? index : a.sort;
-
-  const [{ error: e1 }, { error: e2 }] = await Promise.all([
-    ctx.supabase
-      .from("project_milestones")
-      .update({ sort: aSort })
-      .eq("id", a.id)
-      .eq("project_id", projectId),
-    ctx.supabase
-      .from("project_milestones")
-      .update({ sort: bSort })
-      .eq("id", b.id)
-      .eq("project_id", projectId),
-  ]);
-  if (e1 || e2) return { ok: false, message: (e1 ?? e2)!.message };
+  const results = await Promise.all(
+    moveInOrder(siblings, milestoneId, direction).map(({ id, sort }) =>
+      ctx.supabase
+        .from("project_milestones")
+        .update({ sort })
+        .eq("id", id)
+        .eq("project_id", projectId)
+    )
+  );
+  const failed = results.find((result) => result.error);
+  if (failed?.error) return { ok: false, message: failed.error.message };
 
   revalidateBoth(projectId);
   return { ok: true, message: "" };
@@ -543,33 +532,21 @@ export async function moveProjectLink(
     .order("created_at");
   if (readError) return { ok: false, message: readError.message };
 
-  const list = rows ?? [];
-  const index = list.findIndex((row) => row.id === linkId);
-  if (index === -1) return { ok: false, message: "That link is gone." };
+  if (!rows.some((row) => row.id === linkId)) {
+    return { ok: false, message: "That link is gone." };
+  }
 
-  const swapWith = direction === "up" ? index - 1 : index + 1;
-  if (swapWith < 0 || swapWith >= list.length) return { ok: true, message: "" };
-
-  const a = list[index];
-  const b = list[swapWith];
-  // Equal sorts are a no-op that looks like a broken button — fall back to
-  // positions, same as the milestones.
-  const aSort = a.sort === b.sort ? swapWith : b.sort;
-  const bSort = a.sort === b.sort ? index : a.sort;
-
-  const [{ error: e1 }, { error: e2 }] = await Promise.all([
-    ctx.supabase
-      .from("project_links")
-      .update({ sort: aSort })
-      .eq("id", a.id)
-      .eq("project_id", projectId),
-    ctx.supabase
-      .from("project_links")
-      .update({ sort: bSort })
-      .eq("id", b.id)
-      .eq("project_id", projectId),
-  ]);
-  if (e1 || e2) return { ok: false, message: (e1 ?? e2)!.message };
+  const results = await Promise.all(
+    moveInOrder(rows, linkId, direction).map(({ id, sort }) =>
+      ctx.supabase
+        .from("project_links")
+        .update({ sort })
+        .eq("id", id)
+        .eq("project_id", projectId)
+    )
+  );
+  const failed = results.find((result) => result.error);
+  if (failed?.error) return { ok: false, message: failed.error.message };
 
   revalidateBoth(projectId);
   return { ok: true, message: "" };

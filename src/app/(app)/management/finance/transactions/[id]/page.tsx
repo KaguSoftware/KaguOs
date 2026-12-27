@@ -18,7 +18,7 @@ export default async function EditTransactionPage({
 
   const [{ data: transaction }, projects] = await Promise.all([
     selectOrThrow(
-      ctx.supabase.from("transactions").select("*").eq("id", id).maybeSingle(),
+      ctx.supabase.from("transactions").select("*").eq("id", id).eq("is_demo", ctx.showcase).maybeSingle(),
       "transactions"
     ),
     rowsOrThrow(

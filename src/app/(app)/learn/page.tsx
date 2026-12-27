@@ -42,7 +42,7 @@ export default async function LearnPage() {
 
   // One wave. Goals and stages come back for every sprint at once rather than
   // per-card, because the rail on each card is derived from them.
-  const [sprints, allProgress, allGoals, allStages] = await Promise.all([
+  const [sprints, myProgress, allGoals, allStages] = await Promise.all([
     rowsOrThrow(
       ctx.supabase
         .from("sprints")
@@ -53,12 +53,12 @@ export default async function LearnPage() {
         .order("starts_on", { ascending: false }),
       "sprints"
     ),
-    // Everyone's ticks, not just mine — the rows feed both your rail and the
-    // team completion figure.
+    // Only mine: every rail and count on this page is your own.
     rowsOrThrow(
       ctx.supabase
         .from("sprint_goal_progress")
-        .select("goal_id, user_id, sprint_goals!inner(sprint_id)")
+        .select("goal_id")
+        .eq("user_id", ctx.userId)
         .eq("is_demo", ctx.showcase),
       "sprint_goal_progress"
     ),
@@ -94,15 +94,7 @@ export default async function LearnPage() {
     else stagesBySprint.set(stage.sprint_id, [stage]);
   }
 
-  const myDoneGoals = new Set<string>();
-  const doneBySprint = new Map<string, { user_id: string }[]>();
-  for (const row of allProgress) {
-    const sprintId = (row.sprint_goals as unknown as { sprint_id: string }).sprint_id;
-    if (row.user_id === ctx.userId) myDoneGoals.add(row.goal_id);
-    const list = doneBySprint.get(sprintId) ?? [];
-    list.push({ user_id: row.user_id });
-    doneBySprint.set(sprintId, list);
-  }
+  const myDoneGoals = new Set<string>(myProgress.map((row) => row.goal_id));
 
   const today = todayInIstanbul();
   const rows = sprints as SprintRow[];
@@ -134,12 +126,28 @@ export default async function LearnPage() {
     )
     .sort((a, b) => a.starts_on.localeCompare(b.starts_on));
 
+  // Assigned to other people. Only an admin has a reason to come back to one,
+  // and this list is their way to it.
+  const forOthers = ctx.isAdmin
+    ? rows
+        .filter(
+          (s) =>
+            s.join_mode === "assigned" &&
+            phaseOf(s, today) !== "past" &&
+            !s.sprint_participants.some((sp) => sp.user_id === ctx.userId)
+        )
+        .sort((a, b) => a.starts_on.localeCompare(b.starts_on))
+    : [];
+
   const past = rows
     .filter((s) => phaseOf(s, today) === "past")
     .sort((a, b) => b.starts_on.localeCompare(a.starts_on));
 
   const nothingAtAll =
-    yours.length === 0 && openToJoin.length === 0 && past.length === 0;
+    yours.length === 0 &&
+    openToJoin.length === 0 &&
+    forOthers.length === 0 &&
+    past.length === 0;
 
   function railFor(sprint: SprintRow) {
     const goals = goalsBySprint.get(sprint.id) ?? [];
@@ -151,7 +159,12 @@ export default async function LearnPage() {
   return (
     <>
       <LiveRefresh
-        tables={["sprints", "sprint_goal_progress", "sprint_goals", "sprint_stages"]}
+        tables={[
+          "sprints",
+          { table: "sprint_goal_progress", filter: `user_id=eq.${ctx.userId}` },
+          "sprint_goals",
+          "sprint_stages",
+        ]}
       />
       <PageHeader
         title="Kagu Learn"
@@ -378,6 +391,42 @@ export default async function LearnPage() {
                     </li>
                   );
                 })}
+              </ul>
+            </section>
+          )}
+
+          {/* ---- Assigned to others: an admin's way back, not their work. */}
+          {forOthers.length > 0 && (
+            <section aria-labelledby="others-heading">
+              <h2
+                id="others-heading"
+                className="mb-3 font-mono text-xs uppercase tracking-wider text-faint"
+              >
+                Assigned to others
+              </h2>
+              <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+                {forOthers.map((sprint) => (
+                  <li key={sprint.id}>
+                    <Link
+                      href={`/learn/${sprint.id}`}
+                      className="pressable flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 transition-colors duration-150 hover:bg-raised/40 touch:min-h-11"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[calc(13px*var(--text-scale,1))] text-muted">
+                        {sprint.title}
+                      </span>
+                      <span className="font-mono text-xs tabular-nums text-faint">
+                        {phaseOf(sprint, today) === "active"
+                          ? `ends ${formatDate(sprint.ends_on)}`
+                          : `starts ${formatDate(sprint.starts_on)}`}
+                      </span>
+                      <span className="flex items-center gap-1 font-mono text-xs tabular-nums text-faint">
+                        <Users className="size-3.5" aria-hidden />
+                        {sprint.sprint_participants.length}
+                      </span>
+                      <LinkPending />
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </section>
           )}

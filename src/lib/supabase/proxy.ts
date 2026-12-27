@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/privacy", "/terms", "/support", "/delete-account"];
 
 /** Endpoints that authenticate themselves (bearer API key / CRON_SECRET), or are public probes (/api/health), not by session cookie. */
-const SELF_AUTH_PATHS = ["/api/health", "/api/mcp", "/api/cron/", "/.well-known/oauth-protected-resource"];
+const SELF_AUTH_PATHS = ["/api/health", "/api/mcp", "/api/v1", "/api/cron/", "/.well-known/oauth-protected-resource"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -59,6 +59,14 @@ export async function updateSession(request: NextRequest) {
 
   if (SELF_AUTH_PATHS.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`))) {
     return supabaseResponse;
+  }
+
+  // fetch() would follow a redirect and hand the caller the login page's HTML.
+  if (!user && pathname.startsWith("/api/")) {
+    return NextResponse.json(
+      { error: { code: "unauthorized", message: "Sign in to Kagu OS again." } },
+      { status: 401 }
+    );
   }
 
   if (!user && !isLoginPage) {

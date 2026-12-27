@@ -16,6 +16,8 @@ import { useAction } from "@/lib/use-action";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
+import { NumberInput } from "@/components/ui/number-input";
+import { useToast } from "@/components/ui/toast";
 import { Dropdown } from "@/components/ui/dropdown";
 import { ConfirmSheet, MoreButton } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -200,7 +202,7 @@ export function StagesEditor({
 
       <NewStage
         onCreate={(draft) =>
-          run(() => addStage(sprintId, draft, stages.length), {
+          run(() => addStage(sprintId, draft), {
             success: "Stage added.",
           })
         }
@@ -368,11 +370,19 @@ function StageFields({
   onSaveCriteria: (lines: string[]) => void;
   pending: boolean;
 }) {
+  const toast = useToast();
+
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
+        const dayFrom = num(String(data.get("day_from") ?? ""));
+        const dayTo = num(String(data.get("day_to") ?? ""));
+        if ((dayFrom !== null && dayFrom < 1) || (dayTo !== null && dayTo < 1)) {
+          toast.error("Days start at 1.");
+          return;
+        }
         onSave({
           title: String(data.get("title") ?? ""),
           summary: String(data.get("summary") ?? ""),
@@ -381,8 +391,8 @@ function StageFields({
           proof_brief: String(data.get("proof_brief") ?? ""),
           proof_submit: String(data.get("proof_submit") ?? ""),
           kind: data.get("kind") === "capstone" ? "capstone" : "stage",
-          day_from: num(String(data.get("day_from") ?? "")),
-          day_to: num(String(data.get("day_to") ?? "")),
+          day_from: dayFrom,
+          day_to: dayTo,
           hours_low: num(String(data.get("hours_low") ?? "")),
           hours_high: num(String(data.get("hours_high") ?? "")),
         });
@@ -429,7 +439,7 @@ function StageFields({
       <Field
         label="Proof"
         htmlFor={`stage-proof-${stage.id}`}
-        hint="The gate in one line, as the milestone list shows it."
+        hint="The gate in one line. Mark one of the stage's goals as Proof below, so handing in ticks it."
       >
         <Textarea
           id={`stage-proof-${stage.id}`}
@@ -482,38 +492,38 @@ function StageFields({
       </Field>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Field label="Day from" htmlFor={`stage-df-${stage.id}`}>
-          <Input
+          <NumberInput
             id={`stage-df-${stage.id}`}
             name="day_from"
-            type="number"
-            min={1}
+            decimals={0}
+            placeholder=""
             defaultValue={stage.day_from ?? ""}
           />
         </Field>
         <Field label="Day to" htmlFor={`stage-dt-${stage.id}`}>
-          <Input
+          <NumberInput
             id={`stage-dt-${stage.id}`}
             name="day_to"
-            type="number"
-            min={1}
+            decimals={0}
+            placeholder=""
             defaultValue={stage.day_to ?? ""}
           />
         </Field>
         <Field label="Hours low" htmlFor={`stage-hl-${stage.id}`}>
-          <Input
+          <NumberInput
             id={`stage-hl-${stage.id}`}
             name="hours_low"
-            type="number"
-            min={0}
+            decimals={0}
+            placeholder=""
             defaultValue={stage.hours_low ?? ""}
           />
         </Field>
         <Field label="Hours high" htmlFor={`stage-hh-${stage.id}`}>
-          <Input
+          <NumberInput
             id={`stage-hh-${stage.id}`}
             name="hours_high"
-            type="number"
-            min={0}
+            decimals={0}
+            placeholder=""
             defaultValue={stage.hours_high ?? ""}
           />
         </Field>

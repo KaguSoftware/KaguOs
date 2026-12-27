@@ -27,6 +27,7 @@ export function ProjectPageMenu({
   prodUrl,
   repoUrl,
   urgentMark,
+  canDelete,
 }: {
   projectId: string;
   projectName: string;
@@ -34,6 +35,7 @@ export function ProjectPageMenu({
   repoUrl: string | null;
   /** Majed only: the current mark (null = not marked). Undefined hides the verb. */
   urgentMark?: string | null;
+  canDelete: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -91,13 +93,16 @@ export function ProjectPageMenu({
       },
     });
   }
-  actions.push({
-    label: "Delete project",
-    icon: <Trash2 />,
-    destructive: true,
-    disabled: pending,
-    onSelect: () => setConfirming(true),
-  });
+  if (canDelete) {
+    actions.push({
+      label: "Delete project",
+      icon: <Trash2 />,
+      destructive: true,
+      disabled: pending,
+      onSelect: () => setConfirming(true),
+    });
+  }
+  if (actions.length === 0) return null;
 
   return (
     <span className="contents md:hidden">

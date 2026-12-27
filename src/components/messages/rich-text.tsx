@@ -1,26 +1,8 @@
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
 import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
+import { mentionPattern, tokenize } from "@/components/messages/rich-tokens";
 import { cn } from "@/lib/utils";
-
-/**
- * The app's own top-level segments, so a pasted deep link into the product
- * becomes a real client-side navigation rather than a page load.
- */
-const SECTIONS =
-  "debug|testing|work|learn|management|marketing|messages|comms|admin|account";
-
-/**
- * One capture group with two alternatives: an absolute web URL (or a bare
- * `www.`), or an internal path into a known section.
- */
-const PATTERN = new RegExp(
-  `((?:https?://|www\\.)[^\\s]+|/(?:${SECTIONS})(?:[/?#][^\\s]*)?|@[A-Za-z][\\w-]*)`,
-  "gi"
-);
-
-/** Trailing punctuation belongs to the sentence, not to the link. */
-const TRAILING = /[.,;:!?)\]}'"]+$/;
 
 /**
  * Message bodies with their links made clickable.
@@ -36,8 +18,8 @@ const TRAILING = /[.,;:!?)\]}'"]+$/;
  */
 export function RichText({
   body,
-  /** Lowercased first names that resolve to real teammates — `@x` only styles
-   *  when it names someone, so an email or a stray @ stays plain text. */
+  /** First names that resolve to real teammates — `@x` only styles when it
+   *  names someone, so an email or a stray @ stays plain text. */
   mentionNames,
   /** My own first name, lowercased: being named should stand out more. */
   myName,
@@ -51,8 +33,12 @@ export function RichText({
   tone?: Tone;
 }) {
   const cls = CLASSES[tone];
+  const mentions = useMemo(
+    () => mentionPattern(mentionNames ?? []),
+    [mentionNames]
+  );
   // Line-aware so a `> ` line (what the reply button writes) renders as a
-  // quote. Tokens never span a newline — `[^\s]+` stops at whitespace — so
+  // quote. Tokens never span a newline (they stop at whitespace), so
   // per-line tokenising changes nothing for links and mentions. The parent's
   // `whitespace-pre-wrap` turns the re-inserted "\n" strings back into breaks.
   const lines = body.split("\n");
@@ -62,7 +48,7 @@ export function RichText({
         const quoted = line.startsWith("> ");
         const content = renderInline(
           quoted ? line.slice(2) : line,
-          mentionNames,
+          mentions,
           myName,
           cls
         );
@@ -106,63 +92,41 @@ const CLASSES: Record<Tone, { quote: string; mention: string; mentionMe: string;
 /** One line's inline content: links and `@mentions` made real, text as-is. */
 function renderInline(
   text: string,
-  mentionNames: Set<string> | undefined,
+  mentions: RegExp | null,
   myName: string | undefined,
   cls: (typeof CLASSES)[Tone]
 ) {
-  const parts = text.split(PATTERN);
-
   return (
     <>
-      {parts.map((part, i) => {
-        // split() with one capture group yields text at even indices and matches
-        // at odd ones.
-        if (i % 2 === 0 || !part) return part;
+      {tokenize(text, mentions).map((t, i) => {
+        if (t.type === "text") return t.text;
 
-        if (part.startsWith("@")) {
-          const token = part.slice(1).toLowerCase();
-          if (!mentionNames?.has(token)) return part;
-          const isMe = token === myName;
+        if (t.type === "mention") {
+          const isMe = t.text.slice(1).toLowerCase() === myName;
           return (
-            <span
-              key={i}
-              className={isMe ? cls.mentionMe : cls.mention}
-            >
-              {part}
+            <span key={i} className={isMe ? cls.mentionMe : cls.mention}>
+              {t.text}
             </span>
           );
         }
 
-        const trailing = part.match(TRAILING)?.[0] ?? "";
-        const target = trailing ? part.slice(0, -trailing.length) : part;
-        const internal = target.startsWith("/");
-        const href = internal
-          ? target
-          : target.startsWith("www.")
-            ? `https://${target}`
-            : target;
-
-        return (
-          <span key={i}>
-            {internal ? (
-              <Link href={href} className={cls.link}>
-                {target}
-                <LinkPending />
-              </Link>
-            ) : (
-              <a
-                href={href}
-                target="_blank"
-                // noreferrer as well as noopener: without it the destination
-                // learns which internal page linked to it.
-                rel="noopener noreferrer"
-                className={cls.link}
-              >
-                {target}
-              </a>
-            )}
-            {trailing}
-          </span>
+        return t.internal ? (
+          <Link key={i} href={t.href!} className={cls.link}>
+            {t.text}
+            <LinkPending />
+          </Link>
+        ) : (
+          <a
+            key={i}
+            href={t.href}
+            target="_blank"
+            // noreferrer as well as noopener: without it the destination
+            // learns which internal page linked to it.
+            rel="noopener noreferrer"
+            className={cls.link}
+          >
+            {t.text}
+          </a>
         );
       })}
     </>

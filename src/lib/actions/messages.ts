@@ -443,23 +443,26 @@ export async function sendMessage(
   const groupBlockers = recipientId ? null : blockersOf(ctx.userId);
   const mentioned: string[] = [];
   if (!recipientId && mentions.length > 0) {
-    const named = [...new Set(mentions)].filter((id) => id !== ctx.userId);
-    const [audience, blocked] = await Promise.all([
-      getGroupAudience(ctx),
-      groupBlockers!,
-    ]);
-    // Someone who blocked me can't see this line (messages_select), so a
-    // mention bell would point them at nothing.
-    const valid = named.filter(
-      (id) => audience.includes(id) && !blocked.has(id)
-    );
-    if (valid.length > 0) {
-      const { error: mentionError } = await ctx.supabase
-        .from("message_mentions")
-        .insert(valid.map((id) => ({ message_id: row.id, user_id: id })));
-      // A mention that failed to record must not silently notify — the bell would
-      // point at a message that doesn't know it named anyone.
-      if (!mentionError) {
+    // The message is already saved, so nothing from here on may throw: the
+    // sender would be told it failed and send it twice.
+    try {
+      const named = [...new Set(mentions)].filter((id) => id !== ctx.userId);
+      const [audience, blocked] = await Promise.all([
+        getGroupAudience(ctx),
+        groupBlockers!,
+      ]);
+      // Someone who blocked me can't see this line (messages_select), so a
+      // mention bell would point them at nothing.
+      const valid = named.filter(
+        (id) => audience.includes(id) && !blocked.has(id)
+      );
+      if (valid.length > 0) {
+        const { error: mentionError } = await ctx.supabase
+          .from("message_mentions")
+          .insert(valid.map((id) => ({ message_id: row.id, user_id: id })));
+        // A mention that failed to record must not notify — the bell would
+        // point at a message that doesn't know it named anyone.
+        if (mentionError) throw mentionError;
         for (const id of valid) {
           notifyUser(ctx, id, {
             kind: "message",
@@ -469,6 +472,8 @@ export async function sendMessage(
           mentioned.push(id);
         }
       }
+    } catch {
+      warning ??= "Message sent, but the people you mentioned weren't notified.";
     }
   }
 
@@ -560,13 +565,15 @@ export async function getMessageRefs(
 }
 
 /**
- * One older page of a thread — `before` is the oldest `created_at` the client
- * already holds. A read, not a mutation, but it lives here because a client
- * component can only reach the server through an action.
+ * One page of a thread. `before` is the oldest `created_at` the client already
+ * holds; without it this is the newest page, which is how a thread catches up
+ * on lines it missed while its socket was down. A read, not a mutation, but it
+ * lives here because a client component can only reach the server through an
+ * action.
  */
 export async function loadOlderMessages(
   otherId: string | null,
-  before: string
+  before?: string
 ): Promise<OlderResult> {
   const ctx = await getSessionContext();
   // Chat is closed in showcase entirely — same answer the loaders give.
@@ -589,13 +596,16 @@ export async function loadOlderMessages(
  * Mark a thread read. `otherId` null = the group chat (moves my last-read
  * marker); otherwise clears read_at on their unread messages to me.
  * Revalidates the layout so the sidebar badge drops without a full reload.
+ *
+ * Gated on chat access, not write access: what I have read is my own state, so
+ * a view-only member marks it too (0053's rule).
  */
 export async function markThreadRead(
   otherId: string | null
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("chat");
-  if (stop) return stop;
   const ctx = await getSessionContext();
+  // canAccess already refuses a client account.
+  if (ctx.showcase) return { ok: false, message: "Not available in showcase." };
   if (!canAccess(ctx, "chat"))
     return { ok: false, message: "You don't have access to chat." };
 
@@ -637,10 +647,25 @@ export async function markThreadRead(
     if (!marker.error && !newest.error && readAt && newestAt && readAt >= newestAt)
       return { ok: true, message: "Read." };
 
-    const { error } = await ctx.supabase
+    // Move the marker, and insert only when there is none yet. Not a plain
+    // upsert: that runs the insert policy even for an existing row, and 0053
+    // gives inserts to people with write access only, so a view-only member's
+    // marker would never move.
+    const read_at = new Date().toISOString();
+    const moved = await ctx.supabase
       .from("message_reads")
-      .upsert({ user_id: ctx.userId, read_at: new Date().toISOString() });
-    if (error) return { ok: false, message: error.message };
+      .update({ read_at })
+      .eq("user_id", ctx.userId)
+      .select("user_id");
+    if (moved.error) return { ok: false, message: moved.error.message };
+    if (moved.data.length === 0) {
+      const { error } = await ctx.supabase
+        .from("message_reads")
+        .insert({ user_id: ctx.userId, read_at });
+      // 23505: another tab made the row first, which is the outcome wanted.
+      if (error && error.code !== "23505")
+        return { ok: false, message: error.message };
+    }
   }
 
   // Was revalidatePath("/", "layout"), which the docs say "will purge the Client

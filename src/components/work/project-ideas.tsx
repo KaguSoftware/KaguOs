@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
 import { Lightbulb, MessageSquare, Plus } from "lucide-react";
 import { VoteControl } from "@/components/work/idea-bits";
+import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { Dropdown } from "@/components/ui/dropdown";
@@ -25,11 +26,12 @@ function netScore(idea: ProjectIdeaRow) {
 /**
  * Suggestions filed against ONE project — features, names, changes.
  *
- * Deliberately leaner than the company `IdeasPanel`: no status chips, no
- * sector/type filters, no promote progress bar. Those all belong to the
- * pipeline question "should this become a project?", which a project-scoped
- * idea never asks. What's left is the part that matters here — what did people
- * suggest, and which suggestions does the team actually want.
+ * Deliberately leaner than the company `IdeasPanel`: no status chips (only a
+ * badge on an archived idea, which also sinks to the bottom), no sector/type
+ * filters, no promote progress bar. Those all belong to the pipeline question
+ * "should this become a project?", which a project-scoped idea never asks.
+ * What's left is the part that matters here: what did people suggest, and which
+ * suggestions does the team actually want.
  */
 export function ProjectIdeas({
   projectId,
@@ -63,7 +65,10 @@ export function ProjectIdeas({
       default:
         rows.sort((a, b) => netScore(b) - netScore(a));
     }
-    return rows;
+    // Archived last, whatever the order above it (sort is stable).
+    return rows.sort(
+      (a, b) => Number(a.status === "archived") - Number(b.status === "archived")
+    );
   }, [ideas, q, sort]);
 
   const newHref = `/work/projects/${projectId}/ideas/new`;
@@ -146,6 +151,7 @@ export function ProjectIdeas({
                       )}
                     </p>
                   </div>
+                  {idea.status === "archived" && <Badge tone="faint">archived</Badge>}
                   <span className="flex shrink-0 items-center gap-1 text-xs text-faint">
                     <MessageSquare className="size-3.5" aria-hidden />
                     {idea.idea_comments[0]?.count ?? 0}

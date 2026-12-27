@@ -3,12 +3,12 @@ import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { requireSection } from "@/lib/data/session";
+import { canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
 import { MarkUrgentButton } from "@/components/assistant/mark-urgent-button";
-import { isAssistantOwner, markFor } from "@/lib/assistant/urgent";
+import { markFor } from "@/lib/assistant/urgent";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import {
@@ -38,8 +38,9 @@ export default async function IdeaPage({
 }) {
   const { id } = await params;
   const ctx = await requireSection("work");
+  const writable = canWrite(ctx, "work");
 
-  const [{ data: idea }, comments, votes, members] = await Promise.all([
+  const [{ data: idea }, comments, votes, members, urgentMark] = await Promise.all([
     // Gate the idea on the demo/real split — a real idea id is notFound in
     // showcase, so its real comments/votes never render in a client demo.
     selectOrThrow(
@@ -69,6 +70,8 @@ export default async function IdeaPage({
       "idea_votes"
     ),
     getMembersMap(ctx.supabase),
+    // Majed only: "Mark urgent" pushes to his phone when someone else changes the idea.
+    ctx.isAdmin && !ctx.showcase ? markFor("idea", id) : undefined,
   ]);
   if (!idea) notFound();
 
@@ -81,29 +84,33 @@ export default async function IdeaPage({
     | 1;
   const commentList = comments as IdeaComment[];
 
-  // Majed only: "Mark urgent" pushes to his phone when someone else changes the idea.
-  const urgentMark = ctx.isAdmin && !ctx.showcase && (await isAssistantOwner()) ? await markFor("idea", idea.id) : undefined;
+  // An idea filed inside a project lives in that project's list, not on Work.
+  const listHref = idea.project_id
+    ? `/work/projects/${idea.project_id}/ideas`
+    : "/work?tab=ideas";
 
   return (
     <>
       {/* Desktop only: on a phone `back` puts the chevron in the nav bar. */}
       <Link
-        href="/work?tab=ideas"
+        href={listHref}
         className="mb-4 inline-flex items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-muted hover:text-ink max-md:hidden"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
-        All ideas
+        {idea.project_id ? "Project ideas" : "All ideas"}
         <LinkPending />
       </Link>
       <PageHeader
         text
-        back="/work?tab=ideas"
+        back={listHref}
         title={idea.title}
         description={formatDate(idea.created_at)}
         action={
           <div className="flex flex-wrap items-center gap-2">
             {urgentMark !== undefined && <MarkUrgentButton entity="idea" entityId={idea.id} markId={urgentMark} />}
-            <VoteControl ideaId={idea.id} state={{ mine, up, down }} />
+            <fieldset disabled={!writable} className="min-w-0">
+              <VoteControl ideaId={idea.id} state={{ mine, up, down }} />
+            </fieldset>
           </div>
         }
       />
@@ -141,17 +148,21 @@ export default async function IdeaPage({
           title={idea.title}
           body={idea.body}
           canEdit={
+            writable &&
             idea.status !== "promoted" &&
             (ctx.isAdmin || idea.created_by === ctx.userId)
           }
         />
 
-        <IdeaActions
-          ideaId={idea.id}
-          title={idea.title}
-          status={idea.status as IdeaStatus}
-          canDelete={ctx.isAdmin || idea.created_by === ctx.userId}
-        />
+        {writable && (
+          <IdeaActions
+            ideaId={idea.id}
+            title={idea.title}
+            status={idea.status as IdeaStatus}
+            canPromote={!idea.project_id}
+            canDelete={ctx.isAdmin || idea.created_by === ctx.userId}
+          />
+        )}
 
         <Panel>
           <PanelHeader title={`Discussion (${commentList.length})`} />
@@ -181,12 +192,12 @@ export default async function IdeaPage({
                     {comment.body}
                   </p>
                 </div>
-                {(ctx.isAdmin || comment.created_by === ctx.userId) && (
+                {writable && (ctx.isAdmin || comment.created_by === ctx.userId) && (
                   <DeleteCommentButton commentId={comment.id} ideaId={idea.id} />
                 )}
               </div>
             ))}
-            <CommentForm ideaId={idea.id} />
+            {writable && <CommentForm ideaId={idea.id} />}
           </div>
         </Panel>
       </div>

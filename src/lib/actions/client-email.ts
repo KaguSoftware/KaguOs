@@ -1,5 +1,8 @@
 "use server";
 
+import { createHash } from "node:crypto";
+import { getIntakePack } from "@/lib/data/intake";
+import { getProjectMilestones } from "@/lib/data/portal";
 import { selectOrThrow } from "@/lib/data/query";
 import type { SessionContext } from "@/lib/data/session";
 import { guard, text } from "@/lib/actions/portal-write";
@@ -76,9 +79,11 @@ function report(sent: number, failed: number, skipped: boolean, error: string | 
     return { ok: false, message: error ?? "Nothing was sent." };
   }
   if (failed > 0) {
+    // Not ok, so the box keeps its note and its send id: pressing Send again
+    // then reaches only the people this one missed.
     return {
-      ok: true,
-      message: `Sent to ${sent}, but ${failed} failed: ${error}`,
+      ok: false,
+      message: `Sent to ${sent}, but ${failed} failed. Press Send again to retry only those. ${error}`,
     };
   }
   return { ok: true, message: `Sent to ${sent} ${sent === 1 ? "person" : "people"}.` };
@@ -108,9 +113,9 @@ async function open(projectId: string): Promise<Opened> {
     ctx.supabase
       .from("projects")
       .select("id, name, intake_pack")
-      // Real projects only. The guard has already refused a showcase SESSION,
-      // and this refuses a demo ROW reached from a normal one — two different
-      // holes, and mail is not the place to assume the first covers the second.
+      // Real projects only. The guard has already refused a showcase SESSION.
+      // This refuses a demo ROW reached from a normal one: two different holes.
+      // Mail is not the place to assume the first covers the second.
       .eq("id", projectId)
       .eq("is_demo", false)
       .maybeSingle(),
@@ -145,7 +150,9 @@ export async function sendClientEmail(
   projectId: string,
   rawKind: string,
   rawLocale: string,
-  rawNote: string
+  rawNote: string,
+  /** One id per send, repeated by the box when it retries that same send. */
+  sendId: string
 ): Promise<ActionResult> {
   const opened = await open(projectId);
   if (opened.stop) return opened.stop;
@@ -166,7 +173,39 @@ export async function sendClientEmail(
     };
   }
 
+  if (kind === "inputs") {
+    const pack = await getIntakePack(ctx, project.id, project.intake_pack);
+    if (pack.header?.submitted_at) {
+      return {
+        ok: false,
+        message: "They have already sent their input pack, so there is nothing to remind them about.",
+      };
+    }
+    if (pack.progress.done >= pack.progress.total) {
+      return {
+        ok: false,
+        message: "Everything required in the input pack is filled in, so there is nothing to remind them about.",
+      };
+    }
+  }
+
+  if (kind === "progress") {
+    const milestones = await getProjectMilestones(ctx, [project.id]);
+    if (!milestones.some((m) => m.visible_to_client && !m.parent_id)) {
+      return {
+        ok: false,
+        message: "The client can't see any phases yet, so there is no progress to tell them about. Publish one first.",
+      };
+    }
+  }
+
   const email = await buildClientEmail(ctx, project, kind, locale, note);
+
+  // The content is part of the key because Resend refuses a repeated key whose
+  // body changed, which would fail everyone if the numbers moved before a retry.
+  const content = createHash("sha256")
+    .update(JSON.stringify([email.subject, email.html, email.text]))
+    .digest("hex");
 
   const { sent, failed, skipped, error } = await sendEmails(
     recipients.map((recipient) => ({
@@ -175,6 +214,7 @@ export async function sendClientEmail(
       html: email.html,
       text: email.text,
       tag: CLIENT_EMAIL_TAGS[kind],
+      idempotencyKey: `${sendId.slice(0, 64)}:${recipient.userId}:${content}`,
     }))
   );
 

@@ -35,7 +35,7 @@ export default async function ClientsPage() {
     loadCategories(ctx.supabase),
     loadLatestRates(ctx.supabase),
     loadSchedules(ctx.supabase, null),
-    rowsOrThrow(ctx.supabase.from("projects").select("id, name"), "projects") as Promise<{ id: string; name: string }[]>,
+    rowsOrThrow(ctx.supabase.from("projects").select("id, name").eq("is_demo", ctx.showcase), "projects") as Promise<{ id: string; name: string }[]>,
   ]);
 
   // The client portal's schedules, named by project and, where a Finance

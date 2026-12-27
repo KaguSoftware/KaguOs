@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireFinance } from "@/lib/fin/access";
-import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
+import { allRowsOrThrow, rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { CreatePage } from "@/components/ui/create";
 import { PayInvoiceForm } from "@/components/finance/revenue/pay-invoice-form";
 import { loadAccounts } from "@/components/finance/revenue/data";
@@ -24,8 +24,14 @@ export default async function PayInvoicePage({ params }: { params: Promise<{ id:
 
   const [accounts, allocations, receiptRows] = await Promise.all([
     loadAccounts(ctx.supabase),
-    rowsOrThrow(
-      ctx.supabase.from("fin_invoice_payments").select("invoice_id, transaction_id, amount_minor").eq("status", "active"),
+    allRowsOrThrow(
+      (from, to) =>
+        ctx.supabase
+          .from("fin_invoice_payments")
+          .select("invoice_id, transaction_id, amount_minor", { count: "exact" })
+          .eq("status", "active")
+          .order("id")
+          .range(from, to),
       "fin_invoice_payments"
     ) as Promise<{ invoice_id: string; transaction_id: string; amount_minor: number }[]>,
     rowsOrThrow(

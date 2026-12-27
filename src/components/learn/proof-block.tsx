@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Check, FileText, Loader2, Paperclip, X } from "lucide-react";
 import { submitProof, withdrawProof } from "@/lib/actions/learn";
 import { createClient } from "@/lib/supabase/client";
-import { useAction } from "@/lib/use-action";
+import type { useAction } from "@/lib/use-action";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -43,6 +44,7 @@ export function ProofBlock({
   done,
   readOnly,
   more,
+  run,
   onSubmitted,
   onWithdrawn,
 }: {
@@ -59,10 +61,12 @@ export function ProofBlock({
   readOnly: boolean;
   /** The page's shared open-set — the brief and the conditions live in it. */
   more: Disclosures;
+  /** The page's own runner, so it knows a hand-in's tick is still being saved. */
+  run: ReturnType<typeof useAction>["run"];
   onSubmitted: () => void;
   onWithdrawn: () => void;
 }) {
-  const { run, toast } = useAction();
+  const toast = useToast();
   const [body, setBody] = useState(submission?.body ?? "");
   const [file, setFile] = useState<File | null>(null);
   // The box is closed until asked for, whether or not you've handed in: an
@@ -72,12 +76,14 @@ export function ProofBlock({
 
   // Adopted during render, not in an effect (same rule as the board): an effect
   // would commit the stale draft first and flash the old text back for a frame.
-  const [seen, setSeen] = useState(submission);
-  if (seen !== submission) {
-    setSeen(submission);
+  // Compared by version, because every page refresh brings a new object for the
+  // same row, and never while the box is open: that draft is unsaved work.
+  const version = submission ? `${submission.id}:${submission.updated_at}` : null;
+  const [seen, setSeen] = useState(version);
+  if (seen !== version && !editing) {
+    setSeen(version);
     setBody(submission?.body ?? "");
     setFile(null);
-    setEditing(false);
   }
 
   const title = goal?.title ?? stage?.proof ?? "Proof";
@@ -279,7 +285,9 @@ export function ProofBlock({
                 <span className="text-xs text-faint">
                   {submission
                     ? "Handing in again puts it back in review."
-                    : "This clears the stage."}
+                    : goal
+                      ? "This clears the stage."
+                      : "The stage clears once its goals are ticked."}
                   {/* Keyboard hint: pointless on a phone, where there's no ⌘. */}
                   {!submission && <span className="touch:hidden"> ⌘↵ to send.</span>}
                 </span>

@@ -1,9 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { blockIfReadOnly, requireSection } from "@/lib/data/session";
 import { notifyUser } from "@/lib/actions/notify";
-import { nextPostStatus } from "@/lib/posts";
+import { cleanUrl, nextPostStatus } from "@/lib/posts";
 import { todayInIstanbul } from "@/lib/utils";
 import type { ActionResult } from "@/lib/actions/account";
 import type { CampaignStatus, PostStatus } from "@/lib/types";
@@ -14,12 +14,6 @@ const CHANNELS = [
   "instagram", "linkedin", "x", "tiktok", "youtube",
   "google-ads", "meta-ads", "email", "seo", "website", "other",
 ];
-
-function cleanUrl(value: FormDataEntryValue | null): string | null {
-  const url = String(value ?? "").trim();
-  if (!url) return null;
-  return /^https?:\/\//.test(url) ? url : `https://${url}`;
-}
 
 function text(value: FormDataEntryValue | null, max: number): string | null {
   return String(value ?? "").trim().slice(0, max) || null;
@@ -165,6 +159,7 @@ export async function advancePost(
     .maybeSingle();
   if (error) return { ok: false, message: error.message };
   if (!data) {
+    refresh();
     return { ok: false, message: "Someone else moved this one — refreshing." };
   }
 
@@ -201,7 +196,7 @@ export async function updatePost(
 
   const { data, error } = await ctx.supabase
     .from("marketing_posts")
-    .update(patch)
+    .update(patch.url === undefined ? patch : { ...patch, url: cleanUrl(patch.url) })
     .eq("id", postId)
     .select("client_id")
     .maybeSingle();

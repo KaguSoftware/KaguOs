@@ -20,6 +20,7 @@ import {
   saveIntakeRow,
   submitIntake,
 } from "@/lib/actions/intake";
+import type { ActionResult } from "@/lib/actions/account";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { DatePicker, type DatePickerLabels } from "@/components/ui/date-picker";
@@ -452,6 +453,12 @@ export function IntakeForm({
   // Three states, because "did that save?" is the one question a form without a
   // Save button has to answer without being asked.
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  /**
+   * Answer keys and row ids whose last save failed. Their text is on screen and
+   * counted by the meter but NOT in the database, so it is said in the header
+   * and sent again on the next blur, on "Try again" and before Send.
+   */
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
   /** `pack.sections.length` is the review step — one past the last section. */
   const [step, setStep] = useState(0);
   const topRef = useRef<HTMLDivElement>(null);
@@ -504,7 +511,63 @@ export function IntakeForm({
     topRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
   }, []);
 
-  function persist(fn: () => Promise<{ ok: boolean; message: string } | null>) {
+  function markUnsaved(id: string, failed: boolean) {
+    setUnsaved((prev) => {
+      if (prev.has(id) === failed) return prev;
+      const next = new Set(prev);
+      if (failed) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /** Does this card hold anything that is only on this screen? */
+  function cardUnsaved(cardKey: string) {
+    // An answer key is its card's key plus one dot-free segment.
+    return [...unsaved].some(
+      (id) =>
+        (rows.find((r) => r.id === id)?.table_key ??
+          id.slice(0, id.lastIndexOf("."))) === tableKey(pack.key, cardKey)
+    );
+  }
+
+  /** One save, remembered under its answer key or row id until it lands. */
+  async function tracked(id: string, save: () => Promise<ActionResult>) {
+    let saved = false;
+    try {
+      const result = await save();
+      saved = Boolean(result?.ok);
+      return result;
+    } finally {
+      markUnsaved(id, !saved);
+    }
+  }
+
+  /**
+   * Send every failed save again; the first failure, or ok.
+   *
+   * All dispatched at once rather than in an await loop: server actions run in
+   * the order they were called, so anything typed after this lands after it
+   * instead of being overwritten by the older value.
+   */
+  async function resendUnsaved(): Promise<ActionResult> {
+    const done: ActionResult = { ok: true, message: "" };
+    const results = await Promise.all(
+      [...unsaved].map((id) => {
+        const row = rows.find((r) => r.id === id);
+        if (row)
+          return tracked(id, () =>
+            saveIntakeRow(projectId, id, row.table_key, row.data)
+          );
+        // Neither a row nor an answer: a line whose removal is in flight.
+        if (!(id in answers)) return done;
+        return tracked(id, () => saveIntakeAnswer(projectId, id, answers[id]));
+      })
+    );
+    return results.find((result) => !result?.ok) ?? done;
+  }
+
+  function persist(fn: () => Promise<ActionResult>) {
     setSaveState("saving");
     run(fn, {
       onSuccess: () => setSaveState("saved"),
@@ -519,13 +582,15 @@ export function IntakeForm({
   function setAnswer(cardKey: string, fieldKey: string, value: string) {
     const key = answerKey(pack.key, cardKey, fieldKey);
     setAnswers((prev) => ({ ...prev, [key]: value }));
-    persist(() => saveIntakeAnswer(projectId, key, value));
+    persist(() => tracked(key, () => saveIntakeAnswer(projectId, key, value)));
   }
 
   function setCell(row: IntakeRow, column: IntakeColumn, value: string) {
     const next = { ...row.data, [column.key]: value };
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, data: next } : r)));
-    persist(() => saveIntakeRow(projectId, row.id, row.table_key, next));
+    persist(() =>
+      tracked(row.id, () => saveIntakeRow(projectId, row.id, row.table_key, next))
+    );
   }
 
   /**
@@ -559,7 +624,10 @@ export function IntakeForm({
     setRows((prev) => prev.filter((r) => r.id !== row.id));
     setSaveState("saving");
     run(() => deleteIntakeRow(projectId, row.id), {
-      onSuccess: () => setSaveState("saved"),
+      onSuccess: () => {
+        setSaveState("saved");
+        markUnsaved(row.id, false);
+      },
       // Put the line back where it was, not on the end: a price list that
       // reshuffles itself because a delete failed is worse than the failure.
       rollback: () => {
@@ -621,7 +689,7 @@ export function IntakeForm({
             dir={field.rtl ? "rtl" : undefined}
             className="min-h-28 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]"
             onBlur={(event) => {
-              if (event.target.value !== value)
+              if (event.target.value !== value || unsaved.has(key))
                 setAnswer(card.key, field.key, event.target.value);
             }}
           />
@@ -654,11 +722,10 @@ export function IntakeForm({
               // filled in on, and it matches the chips beside it. 16px on
               // touch so iOS doesn't zoom into the field.
               "h-11 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]",
-              field.kind === "number" && "font-mono tabular-nums",
-              field.rtl && "text-end"
+              field.kind === "number" && "font-mono tabular-nums"
             )}
             onBlur={(event) => {
-              if (event.target.value !== value)
+              if (event.target.value !== value || unsaved.has(key))
                 setAnswer(card.key, field.key, event.target.value);
             }}
           />
@@ -720,7 +787,8 @@ export function IntakeForm({
             dir={column.rtl ? "rtl" : undefined}
             className="min-h-20 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]"
             onBlur={(event) => {
-              if (event.target.value !== cell) setCell(row, column, event.target.value);
+              if (event.target.value !== cell || unsaved.has(row.id))
+                setCell(row, column, event.target.value);
             }}
           />
         ) : (
@@ -737,11 +805,11 @@ export function IntakeForm({
             dir={column.rtl ? "rtl" : undefined}
             className={cn(
               "h-11 text-[calc(15px*var(--text-scale,1))] touch:text-[calc(16px*var(--text-scale,1))]",
-              column.kind === "number" && "font-mono tabular-nums",
-              column.rtl && "text-end"
+              column.kind === "number" && "font-mono tabular-nums"
             )}
             onBlur={(event) => {
-              if (event.target.value !== cell) setCell(row, column, event.target.value);
+              if (event.target.value !== cell || unsaved.has(row.id))
+                setCell(row, column, event.target.value);
             }}
           />
         )}
@@ -842,6 +910,9 @@ export function IntakeForm({
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <span className="font-mono text-[calc(12px*var(--text-scale,1))] tracking-wider text-faint">
                         {String(index + 1).padStart(2, "0")}
+                        {unsaved.has(row.id) && (
+                          <span className="ms-2 text-danger">{t.notSaved}</span>
+                        )}
                       </span>
                       <RemoveLine
                         label={t.removeLineAria(index + 1, title)}
@@ -959,6 +1030,18 @@ export function IntakeForm({
               <>
                 <Loader2 className="size-3 animate-spin" aria-hidden />
                 {t.saving}
+              </>
+            ) : unsaved.size > 0 ? (
+              <>
+                <TriangleAlert className="size-3 shrink-0 text-danger" aria-hidden />
+                <span className="text-danger">{t.notSaved}</span>
+                <button
+                  type="button"
+                  onClick={() => persist(resendUnsaved)}
+                  className="chrome pressable relative text-ink underline underline-offset-2 touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3.5 touch:after:content-['']"
+                >
+                  {t.errorRetry}
+                </button>
               </>
             ) : saveState === "saved" ? (
               <>
@@ -1164,7 +1247,12 @@ export function IntakeForm({
         <Panel className="p-5">
           <div className="grid gap-6">
             {DUE_ORDER.map((due) => {
-              const group = checks.filter((check) => check.due === due);
+              const group = checks
+                .filter((check) => check.due === due)
+                .map((check) => {
+                  const lost = cardUnsaved(check.cardKey);
+                  return { ...check, lost, ok: check.ok && !lost };
+                });
               if (group.length === 0) return null;
               return (
                 <div key={due}>
@@ -1212,6 +1300,11 @@ export function IntakeForm({
                             <span className="text-[calc(13px*var(--text-scale,1))] text-faint">
                               {" · "}
                               {t.optionalIfApplies}
+                            </span>
+                          )}
+                          {check.lost && (
+                            <span className="block text-[calc(13px*var(--text-scale,1))] text-danger">
+                              {t.notSaved}
                             </span>
                           )}
                           {/* The amber flag note. `noteAr` is a slot no pack
@@ -1281,7 +1374,12 @@ export function IntakeForm({
                   disabled={pending}
                   onClick={() => {
                     const now = new Date().toISOString();
-                    run(() => submitIntake(projectId), {
+                    // Never send a pack whose answers are only on this screen.
+                    const send = async () => {
+                      const resent = await resendUnsaved();
+                      return resent?.ok ? submitIntake(projectId) : resent;
+                    };
+                    run(send, {
                       success: t.toastSent,
                       optimistic: () => setSentAt(now),
                       rollback: () => setSentAt(null),

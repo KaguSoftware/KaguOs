@@ -91,6 +91,9 @@ begin
 end
 $do$;
 
+-- The 0065 policy reads this column, so it goes first (a from-scratch replay fails otherwise;
+-- the new policy is created below).
+drop policy if exists pinboard_notes_select on public.pinboard_notes;
 alter table public.pinboard_notes drop column if exists audiences;
 
 -- ---------------------------------------------------------------------------

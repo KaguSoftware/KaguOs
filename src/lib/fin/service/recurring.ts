@@ -1,5 +1,6 @@
 import { fromGross } from "../kdv";
-import { nextOccurrence, occurrencesBetween } from "../recurring";
+import { isoAddDays } from "../fx";
+import { anchorDayFor, nextOccurrence, occurrencesBetween } from "../recurring";
 import {
   endRecurringRuleSchema,
   updateRecurringRuleSchema,
@@ -96,6 +97,10 @@ export async function updateRecurringRule(
     if (v === undefined) continue;
     if ((rule as Record<string, unknown>)[k] !== v) patch[k] = v;
   }
+  if (patch.next_date && fields.anchor_day === undefined) {
+    const anchor = anchorDayFor(patch.next_date as string, rule.anchor_day);
+    if (anchor !== rule.anchor_day) patch.anchor_day = anchor;
+  }
   // interval_months always follows the interval: 1 for monthly, 12 for yearly, given for custom.
   const interval = fields.interval ?? rule.interval;
   const implied = interval === "monthly" ? 1 : interval === "yearly" ? 12 : null;
@@ -181,6 +186,21 @@ export async function endRecurringRule(
     confirm,
     warnings,
   );
+}
+
+/**
+ * What turning a stopped rule back on writes: a next_date left behind while it
+ * was off moves to the first occurrence from today on, so the months it was
+ * stopped are never charged. null when its end date leaves no occurrence.
+ */
+export function reactivationPatch(rule: FinRecurringRule, today: string): Record<string, unknown> | null {
+  const next = nextOccurrence(rule, isoAddDays(today, -1));
+  if (!next) return null;
+  return {
+    active: true,
+    next_date: next,
+    anchor_day: rule.anchor_day ?? Number(rule.next_date.slice(8, 10)),
+  };
 }
 
 export type MaterializeResult = {

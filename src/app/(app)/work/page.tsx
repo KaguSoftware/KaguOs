@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Plus } from "lucide-react";
-import { requireSection } from "@/lib/data/session";
+import { canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { rowsOrThrow } from "@/lib/data/query";
 import { NavAction } from "@/components/shell/page-header";
@@ -14,6 +14,7 @@ export const metadata: Metadata = { title: "Work" };
 
 export default async function WorkPage() {
   const ctx = await requireSection("work");
+  const writable = canWrite(ctx, "work");
 
   const [projects, ideas, members] = await Promise.all([
     rowsOrThrow(
@@ -64,7 +65,7 @@ export default async function WorkPage() {
             label: "Projects",
             // A NavAction is the same small primary button on desktop, and a
             // 44px "+" in the nav bar on a phone.
-            actions: (
+            actions: writable && (
               <NavAction href="/work/projects/new" label="New project" icon={<Plus />} />
             ),
             content: (
@@ -78,7 +79,7 @@ export default async function WorkPage() {
           {
             key: "ideas",
             label: "Ideas",
-            actions: (
+            actions: writable && (
               <NavAction href="/work/ideas/new" label="New idea" icon={<Plus />} />
             ),
             content: (

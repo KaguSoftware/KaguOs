@@ -41,9 +41,10 @@ export function ForecastPanel({
       <ForecastChart
         data={forecast.map((m) => ({
           label: monthLabel(m.month),
-          best: m.endCash.best,
-          expected: m.endCash.expected,
-          worst: m.endCash.worst,
+          // The chart plots lira; the forecast is in kuruş.
+          best: m.endCash.best / 100,
+          expected: m.endCash.expected / 100,
+          worst: m.endCash.worst / 100,
         }))}
       />
       <div className="overflow-x-auto px-4 pb-4">

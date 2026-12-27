@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { advancePost } from "@/lib/actions/marketing";
 import { useAction } from "@/lib/use-action";
+import { useServerValue } from "@/lib/use-server-value";
 import { Badge } from "@/components/ui/badge";
 import {
+  cleanUrl,
   nextPostStatus,
   POST_ADVANCE_LABEL,
   POST_STATUS_LABELS,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/posts";
 import { CHANNEL_OPTIONS, optionLabel } from "@/lib/options";
 import { cn, formatDate, todayInIstanbul } from "@/lib/utils";
-import type { MarketingPost, MembersMap, PostStatus } from "@/lib/types";
+import type { MarketingPost, MembersMap } from "@/lib/types";
 
 /**
  * One post, as a row. Used by the client board, the schedule and the overview
@@ -41,7 +42,7 @@ export function PostCard({
   showStatus?: boolean;
 }) {
   const { pending, run } = useAction();
-  const [status, setStatus] = useState<PostStatus>(post.status);
+  const [status, lead, drop] = useServerValue(post.status);
   const next = nextPostStatus(status);
 
   const owner = post.owner_id ? members[post.owner_id] : null;
@@ -80,7 +81,8 @@ export function PostCard({
         )}
         {post.url && (
           <a
-            href={post.url}
+            // Links saved before the scheme was added on save still lack one.
+            href={cleanUrl(post.url) ?? undefined}
             target="_blank"
             rel="noreferrer"
             className="pressable relative inline-flex items-center gap-1 text-muted hover:text-ink touch:after:absolute touch:after:-inset-y-3 touch:after:inset-x-0 touch:after:content-['']"
@@ -96,13 +98,12 @@ export function PostCard({
           <button
             type="button"
             disabled={pending}
-            onClick={() => {
-              const was = status;
-              run(() => advancePost(post.id, was), {
-                optimistic: () => setStatus(next),
-                rollback: () => setStatus(was),
-              });
-            }}
+            onClick={() =>
+              run(() => advancePost(post.id, status), {
+                optimistic: () => lead(next),
+                rollback: drop,
+              })
+            }
             className={cn(
               "chrome pressable inline-flex h-7 items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[calc(13px*var(--text-scale,1))] text-muted touch:h-11 touch:px-4",
               "transition-[color,background-color,border-color,transform] duration-150 ease-mac",

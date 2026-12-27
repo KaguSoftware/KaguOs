@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowBigDown, ArrowBigUp, Loader2, Pencil, Trash2 } from "lucide-react";
 import {
@@ -15,6 +15,7 @@ import {
 import { Button, ConfirmButton, SubmitButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useAction } from "@/lib/use-action";
+import { useFormAction } from "@/lib/use-form-action";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { usePendingPush } from "@/components/shell/route-progress";
@@ -77,6 +78,8 @@ export function VoteControl({
       if (result?.promotedProjectId) {
         toast.success("Voted in. Opening the new project.");
         push(`/work/projects/${result.promotedProjectId}`);
+      } else if (result?.promoteError) {
+        toast.error(`Your vote is in, but the project couldn't be created: ${result.promoteError}`);
       }
     });
   }
@@ -174,7 +177,7 @@ export function PromoteProgress({
             Blocked: {down} {down === 1 ? "veto" : "vetoes"}
           </span>
         ) : up >= required ? (
-          <span className="font-medium text-primary-dim">Unanimous, promoting…</span>
+          <span className="font-medium text-primary-dim">Unanimous</span>
         ) : (
           <span className="text-faint">
             <span className="font-mono tabular-nums text-muted">
@@ -293,12 +296,15 @@ export function IdeaActions({
   ideaId,
   title,
   status,
+  canPromote,
   canDelete,
 }: {
   ideaId: string;
   /** Names the idea in the phone's delete confirm. */
   title: string;
   status: "open" | "promoted" | "archived" | "rejected";
+  /** False for an idea filed inside a project: it can't become one of its own. */
+  canPromote: boolean;
   canDelete: boolean;
 }) {
   const { pending, run } = useAction();
@@ -308,14 +314,16 @@ export function IdeaActions({
       {pending && <Loader2 className="size-3.5 animate-spin text-faint" aria-hidden />}
       {status === "open" && (
         <>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={pending}
-            onClick={() => run(() => promoteIdea(ideaId))}
-          >
-            Promote to project
-          </Button>
+          {canPromote && (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={pending}
+              onClick={() => run(() => promoteIdea(ideaId))}
+            >
+              Promote to project
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -358,15 +366,10 @@ export function IdeaActions({
 }
 
 export function CommentForm({ ideaId }: { ideaId: string }) {
-  const [result, action] = useActionState(addComment, null);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (result?.ok) formRef.current?.reset();
-  }, [result]);
+  const [result, form] = useFormAction(addComment);
 
   return (
-    <form ref={formRef} action={action} className="flex items-start gap-2">
+    <form {...form} className="flex items-start gap-2">
       <input type="hidden" name="idea_id" value={ideaId} />
       {/* Return inserts a newline; the button posts (same on touch). */}
       <Textarea

@@ -17,7 +17,12 @@ import {
   createProjectLink,
 } from "@/lib/actions/client-portal";
 import { createPaymentPlan } from "@/lib/actions/payment-plans";
-import { cleanCustomSchedule, layOutSchedule, MAX_PAYMENTS } from "@/lib/payments";
+import {
+  cleanCustomSchedule,
+  layOutSchedule,
+  MAX_PAYMENTS,
+  paymentCount,
+} from "@/lib/payments";
 import {
   INVOICE_CURRENCIES,
   INVOICE_STATUSES,
@@ -329,8 +334,9 @@ function CustomSchedule({
     const next = rows.map((row) => (row.key === key ? { ...row, ...patch } : row));
     const last = next[next.length - 1];
     // Typing into the trailing blank grows the list, so the next row is always
-    // there without anybody asking for it.
-    if (last && (last.amount !== "" || last.due_on !== "" || last.label !== "")) {
+    // there without anybody asking for it. Its guessed date doesn't count as
+    // filled in, or every keystroke above it would add another row.
+    if (last.key === key || last.amount !== "" || last.label !== "") {
       const guess = last.due_on ? addMonths(last.due_on, 1) : "";
       next.push({ key: last.key + 1, label: "", amount: "", due_on: guess });
     }
@@ -421,10 +427,13 @@ export function NewPaymentPlanForm({
   const push = usePendingPush();
   const back = `/work/projects/${projectId}/client`;
 
+  // The generator's fields unmount while "Custom dates" is chosen, so each is
+  // seeded from this state: coming back shows, and sends, what the preview uses.
   const [kind, setKind] = useState<PaymentPlanKind>("installments");
   const [cadence, setCadence] = useState<PaymentCadence>("monthly");
   const [currency, setCurrency] = useState("USD");
   const [startsOn, setStartsOn] = useState(today);
+  const [endsOn, setEndsOn] = useState("");
   const [count, setCount] = useState("3");
   const [each, setEach] = useState("");
   const [total, setTotal] = useState("");
@@ -443,11 +452,17 @@ export function NewPaymentPlanForm({
         : layOutSchedule({
             startsOn: startsOn || today,
             cadence,
-            count: Math.max(0, Math.min(Number(count) || 0, MAX_PAYMENTS)),
+            count: paymentCount({
+              count,
+              startsOn: startsOn || today,
+              endsOn: endsOn || null,
+              cadence,
+              kind,
+            }),
             each: Number(each) > 0 ? Number(each) : null,
             total: Number(total) > 0 ? Number(total) : null,
           }),
-    [custom, rows, startsOn, today, cadence, count, each, total]
+    [custom, kind, rows, startsOn, endsOn, today, cadence, count, each, total]
   );
   const scheduled = schedule.reduce((sum, row) => sum + row.amount, 0);
 
@@ -517,6 +532,7 @@ export function NewPaymentPlanForm({
               <NumberInput
                 id="pp-each"
                 name="amount_each"
+                defaultValue={each}
                 onValueChange={setEach}
                 suffix={currency}
               />
@@ -529,6 +545,7 @@ export function NewPaymentPlanForm({
               <NumberInput
                 id="pp-total"
                 name="total_amount"
+                defaultValue={total}
                 onValueChange={setTotal}
                 suffix={currency}
               />
@@ -564,7 +581,7 @@ export function NewPaymentPlanForm({
             <DatePicker
               id="pp-starts"
               name="starts_on"
-              defaultValue={today}
+              defaultValue={startsOn}
               onChange={setStartsOn}
             />
           </Field>
@@ -576,9 +593,11 @@ export function NewPaymentPlanForm({
             <NumberInput
               id="pp-count"
               name="count"
-              defaultValue="3"
+              defaultValue={count}
               decimals={0}
               onValueChange={setCount}
+              // Leaving the field rounds it, and the rounded number is what is sent.
+              onCommit={setCount}
             />
           </Field>
           <Field
@@ -586,7 +605,12 @@ export function NewPaymentPlanForm({
             htmlFor="pp-ends"
             hint="Optional, and shown to the client. Blank = open-ended."
           >
-            <DatePicker id="pp-ends" name="ends_on" />
+            <DatePicker
+              id="pp-ends"
+              name="ends_on"
+              defaultValue={endsOn}
+              onChange={setEndsOn}
+            />
           </Field>
         </div>
       )}

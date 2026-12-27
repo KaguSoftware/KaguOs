@@ -4,19 +4,18 @@ import { canAccess, canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { allRowsOrThrow, rowsOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
-import { LiveRefresh } from "@/components/shell/live-refresh";
 import { TestingBoard } from "@/components/testing/board";
 import { AddChecksAction } from "@/components/testing/add-checks-action";
-import type { TestCase, TestResult, TestResultImage } from "@/lib/types";
+import { CASE_COLUMNS, type CaseSummary } from "@/components/testing/cases";
 
 export const metadata: Metadata = { title: "Testing" };
 
 export default async function TestingPage() {
   const ctx = await requireSection("testing");
 
-  // Everything in one wave, grouped per case in the client — same one-trip
-  // rule the Debug board follows for its images and notes.
-  const [projects, cases, results, images, members] = await Promise.all([
+  // The list only: a check's text, history and screenshots load when its row is
+  // opened (useCaseDetail), or every refresh would carry all of them.
+  const [projects, cases, members] = await Promise.all([
     rowsOrThrow(
       ctx.supabase
         .from("projects")
@@ -25,13 +24,13 @@ export default async function TestingPage() {
         .order("name"),
       "projects"
     ),
-    // Paged: one project's list can be thousands of checks, and its history
-    // more, past the 1000 rows one response holds (see allRowsOrThrow).
+    // Paged: one project's list can be thousands of checks, past the 1000 rows
+    // one response holds (see allRowsOrThrow).
     allRowsOrThrow(
       (from, to) =>
         ctx.supabase
           .from("test_cases")
-          .select("*", { count: "exact" })
+          .select(CASE_COLUMNS, { count: "exact" })
           .eq("is_demo", ctx.showcase)
           .order("position", { ascending: true })
           .order("created_at", { ascending: true })
@@ -39,34 +38,11 @@ export default async function TestingPage() {
           .range(from, to),
       "test_cases"
     ),
-    allRowsOrThrow(
-      (from, to) =>
-        ctx.supabase
-          .from("test_results")
-          .select("*", { count: "exact" })
-          .eq("is_demo", ctx.showcase)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, to),
-      "test_results"
-    ),
-    allRowsOrThrow(
-      (from, to) =>
-        ctx.supabase
-          .from("test_result_images")
-          .select("*", { count: "exact" })
-          .eq("is_demo", ctx.showcase)
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to),
-      "test_result_images"
-    ),
     getMembersMap(ctx.supabase),
   ]);
 
   return (
     <>
-      <LiveRefresh tables={["test_cases", "test_results"]} />
       <PageHeader
         title="Kagu Testing"
         description="What's been checked, what works, what doesn't."
@@ -79,14 +55,13 @@ export default async function TestingPage() {
       <Suspense>
         <TestingBoard
           projects={projects}
-          cases={cases as TestCase[]}
-          results={results as TestResult[]}
-          images={images as TestResultImage[]}
+          initialCases={cases as CaseSummary[]}
           members={members}
           canEdit={canWrite(ctx, "testing")}
           canSeeDebug={canAccess(ctx, "debug")}
           meId={ctx.userId}
           isAdmin={ctx.isAdmin}
+          showcase={ctx.showcase}
         />
       </Suspense>
     </>

@@ -10,9 +10,11 @@
  *  - deals in open stages (lead, proposal, negotiation): each payment_schedule
  *    entry, or, with no schedule, amount_minor at expected_close_date. Dates
  *    before today land in month 0; no date / no amount = skipped.
- *  - recurring rules with direction 'in' (every scenario, 100%).
+ *  - recurring rules and pending rows with direction 'in' (every scenario, 100%).
  * Outflows
- *  - recurring rules with direction 'out'.
+ *  - recurring rules and pending rows with direction 'out'.
+ * A pending row is a charge that fell due but is not confirmed yet: its rule has
+ * already moved on and no balance counts it. Past-dated ones land in month 0.
  *
  * Scenarios
  *  - expected: invoices 100%; deals x probability%; recurring 100%.
@@ -26,7 +28,7 @@ import { applyBp, convertMinor } from "./money";
 import type { OpenInvoice } from "./aging";
 import { addMonths, daysBetween, monthEnd, monthOf, monthStart } from "./readutil";
 import { occurrencesBetween } from "./recurring";
-import type { DealStage, FinDeal, FinRecurringRule } from "./types";
+import type { DealStage, FinDeal, FinRecurringRule, FinTransaction } from "./types";
 
 export type Scenario = { best: number; expected: number; worst: number };
 export type ForecastMonth = { month: string; inMinor: Scenario; outMinor: Scenario; endCash: Scenario };
@@ -40,6 +42,8 @@ type Inputs = {
   months: number;
   startingCashMinor: number;
   recurring: FinRecurringRule[];
+  /** Ledger rows awaiting confirmation (status 'pending'). */
+  pending?: FinTransaction[];
   openInvoices: OpenInvoice[];
   deals: FinDeal[];
   latestRates?: Record<string, string>;
@@ -106,6 +110,14 @@ export function buildForecast(i: Inputs): ForecastMonth[] {
       if (rule.direction === "in") add(inflow, k, total, total, total);
       else add(outflow, k, total, total, applyBp(total, WORST_OUTFLOW_BUFFER_BP));
     }
+  }
+
+  for (const t of i.pending ?? []) {
+    const k = slot(t.occurred_on);
+    if (k == null || n === 0 || t.direction === "transfer") continue;
+    const v = t.amount_try_minor ?? toTry(t.amount_minor, t.currency, rates);
+    if (t.direction === "in") add(inflow, k, v, v, v);
+    else add(outflow, k, v, v, applyBp(v, WORST_OUTFLOW_BUFFER_BP));
   }
 
   const cash: Scenario = { best: i.startingCashMinor, expected: i.startingCashMinor, worst: i.startingCashMinor };

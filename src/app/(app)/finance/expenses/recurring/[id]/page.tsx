@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireFinance } from "@/lib/fin/access";
 import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
-import { ReviewFlagBanner, type ReviewFlagView } from "@/components/finance/shell/review-flags";
+import { ReviewFlagBanner } from "@/components/finance/shell/review-flags";
+import type { ReviewFlagView } from "@/components/finance/shell/review-flag-titles";
 import { CreatePage } from "@/components/ui/create";
 import { RecurringRuleForm, RuleStatusBar } from "@/components/finance/revenue/recurring-form";
 import {
@@ -48,7 +49,9 @@ export default async function EditRecurringRulePage({ params }: { params: Promis
         ))}
         <RuleStatusBar rule={rule} />
       </div>
+      {/* Reactivating can move the next date: remount so the form doesn't save the old one back. */}
       <RecurringRuleForm
+        key={String(rule.active)}
         rule={rule}
         accounts={accounts}
         categories={categories}

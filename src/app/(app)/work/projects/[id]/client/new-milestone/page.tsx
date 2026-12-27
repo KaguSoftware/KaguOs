@@ -42,7 +42,12 @@ export default async function NewMilestonePage({
       "project"
     ),
     rowsOrThrow(
-      ctx.supabase.from("project_milestones").select("weight").eq("project_id", id),
+      // Phases only: a sub-phase's weight is a share of its parent (0078).
+      ctx.supabase
+        .from("project_milestones")
+        .select("weight")
+        .eq("project_id", id)
+        .is("parent_id", null),
       "project_milestones"
     ),
   ]);

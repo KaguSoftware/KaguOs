@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { Sheet, labelTextFor, sheetRowClass } from "@/components/ui/sheet";
 import { haptic } from "@/lib/native-bridge";
+import { usePopoverDismiss } from "@/lib/use-popover-dismiss";
 import { usePopoverSide } from "@/lib/use-popover-side";
 import { useIsTouch } from "@/lib/use-touch";
 import { buttonClasses, cn } from "@/lib/utils";
@@ -65,9 +66,11 @@ export function Dropdown({
   );
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
+  const valueId = useId();
   const touch = useIsTouch();
   const [sheetTitle, setSheetTitle] = useState<string>();
   // Open upward when the trigger is near the bottom of the window — otherwise
@@ -89,23 +92,9 @@ export function Dropdown({
   }, [options, query]);
 
   const selected = options.find((o) => o.value === value);
+  const activeId = filtered[active] ? `${listboxId}-${active}` : undefined;
 
-  // Outside press closes the popover only: the sheet portals out of rootRef
-  // (every touch inside it would count as "outside") and has its own backdrop.
-  useEffect(() => {
-    if (!open || touch) return;
-    function onPointerDown(event: MouseEvent | TouchEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("touchstart", onPointerDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("touchstart", onPointerDown);
-    };
-  }, [open, touch]);
+  usePopoverDismiss(open && !touch, rootRef, triggerRef, () => setOpen(false));
 
   // Keep the highlighted row visible, scrolling the list only: scrollIntoView
   // would also scroll the page when the popover hangs past the fold.
@@ -116,13 +105,19 @@ export function Dropdown({
     }
   }, [open, active, touch]);
 
-  // Focusing the search box is a DOM side-effect, so it stays in an effect —
+  // Focus the filter box, or the list itself when there is none: screen readers
+  // follow the highlighted option only on the element that has focus.
+  // Focusing is a DOM side-effect, so it stays in an effect —
   // but the state resets (query/active) happen in setOpenState below, NOT here,
   // to avoid a setState-in-effect cascade (react-hooks/set-state-in-effect).
   // Desktop only: on touch, focus would raise the keyboard uninvited.
   useEffect(() => {
-    if (open && searchable && !touch) {
-      requestAnimationFrame(() => searchRef.current?.focus());
+    if (open && !touch) {
+      requestAnimationFrame(() =>
+        searchable
+          ? searchRef.current?.focus()
+          : listRef.current?.focus({ preventScroll: true })
+      );
     }
   }, [open, searchable, touch]);
 
@@ -147,6 +142,9 @@ export function Dropdown({
   }
 
   function select(option: DropdownOption) {
+    // Before onChange, which may move focus on purpose. (The sheet hands focus
+    // back itself.)
+    if (!touch) triggerRef.current?.focus({ preventScroll: true });
     setInternal(option.value);
     onChange?.(option.value);
     setOpen(false);
@@ -169,6 +167,8 @@ export function Dropdown({
         // menu when we're not searching (otherwise you can't type a space).
         if (!searchable || !open) {
           event.preventDefault();
+          // The list has focus while open, and is about to unmount.
+          if (open) triggerRef.current?.focus({ preventScroll: true });
           setOpenState(!open);
         }
         break;
@@ -193,13 +193,10 @@ export function Dropdown({
           setActive(filtered.length - 1);
         }
         break;
-      case "Escape":
-        if (open) {
-          event.preventDefault();
-          setOpen(false);
-        }
-        break;
       case "Tab":
+        // From the trigger, so Tab goes on to the next field: what has focus
+        // now is about to unmount.
+        if (open) triggerRef.current?.focus({ preventScroll: true });
         setOpen(false);
         break;
     }
@@ -209,6 +206,7 @@ export function Dropdown({
     <div ref={rootRef} className={cn("relative", className)} onKeyDown={onKeyDown}>
       {name && <input type="hidden" name={name} value={value} />}
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         disabled={disabled}
@@ -216,6 +214,9 @@ export function Dropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
+        // The field's <label> replaces this button's text as its name, so the
+        // chosen value has to be read out separately.
+        aria-describedby={id ? valueId : undefined}
         className={cn(
           "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-raised px-3 text-left text-sm transition-colors duration-150",
           "hover:border-line-strong disabled:pointer-events-none disabled:opacity-50",
@@ -223,7 +224,9 @@ export function Dropdown({
           selected ? "text-ink" : "text-muted"
         )}
       >
-        <span className="truncate">{selected?.label ?? placeholder}</span>
+        <span id={valueId} className="truncate">
+          {selected?.label ?? placeholder}
+        </span>
         <ChevronDown
           className={cn(
             "size-4 shrink-0 text-faint transition-transform duration-150",
@@ -278,7 +281,11 @@ export function Dropdown({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label="Filter options"
+                role="combobox"
+                aria-expanded
+                aria-autocomplete="list"
                 aria-controls={listboxId}
+                aria-activedescendant={activeId}
                 className="h-8 w-full bg-transparent text-sm text-ink placeholder:text-faint focus:outline-none"
               />
             </div>
@@ -287,10 +294,11 @@ export function Dropdown({
             ref={listRef}
             id={listboxId}
             role="listbox"
-            aria-activedescendant={
-              filtered[active] ? `${listboxId}-${active}` : undefined
-            }
-            className="max-h-56 overflow-y-auto py-1"
+            aria-label={sheetTitle ?? placeholder}
+            aria-activedescendant={activeId}
+            tabIndex={-1}
+            data-no-ring
+            className="max-h-56 overflow-y-auto py-1 outline-none"
           >
             {filtered.length === 0 && (
               <li className="px-3 py-2 text-sm text-faint" role="presentation">
@@ -378,6 +386,7 @@ export function MultiDropdown({
   const [active, setActive] = useState(0);
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
@@ -394,23 +403,9 @@ export function MultiDropdown({
         o.label.toLowerCase().includes(q) || o.hint?.toLowerCase().includes(q)
     );
   }, [options, query]);
+  const activeId = filtered[active] ? `${listboxId}-${active}` : undefined;
 
-  // Outside press closes the popover only: the sheet portals out of rootRef
-  // (every touch inside it would count as "outside") and has its own backdrop.
-  useEffect(() => {
-    if (!open || touch) return;
-    function onPointerDown(event: MouseEvent | TouchEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("touchstart", onPointerDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("touchstart", onPointerDown);
-    };
-  }, [open, touch]);
+  usePopoverDismiss(open && !touch, rootRef, triggerRef, () => setOpen(false));
 
   // Keep the highlighted row visible, scrolling the list only: scrollIntoView
   // would also scroll the page when the popover hangs past the fold.
@@ -422,8 +417,12 @@ export function MultiDropdown({
   }, [open, active, touch]);
 
   useEffect(() => {
-    if (open && searchable && !touch) {
-      requestAnimationFrame(() => searchRef.current?.focus());
+    if (open && !touch) {
+      requestAnimationFrame(() =>
+        searchable
+          ? searchRef.current?.focus()
+          : listRef.current?.focus({ preventScroll: true })
+      );
     }
   }, [open, searchable, touch]);
 
@@ -467,6 +466,8 @@ export function MultiDropdown({
       case " ":
         if (!searchable || !open) {
           event.preventDefault();
+          // The list has focus while open, and is about to unmount.
+          if (open) triggerRef.current?.focus({ preventScroll: true });
           setOpenState(!open);
         }
         break;
@@ -479,13 +480,10 @@ export function MultiDropdown({
         event.preventDefault();
         if (open) setActive((i) => Math.max(0, i - 1));
         break;
-      case "Escape":
-        if (open) {
-          event.preventDefault();
-          setOpen(false);
-        }
-        break;
       case "Tab":
+        // From the trigger, so Tab goes on to the next field: what has focus
+        // now is about to unmount.
+        if (open) triggerRef.current?.focus({ preventScroll: true });
         setOpen(false);
         break;
     }
@@ -503,6 +501,7 @@ export function MultiDropdown({
   return (
     <div ref={rootRef} className={cn("relative", className)} onKeyDown={onKeyDown}>
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         disabled={disabled}
@@ -586,7 +585,11 @@ export function MultiDropdown({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label="Filter options"
+                role="combobox"
+                aria-expanded
+                aria-autocomplete="list"
                 aria-controls={listboxId}
+                aria-activedescendant={activeId}
                 className="h-8 w-full bg-transparent text-sm text-ink placeholder:text-faint focus:outline-none"
               />
             </div>
@@ -595,11 +598,12 @@ export function MultiDropdown({
             ref={listRef}
             id={listboxId}
             role="listbox"
+            aria-label={label}
             aria-multiselectable
-            aria-activedescendant={
-              filtered[active] ? `${listboxId}-${active}` : undefined
-            }
-            className="max-h-56 overflow-y-auto py-1"
+            aria-activedescendant={activeId}
+            tabIndex={-1}
+            data-no-ring
+            className="max-h-56 overflow-y-auto py-1 outline-none"
           >
             {filtered.length === 0 && (
               <li className="px-3 py-2 text-sm text-faint" role="presentation">

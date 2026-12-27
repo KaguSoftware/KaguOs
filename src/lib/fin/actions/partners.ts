@@ -5,13 +5,8 @@ import { getSessionContext } from "@/lib/data/session";
 import type { ActionResult } from "@/lib/actions/account";
 import { blockIfNotFinance } from "@/lib/fin/access";
 import { allocateWithRetained, WHOLE_BP } from "@/lib/fin/partners";
-import { pnlReport } from "@/lib/fin/reports";
-import type {
-  FinCategory,
-  FinPartner,
-  FinPartnerLedgerEntry,
-  FinTransaction,
-} from "@/lib/fin/types";
+import { getPnl } from "@/lib/fin/queries";
+import type { FinPartner, FinPartnerLedgerEntry } from "@/lib/fin/types";
 
 /*
  * Partner writes: capital in, draws, adjustments, profit-share edits and the
@@ -229,15 +224,12 @@ async function computeAllocation(
   const periodStart = `${fromMonth}-01`;
   const periodEnd = monthEnd(toMonth);
 
-  const [txs, cats, partners, existing] = await Promise.all([
-    ctx.supabase
-      .from("fin_transactions")
-      .select("*")
-      .eq("status", "posted")
-      .gte("occurred_on", periodStart)
-      .lte("occurred_on", periodEnd)
-      .limit(5000),
-    ctx.supabase.from("fin_categories").select("*"),
+  const [pnl, partners, existing] = await Promise.all([
+    // The Reports page's own P&L, so both screens show the same profit.
+    getPnl(ctx.supabase, fromMonth, toMonth).then(
+      (report) => ({ ok: true as const, report }),
+      (e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : "Could not work out the profit." })
+    ),
     ctx.supabase.from("fin_partners").select("*").eq("active", true).order("name"),
     ctx.supabase
       .from("fin_partner_ledger")
@@ -246,7 +238,8 @@ async function computeAllocation(
       .eq("period_start", periodStart)
       .eq("period_end", periodEnd),
   ]);
-  for (const r of [txs, cats, partners, existing]) {
+  if (!pnl.ok) return { ok: false, message: pnl.message };
+  for (const r of [partners, existing]) {
     if (r.error) return { ok: false, message: r.error.message };
   }
 
@@ -266,13 +259,7 @@ async function computeAllocation(
     (e) => e.status === "posted" && !e.reverses_id && !reversed.has(e.id)
   );
 
-  const report = pnlReport(
-    (txs.data ?? []) as FinTransaction[],
-    (cats.data ?? []) as FinCategory[],
-    fromMonth,
-    toMonth
-  );
-  const profitMinor = report.totals.profit;
+  const profitMinor = pnl.report.totals.profit;
   const blocked =
     profitMinor <= 0
       ? profitMinor === 0

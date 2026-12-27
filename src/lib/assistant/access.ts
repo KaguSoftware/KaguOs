@@ -1,27 +1,30 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionContext, getUserId } from "@/lib/data/session";
+import { getSessionContext, getUserId, type SessionContext } from "@/lib/data/session";
 import { BrainError, brainConfigFromEnv, createBrainClient, type BrainClient } from "./brain";
 
 /**
  * The admin gate for the assistant panel.
  *
  * Admins only (`profiles.is_admin`, read as the user, the same flag RLS checks
- * through private.is_admin()). A showcase session reads as not-admin, so it
- * never sees the panel. Team members without admin get a 404, so they can't
+ * through private.is_admin()), and never in showcase, where the person at the
+ * screen is a guest. Team members without admin get a 404, so they can't
  * tell the panel exists. The brain checks the same flag again on every request.
  */
+function allowed(ctx: SessionContext): boolean {
+  return ctx.isAdmin && ctx.kind === "member" && !ctx.showcase;
+}
+
 export async function requireAssistantPage() {
   const ctx = await getSessionContext();
-  if (!ctx.isAdmin || ctx.kind !== "member") notFound();
+  if (!allowed(ctx)) notFound();
   return ctx;
 }
 
 /** Whether the signed-in user may see the panel, without redirecting. For nav. */
 export async function canUseAssistant(): Promise<boolean> {
-  const ctx = await getSessionContext();
-  return ctx.isAdmin && ctx.kind === "member";
+  return allowed(await getSessionContext());
 }
 
 /**
@@ -35,7 +38,7 @@ export async function assistantBrain(): Promise<{ brain: BrainClient; userId: st
   if (!userId) throw new BrainError("unauthorized", "Sign in to Kagu OS.", 401);
 
   const ctx = await getSessionContext();
-  if (!ctx.isAdmin || ctx.kind !== "member") throw new BrainError("forbidden", "Only admins can use the assistant.", 403);
+  if (!allowed(ctx)) throw new BrainError("forbidden", "Only admins can use the assistant.", 403);
 
   // The proxy has already refreshed the session on this request, so the
   // access token is current. getClaims() above verified it.

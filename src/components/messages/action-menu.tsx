@@ -47,6 +47,7 @@ export function ActionMenu({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const side = usePopoverSide(rootRef, open, 220);
 
   useEffect(() => {
@@ -70,6 +71,43 @@ export function ActionMenu({
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  // Focus goes into the menu when it opens. Closing from an item removes the
+  // focused button, which would drop a keyboard user at the top of the page, so
+  // focus goes back to the trigger unless it already moved somewhere on purpose.
+  useEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    // preventScroll: the menu sits inside the message list, and opening it must
+    // not move the conversation.
+    menuRef.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]')
+      ?.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      if (!active || active === document.body)
+        trigger?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  function onMenuKeyDown(event: React.KeyboardEvent) {
+    const items = [
+      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
+        []),
+    ];
+    // Only between items: an inline form in the menu keeps its own arrow keys.
+    const at = items.indexOf(event.target as HTMLElement);
+    if (at === -1) return;
+    const to = {
+      ArrowDown: (at + 1) % items.length,
+      ArrowUp: (at - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    items[to]!.focus();
+  }
 
   return (
     <div ref={rootRef} className="relative shrink-0">
@@ -95,8 +133,10 @@ export function ActionMenu({
       </button>
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           aria-label={label}
+          onKeyDown={onMenuKeyDown}
           className={cn(
             "absolute z-20 w-48 animate-pop-in rounded-md border border-line bg-raised/90 p-1 shadow-lg shadow-black/40 backdrop-blur-md",
             align === "right" ? "right-0" : "left-0",

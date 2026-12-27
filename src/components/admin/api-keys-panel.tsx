@@ -14,7 +14,7 @@ import { ConfirmSheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useAction } from "@/lib/use-action";
 import { useConfirm } from "@/lib/use-confirm";
-import { createKey, revokeKey } from "@/lib/fin/actions/api-keys";
+import { createKey, revokeKey } from "@/lib/actions/api-keys";
 import { formatDateTR } from "@/lib/fin/format";
 
 export type KeyRow = {
@@ -49,19 +49,48 @@ function RevokeButton({ row }: { row: KeyRow }) {
   );
 }
 
-export function ApiKeysPanel({ keys, endpoint }: { keys: KeyRow[]; endpoint: string }) {
+type Scope = { key: string; needs?: string; label: string };
+const PLATFORM: Scope[] = [
+  { key: "platform:read", label: "Read everything you can open" },
+  { key: "platform:write", needs: "platform:read", label: "Add, change and delete" },
+  { key: "secrets:read", needs: "platform:read", label: "Read stored passwords and test logins" },
+];
+const FINANCE: Scope[] = [
+  { key: "finance:read", label: "Read finance" },
+  { key: "finance:write", needs: "finance:read", label: "Record finance entries" },
+];
+const SCOPE_NAME: Record<string, string> = {
+  "platform:read": "read",
+  "platform:write": "write",
+  "secrets:read": "passwords",
+  "finance:read": "finance",
+  "finance:write": "finance write",
+};
+
+export function ApiKeysPanel({
+  keys,
+  origin,
+  platform,
+  finance,
+}: {
+  keys: KeyRow[];
+  origin: string;
+  platform: boolean;
+  finance: boolean;
+}) {
   const router = useRouter();
   const toast = useToast();
   const { pending } = useAction();
   const [name, setName] = useState("");
-  const [write, setWrite] = useState(false);
+  // Only reading is on to begin with; everything stronger is a choice.
+  const [scopes, setScopes] = useState<string[]>([platform ? "platform:read" : "finance:read"]);
   const [creating, setCreating] = useState(false);
   const [fresh, setFresh] = useState<{ plain: string; name: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function create() {
     setCreating(true);
-    const res = await createKey({ name, scopes: write ? ["finance:read", "finance:write"] : ["finance:read"] });
+    const res = await createKey({ name, scopes });
     setCreating(false);
     if (!res.ok) {
       toast.error(res.message);
@@ -71,6 +100,16 @@ export function ApiKeysPanel({ keys, endpoint }: { keys: KeyRow[]; endpoint: str
     setName("");
     setCopied(false);
     router.refresh();
+  }
+
+  /** Writing without reading makes no sense, so one brings the other along. */
+  function toggle(scope: Scope, on: boolean) {
+    const all = [...PLATFORM, ...FINANCE];
+    setScopes((now) =>
+      on
+        ? [...new Set([...now, scope.key, ...(scope.needs ? [scope.needs] : [])])]
+        : now.filter((s) => s !== scope.key && all.find((x) => x.key === s)?.needs !== scope.key)
+    );
   }
 
   async function copy(text: string) {
@@ -109,7 +148,7 @@ export function ApiKeysPanel({ keys, endpoint }: { keys: KeyRow[]; endpoint: str
       )}
 
       <Panel>
-        <PanelHeader title="New key" summary="For Claude's custom connector" />
+        <PanelHeader title="New key" summary="Sent as Authorization: Bearer <key>" />
         <div className="grid gap-4 p-4">
           <Field label="Name" htmlFor="key-name" hint="So you can tell keys apart later, e.g. “Claude on my laptop”.">
             <Input
@@ -118,22 +157,33 @@ export function ApiKeysPanel({ keys, endpoint }: { keys: KeyRow[]; endpoint: str
               maxLength={80}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && name.trim() && !creating) void create();
+                if (e.key === "Enter" && name.trim() && scopes.length > 0 && !creating) void create();
               }}
             />
           </Field>
-          <div className="space-y-1">
-            <Checkbox label="Read finance data" checked disabled />
-            <Checkbox label="Also allow writes (Claude can record transactions, with a preview first)" checked={write} onChange={(e) => setWrite(e.target.checked)} />
-          </div>
+          <fieldset className="flex flex-col items-start gap-2 touch:gap-0">
+            <legend className="mb-2 text-[calc(13px*var(--text-scale,1))] font-medium text-muted">It may</legend>
+            {[...(platform ? PLATFORM : []), ...(finance ? FINANCE : [])].map((s) => (
+              <Checkbox
+                key={s.key}
+                label={s.label}
+                checked={scopes.includes(s.key)}
+                onChange={(e) => toggle(s, e.target.checked)}
+              />
+            ))}
+          </fieldset>
           <div>
-            <Button variant="primary" disabled={creating || pending || !name.trim()} onClick={create}>
+            <Button variant="primary" disabled={creating || pending || !name.trim() || scopes.length === 0} onClick={create}>
               {creating && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
               Create key
             </Button>
           </div>
           <p className="text-[calc(13px*var(--text-scale,1))] text-faint">
-            Connector URL: <span className="select-all font-mono text-muted">{endpoint}</span>
+            For Claude, as a custom connector:{" "}
+            <span className="select-all break-all font-mono text-muted">{origin}/api/mcp</span>
+            <br />
+            For programs, starting with the list of everything the key opens:{" "}
+            <span className="select-all break-all font-mono text-muted">{origin}/api/v1</span>
           </p>
         </div>
       </Panel>
@@ -156,8 +206,8 @@ export function ApiKeysPanel({ keys, endpoint }: { keys: KeyRow[]; endpoint: str
                 </div>
                 <div className="flex items-center gap-1.5">
                   {k.scopes.map((s) => (
-                    <Badge key={s} tone={s === "finance:write" ? "amber" : "neutral"}>
-                      {s.replace("finance:", "")}
+                    <Badge key={s} tone={s.endsWith(":write") || s === "secrets:read" ? "amber" : "neutral"}>
+                      {SCOPE_NAME[s] ?? s}
                     </Badge>
                   ))}
                   {k.revokedAt && <Badge tone="danger">Revoked</Badge>}

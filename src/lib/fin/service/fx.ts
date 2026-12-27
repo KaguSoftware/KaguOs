@@ -93,7 +93,8 @@ export async function getOrFetchRate(
       // A fetch failed for a newer business day: this may be older than the real bulletin.
       return { rate: String(hit.forex_buying), rateDate: d, source: unreachable ? "tcmb_stale" : "tcmb" };
     }
-    if (isWeekend(d) || d > today) continue;
+    // Once TCMB fails, only the cache is tried: each hanging fetch costs FETCH_TIMEOUT_MS.
+    if (unreachable || isWeekend(d) || d > today) continue;
     const bulletin = await fetchTcmbBulletin(d);
     if (!bulletin) {
       if (lastFetchUnreachable) unreachable = true;

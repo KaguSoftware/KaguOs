@@ -1,6 +1,5 @@
 "use client";
 
-import { useActionState } from "react";
 import { updateProject } from "@/lib/actions/work";
 import type { ActionResult } from "@/lib/actions/account";
 import { SubmitButton } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import { UrlInput } from "@/components/ui/typed-inputs";
 import { PROJECT_STATUS_OPTIONS } from "@/components/work/new-project-form";
 import { PROJECT_TYPE_OPTIONS, SECTOR_OPTIONS } from "@/lib/options";
 import { DEFAULT_PACK, INTAKE_PACK_OPTIONS } from "@/lib/intake";
+import { useFormAction } from "@/lib/use-form-action";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/lib/types";
 
@@ -28,10 +28,10 @@ function ResultNote({ result }: { result: ActionResult }) {
 }
 
 export function EditProjectForm({ project }: { project: Project }) {
-  const [result, action] = useActionState(updateProject, null);
+  const [result, form] = useFormAction(updateProject);
 
   return (
-    <form action={action} className="space-y-4 p-4">
+    <form {...form} className="space-y-4 p-4">
       <input type="hidden" name="id" value={project.id} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name" htmlFor="project-name">

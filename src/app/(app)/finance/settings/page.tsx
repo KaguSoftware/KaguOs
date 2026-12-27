@@ -41,9 +41,9 @@ export default async function FinanceSettingsPage() {
             chevron
           />
           <ListCell
-            href="/finance/settings/api-keys"
+            href="/admin/api"
             title="API keys"
-            subtitle="Let Claude read and write finance over MCP"
+            subtitle="Let Claude or your own programs use KaguOS"
             leading={<KeyRound className="size-5" />}
             chevron
           />

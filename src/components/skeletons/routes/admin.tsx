@@ -1,4 +1,4 @@
-import { FileUp } from "lucide-react";
+import { FileUp, KeyRound } from "lucide-react";
 import { NavAction } from "@/components/shell/page-header";
 import {
   FieldSkeleton,
@@ -77,7 +77,10 @@ function AdminSkeleton() {
       description="Create accounts, decide who is staff and who is a client, and control what each of them sees."
       back="/more"
       actions={
-        <NavAction href="/admin/import-debug" label="Import debug sheet" variant="outline" icon={<FileUp />} />
+        <>
+          <NavAction href="/admin/api" label="API" variant="outline" icon={<KeyRound />} />
+          <NavAction href="/admin/import-debug" label="Import debug sheet" variant="outline" icon={<FileUp />} />
+        </>
       }
     >
       <div className="grid gap-6">
@@ -141,6 +144,14 @@ const under = (prefix: string) => (pathname: string) =>
   pathname === prefix || pathname.startsWith(prefix + "/");
 
 export const adminRoutes: RouteShape[] = [
+  {
+    match: under("/admin/api"),
+    render: () => (
+      <ScreenSkeleton title="API" back="/admin" description>
+        <PanelSkeleton rows={4} className="max-w-3xl" />
+      </ScreenSkeleton>
+    ),
+  },
   { match: under("/admin/import-debug"), render: () => <ImportDebugSkeleton /> },
   { match: under("/admin"), render: () => <AdminSkeleton /> },
 ];

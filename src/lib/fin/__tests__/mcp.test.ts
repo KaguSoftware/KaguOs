@@ -26,6 +26,7 @@ function setup(limit = 120): Setup {
     key(strangerKey, ["finance:read", "finance:write"], {}, STRANGER),
   ]);
   db.seed("fin_members", [{ user_id: USER }]);
+  db.seed("profiles", [{ id: USER, kind: "member" }]);
 
   db.seed("fin_settings", [
     { base_currency: "TRY", enabled_currencies: ["TRY", "USD", "EUR"], default_kdv_bp: 2000, tax_reserve_bp: 2500, fiscal_year_start_month: 1, kdv_declared_through: null,

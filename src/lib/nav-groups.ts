@@ -3,6 +3,7 @@ import {
   Bot,
   Briefcase,
   Bug,
+  CalendarDays,
   Clapperboard,
   Contact as ContactIcon,
   Ellipsis,
@@ -10,6 +11,7 @@ import {
   FolderKanban,
   GraduationCap,
   Hammer,
+  Handshake,
   Landmark,
   LayoutDashboard,
   Megaphone,
@@ -40,6 +42,8 @@ export type NavItem = {
   /** Finance v2: shown ONLY to `fin_members`. Deliberately not a `section`:
       admins and showcase do not get it (docs/finance-v2/PLAN.md D2, D16). */
   financeOnly?: boolean;
+  /** Agreed: shown ONLY to `team_members` (0100). Same rule as financeOnly. */
+  teamOnly?: boolean;
   /** The selected-state colour. One hue per section, so the tab you're on is
       identifiable by colour alone, before you've read the label. The values
       live in globals.css; this is only the key — see lib/section-accent.ts. */
@@ -48,6 +52,9 @@ export type NavItem = {
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, accent: "dashboard" },
+  { href: "/agreed", label: "Agreed", icon: Handshake, accent: "agreed", teamOnly: true },
+  // No section: the page only ever shows what the person can already open.
+  { href: "/calendar", label: "Calendar", icon: CalendarDays, accent: "calendar" },
   { href: "/work", label: "Work", icon: FolderKanban, section: "work", accent: "work" },
   { href: "/learn", label: "Learn", icon: GraduationCap, section: "learn", accent: "learn" },
   {
@@ -136,6 +143,8 @@ export type NavAccess = {
   showcase: boolean;
   /** Is this person in `fin_members`? Absent = no. */
   finance?: boolean;
+  /** Is this person in `team_members`? Absent = no. */
+  team?: boolean;
 };
 
 /**
@@ -143,10 +152,11 @@ export type NavAccess = {
  * (Dashboard) is always shown; admins and showcase see everything; everyone
  * else sees the sections they're a member of.
  */
-export function visibleNav({ sections, isAdmin, showcase, finance = false }: NavAccess): NavItem[] {
+export function visibleNav({ sections, isAdmin, showcase, finance = false, team = false }: NavAccess): NavItem[] {
   return NAV.filter((item) => {
     // Finance is its own gate: not section membership, not admin, not showcase.
     if (item.financeOnly) return finance && !showcase;
+    if (item.teamOnly) return team && !showcase;
     return !item.section || isAdmin || showcase || sections.includes(item.section);
   });
 }
@@ -174,7 +184,7 @@ export const HIDDEN_SECTIONS: ReadonlySet<string> = new Set(
 // Phone tabs
 // ---------------------------------------------------------------------------
 
-export type GroupKey = "home" | "build" | "messages" | "business" | "more";
+export type GroupKey = "home" | "agreed" | "build" | "messages" | "business" | "more";
 
 /** The groups whose last-used section is remembered (the ones with a switcher). */
 export type SwitchGroupKey = "build" | "business";
@@ -194,6 +204,7 @@ export type NavGroup = {
  */
 export const NAV_GROUPS: NavGroup[] = [
   { key: "home", label: "Home", icon: LayoutDashboard, hrefs: ["/"] },
+  { key: "agreed", label: "Agreed", icon: Handshake, hrefs: ["/agreed"] },
   { key: "build", label: "Build", icon: Hammer, hrefs: ["/work", "/debug", "/testing"] },
   { key: "messages", label: "Messages", icon: MessagesSquare, hrefs: ["/messages"] },
   {
@@ -206,6 +217,8 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** The More tab. Not a section, so its colour is the neutral primary-dim. */
 export const MORE_TAB = { key: "more" as const, label: "More", icon: Ellipsis, href: "/more" };
+
+const MAX_TABS = 5;
 
 /** Last-used section per switch group, as NAV hrefs. */
 export type LastSections = Partial<Record<SwitchGroupKey, string>>;
@@ -231,6 +244,7 @@ export type PhoneTab = {
  * - A group with several keeps its own name and icon, opens the last-used
  *   section (`last`, from the cookie) if that is still visible, and takes the
  *   accent of that section, which is also the one it lights up for.
+ * - Agreed has a tab of its own while there is room (see the end).
  * - More is always last, and always present: Account and sign-out live there.
  */
 export function phoneTabs(
@@ -272,14 +286,25 @@ export function phoneTabs(
     });
   }
   tabs.push({ ...MORE_TAB, items: [], accent: null });
-  return tabs;
+  // Five is the most a phone's bar can hold. If every group is on (Messages is
+  // back), Agreed gives up its tab and is listed under More instead.
+  return tabs.length > MAX_TABS ? tabs.filter((t) => t.key !== "agreed") : tabs;
 }
 
 /** The items the More page lists above Account: the assistant (admins) or
     Urgent (members), Learn if you can see it, then Admin (admins). */
-export function moreItems(access: NavAccess): NavItem[] {
-  const learn = visibleNav(access).find((item) => item.href === "/learn");
+export function moreItems(
+  access: NavAccess,
+  hidden: ReadonlySet<string> = HIDDEN_NAV
+): NavItem[] {
+  const visible = visibleNav(access);
+  const learn = visible.find((item) => item.href === "/learn");
+  const agreed = visible.find((item) => item.href === "/agreed");
+  const calendar = visible.find((item) => item.href === "/calendar");
+  const agreedHasTab = phoneTabs(access, {}, hidden).some((t) => t.key === "agreed");
   return [
+    ...(agreed && !agreedHasTab ? [agreed] : []),
+    ...(calendar ? [calendar] : []),
     access.isAdmin ? ASSISTANT_ITEM : URGENT_ITEM,
     ...(learn ? [learn] : []),
     ...(access.isAdmin ? [ADMIN_ITEM] : []),

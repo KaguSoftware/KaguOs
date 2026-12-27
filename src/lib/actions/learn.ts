@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { blockIfReadOnly, requireAdmin, requireSection } from "@/lib/data/session";
+import { selectOrThrow } from "@/lib/data/query";
+import {
+  blockIfReadOnly,
+  requireAdmin,
+  requireSection,
+  type SessionContext,
+} from "@/lib/data/session";
 import { notifyAdmins, notifySection, notifyUser } from "@/lib/actions/notify";
 import { createServiceClient } from "@/lib/supabase/service";
 import { addDays, todayInIstanbul } from "@/lib/utils";
@@ -43,6 +49,28 @@ function sprintFields(formData: FormData) {
     // not on order.
     join_mode: formData.getAll("join_mode").includes("open") ? "open" : "assigned",
   });
+}
+
+/**
+ * The slot after a sprint's last goal or stage. Read here, not sent by the
+ * client: deleting leaves gaps, so a list's length can point into its middle.
+ */
+async function nextSortOrder(
+  supabase: SessionContext["supabase"],
+  table: "sprint_goals" | "sprint_stages",
+  sprintId: string
+): Promise<number> {
+  const { data } = await selectOrThrow(
+    supabase
+      .from(table)
+      .select("sort_order")
+      .eq("sprint_id", sprintId)
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    table
+  );
+  return data ? data.sort_order + 1 : 0;
 }
 
 export type SprintDraft = {
@@ -193,31 +221,55 @@ export async function deleteSprint(sprintId: string): Promise<ActionResult> {
   redirect("/learn");
 }
 
-/** Starts today, keeps the duration, copies goals + participants (not files). */
+/**
+ * Starts today, keeps the duration, copies the whole program and its
+ * participants. Uploaded files stay behind: two rows sharing one stored file
+ * would lose it for both when either is removed.
+ */
 export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
   const stop = await blockIfReadOnly("learn");
   if (stop) return stop;
   const ctx = await requireAdmin();
 
-  const [{ data: sprint }, { data: goals }, { data: participants }, { data: stages }] =
-    await Promise.all([
-      ctx.supabase.from("sprints").select("*").eq("id", sprintId).maybeSingle(),
-      ctx.supabase
-        .from("sprint_goals")
-        .select("title, sort_order, stage_id, is_proof")
-        .eq("sprint_id", sprintId)
-        .order("sort_order")
-        .order("created_at"),
-      ctx.supabase
-        .from("sprint_participants")
-        .select("user_id")
-        .eq("sprint_id", sprintId),
-      ctx.supabase
-        .from("sprint_stages")
-        .select("*")
-        .eq("sprint_id", sprintId)
-        .order("sort_order"),
-    ]);
+  const reads = await Promise.all([
+    ctx.supabase.from("sprints").select("*").eq("id", sprintId).maybeSingle(),
+    ctx.supabase
+      .from("sprint_goals")
+      .select("id, title, detail, stage_id, is_proof")
+      .eq("sprint_id", sprintId)
+      .order("sort_order")
+      .order("created_at"),
+    ctx.supabase
+      .from("sprint_participants")
+      .select("user_id")
+      .eq("sprint_id", sprintId),
+    ctx.supabase
+      .from("sprint_stages")
+      .select("*, sprint_proof_criteria(body, sort_order)")
+      .eq("sprint_id", sprintId)
+      .order("sort_order")
+      .order("created_at"),
+    ctx.supabase
+      .from("sprint_practices")
+      .select("kind, label, title, body, minutes, sort_order")
+      .eq("sprint_id", sprintId),
+    ctx.supabase
+      .from("sprint_resources")
+      .select("title, url, file_path, kind, source, sort_order, stage_id, goal_id")
+      .eq("sprint_id", sprintId)
+      .order("sort_order")
+      .order("created_at"),
+  ]);
+  const unread = reads.find((r) => r.error);
+  if (unread?.error) return { ok: false, message: unread.error.message };
+  const [
+    { data: sprint },
+    { data: goals },
+    { data: participants },
+    { data: stages },
+    { data: practices },
+    { data: resources },
+  ] = reads;
   if (!sprint) return { ok: false, message: "Sprint not found." };
 
   const dayMs = 24 * 60 * 60 * 1000;
@@ -235,6 +287,8 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
     .insert({
       title: `${sprint.title} (copy)`.slice(0, 120),
       description: sprint.description,
+      tagline: sprint.tagline,
+      outro: sprint.outro,
       starts_on: today,
       ends_on: ends,
       join_mode: sprint.join_mode,
@@ -245,7 +299,7 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
   if (error || !copy) return { ok: false, message: error?.message ?? "Failed." };
 
   // Stages first: the goals carry stage_id, so the copy needs old id → new id
-  // before it can be written. This is the one place a second wave is required.
+  // before it can be written.
   const stageIdMap = new Map<string, string>();
   if (stages && stages.length > 0) {
     const { data: newStages, error: stageError } = await ctx.supabase
@@ -255,7 +309,10 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
           sprint_id: copy.id,
           title: s.title,
           summary: s.summary,
+          detail: s.detail,
           proof: s.proof,
+          proof_brief: s.proof_brief,
+          proof_submit: s.proof_submit,
           kind: s.kind,
           day_from: s.day_from,
           day_to: s.day_to,
@@ -280,17 +337,38 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
     }
   }
 
-  const results = await Promise.all([
+  const newStageId = (id: string | null) => (id ? (stageIdMap.get(id) ?? null) : null);
+  const criteriaRows = (stages ?? []).flatMap((s) =>
+    (s.sprint_proof_criteria as { body: string; sort_order: number }[]).map((c) => ({
+      stage_id: newStageId(s.id),
+      body: c.body,
+      sort_order: c.sort_order,
+    }))
+  );
+
+  const [goalsCopied, ...results] = await Promise.all([
     goals && goals.length > 0
-      ? ctx.supabase.from("sprint_goals").insert(
-          goals.map((g, i) => ({
-            sprint_id: copy.id,
-            title: g.title,
-            sort_order: i,
-            stage_id: g.stage_id ? (stageIdMap.get(g.stage_id) ?? null) : null,
-            is_proof: g.is_proof,
-          }))
-        )
+      ? ctx.supabase
+          .from("sprint_goals")
+          .insert(
+            goals.map((g, i) => ({
+              sprint_id: copy.id,
+              title: g.title,
+              detail: g.detail,
+              sort_order: i,
+              stage_id: newStageId(g.stage_id),
+              is_proof: g.is_proof,
+            }))
+          )
+          .select("id, sort_order")
+      : Promise.resolve({ data: [], error: null }),
+    criteriaRows.length > 0
+      ? ctx.supabase.from("sprint_proof_criteria").insert(criteriaRows)
+      : Promise.resolve({ error: null }),
+    practices && practices.length > 0
+      ? ctx.supabase
+          .from("sprint_practices")
+          .insert(practices.map((p) => ({ ...p, sprint_id: copy.id })))
       : Promise.resolve({ error: null }),
     participants && participants.length > 0
       ? ctx.supabase.from("sprint_participants").insert(
@@ -298,7 +376,30 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
         )
       : Promise.resolve({ error: null }),
   ]);
-  const failed = results.find((r) => r.error);
+
+  // Resources last: a technique points at the copy of the goal it teaches.
+  const goalIdMap = new Map<string, string>();
+  for (const created of goalsCopied.data ?? []) {
+    const source = goals?.[created.sort_order];
+    if (source) goalIdMap.set(source.id, created.id);
+  }
+  const resourceRows = (resources ?? [])
+    .filter((r) => r.url || !r.file_path)
+    .map((r) => ({
+      sprint_id: copy.id,
+      title: r.title,
+      url: r.url,
+      kind: r.kind,
+      source: r.source,
+      sort_order: r.sort_order,
+      stage_id: newStageId(r.stage_id),
+      goal_id: r.goal_id ? (goalIdMap.get(r.goal_id) ?? null) : null,
+    }));
+  const resourcesCopied =
+    resourceRows.length > 0
+      ? await ctx.supabase.from("sprint_resources").insert(resourceRows)
+      : { error: null };
+  const failed = [goalsCopied, ...results, resourcesCopied].find((r) => r.error);
 
   revalidatePath("/learn");
   if (failed?.error) {
@@ -308,7 +409,13 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
       message: `Duplicated, but part of it failed: ${failed.error.message}`,
     };
   }
-  return { ok: true, id: copy.id, message: "Sprint duplicated." };
+  return {
+    ok: true,
+    id: copy.id,
+    message: resources?.some((r) => r.file_path)
+      ? "Duplicated without its uploaded files. Add those again, then set the dates."
+      : "Duplicated. Set the dates and go.",
+  };
 }
 
 export async function setParticipants(
@@ -408,20 +515,22 @@ export async function leaveSprint(sprintId: string): Promise<ActionResult> {
 /** Add one or many goals at once (one per line). Batch is the default flow. */
 export async function addGoals(
   sprintId: string,
-  titles: string[],
-  startOrder: number
+  titles: string[]
 ): Promise<ActionResult> {
   const stop = await blockIfReadOnly("learn");
   if (stop) return stop;
   const ctx = await requireAdmin();
   if (!sprintId) return { ok: false, message: "Missing sprint id." };
 
-  const rows = titles
-    .map((t) => t.trim().slice(0, 200))
-    .filter(Boolean)
-    .map((title, i) => ({ sprint_id: sprintId, title, sort_order: startOrder + i }));
+  const clean = titles.map((t) => t.trim().slice(0, 200)).filter(Boolean);
+  if (clean.length === 0) return { ok: false, message: "Write at least one goal." };
 
-  if (rows.length === 0) return { ok: false, message: "Write at least one goal." };
+  const start = await nextSortOrder(ctx.supabase, "sprint_goals", sprintId);
+  const rows = clean.map((title, i) => ({
+    sprint_id: sprintId,
+    title,
+    sort_order: start + i,
+  }));
 
   const { error } = await ctx.supabase.from("sprint_goals").insert(rows);
   if (error) return { ok: false, message: error.message };
@@ -554,14 +663,14 @@ function stageFields(draft: Partial<StageDraft>) {
 
 export async function addStage(
   sprintId: string,
-  draft: Partial<StageDraft>,
-  sortOrder: number
+  draft: Partial<StageDraft>
 ): Promise<SprintResult> {
   const stop = await blockIfReadOnly("learn");
   if (stop) return stop;
   const ctx = await requireAdmin();
   if (!sprintId) return { ok: false, message: "Missing sprint id." };
 
+  const sortOrder = await nextSortOrder(ctx.supabase, "sprint_stages", sprintId);
   const { data, error } = await ctx.supabase
     .from("sprint_stages")
     .insert({ sprint_id: sprintId, ...stageFields(draft), sort_order: sortOrder })
@@ -976,7 +1085,9 @@ export type ProofDraft = {
 };
 
 /**
- * Hand in the proof for a stage — and clear the stage in the same action.
+ * Hand in the proof for a stage — and clear the stage in the same action. A
+ * stage with proof text but no proof goal has nothing to tick: it clears on its
+ * other goals, and the box says so (see ProofBlock).
  *
  * The two writes are deliberately one call. If handing in and ticking were
  * separate the two could disagree, and the disagreement everyone would hit is
@@ -1082,7 +1193,7 @@ export async function submitProof(
   });
 
   revalidatePath(`/learn/${sprintId}`);
-  return { ok: true, message: "Handed in — stage cleared." };
+  return { ok: true, message: "Handed in." };
 }
 
 /**

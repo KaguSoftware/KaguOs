@@ -98,10 +98,14 @@ function draftFrom(task: DebugTask): Draft {
 export function Brainstorm({
   projects,
   suggestOptions,
+  meId,
+  isAdmin,
 }: {
   projects: { id: string; name: string }[];
   /** Work members to "suggest for". Empty outside the work team. */
   suggestOptions: { value: string; label: string }[];
+  meId: string;
+  isAdmin: boolean;
 }) {
   const router = useRouter();
   const push = usePendingPush();
@@ -193,8 +197,7 @@ export function Brainstorm({
       .finally(() => setPosting(false));
   }
 
-  function finish() {
-    const saved = savedIds.size;
+  function finish(saved: number) {
     toastSuccess(
       `${tasks.length} task${tasks.length === 1 ? "" : "s"} posted${
         saved > 0 ? `, ${saved} detailed` : ""
@@ -215,6 +218,8 @@ export function Brainstorm({
    * It now doubles as the per-row done mark: a tick is `savedIds.has(id)`.
    */
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  /** Drafts whose save failed, by task id. Reopening a row starts from here. */
+  const [unsaved, setUnsaved] = useState<Record<string, Draft>>({});
 
   /**
    * Commit one row's draft, if it actually changed.
@@ -224,8 +229,11 @@ export function Brainstorm({
    * merely scrolling through the list would fire an `updateTask` per row and
    * mark every one of them "detailed", which is precisely the kind of untrue
    * report the last two phases were spent removing.
+   *
+   * Returns false when there was nothing to save; otherwise `onSaved` runs once
+   * the server has it.
    */
-  function commit(task: DebugTask, next: Draft) {
+  function commit(task: DebugTask, next: Draft, onSaved?: () => void): boolean {
     const fields = {
       title: next.title.trim() || task.title,
       description: next.description,
@@ -242,8 +250,12 @@ export function Brainstorm({
       (fields.due_on ?? "") === before.due_on &&
       (fields.project_id ?? "") === before.project_id &&
       (fields.suggested_for ?? "") === before.suggested_for;
-    if (unchanged) return;
+    if (unchanged) {
+      setUnsaved((prev) => omit(prev, task.id));
+      return false;
+    }
 
+    const wasSaved = savedIds.has(task.id);
     run(() => updateTask(task.id, fields), {
       optimistic: () => {
         setTasks((prev) =>
@@ -262,8 +274,24 @@ export function Brainstorm({
           )
         );
         setSavedIds((prev) => new Set(prev).add(task.id));
+        setUnsaved((prev) => omit(prev, task.id));
       },
+      // Back to what the server has, or the row would claim details it lost and
+      // the unchanged check above would refuse to send them again.
+      rollback: () => {
+        setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+        if (!wasSaved) {
+          setSavedIds((prev) => {
+            const rest = new Set(prev);
+            rest.delete(task.id);
+            return rest;
+          });
+        }
+        setUnsaved((prev) => ({ ...prev, [task.id]: next }));
+      },
+      onSuccess: onSaved,
     });
+    return true;
   }
 
   /**
@@ -279,7 +307,22 @@ export function Brainstorm({
       if (current) commit(current, draft);
     }
     setOpenId(id);
-    setDraft(id ? draftFrom(tasks.find((t) => t.id === id)!) : null);
+    setDraft(id ? (unsaved[id] ?? draftFrom(tasks.find((t) => t.id === id)!)) : null);
+  }
+
+  /**
+   * Leave, saving whatever row is open first. It waits for that save: leaving
+   * straight away would drop the details if it failed.
+   */
+  function done() {
+    const current = openId ? tasks.find((t) => t.id === openId) : undefined;
+    const sent =
+      current && draft
+        ? commit(current, draft, () => finish(new Set(savedIds).add(current.id).size))
+        : false;
+    setOpenId(null);
+    setDraft(null);
+    if (!sent) finish(savedIds.size);
   }
 
   // ---------------------------------------------------------------- capture
@@ -483,6 +526,9 @@ export function Brainstorm({
             index={i}
             open={openId === t.id}
             done={savedIds.has(t.id)}
+            failed={t.id in unsaved}
+            meId={meId}
+            isAdmin={isAdmin}
             draft={openId === t.id ? draft : null}
             onDraftChange={setDraft}
             onToggle={() => openRow(openId === t.id ? null : t.id)}
@@ -505,12 +551,7 @@ export function Brainstorm({
           variant="primary"
           disabled={pending}
           className="ms-auto"
-          onClick={() => {
-            // Collapsing IS saving, and finishing collapses everything — so
-            // flush whatever is open before leaving.
-            openRow(null);
-            finish();
-          }}
+          onClick={done}
         >
           <Check className="size-4" aria-hidden />
           Done
@@ -518,6 +559,13 @@ export function Brainstorm({
       </div>
     </div>
   );
+}
+
+function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const rest = { ...record };
+  delete rest[key];
+  return rest;
 }
 
 /** Stable empty array — a fresh `[]` each render would remount TaskImages. */
@@ -538,6 +586,9 @@ function DetailRow({
   index,
   open,
   done,
+  failed,
+  meId,
+  isAdmin,
   draft,
   onDraftChange,
   onToggle,
@@ -552,6 +603,10 @@ function DetailRow({
   open: boolean;
   /** Already saved in this pass — the mark a wizard structurally couldn't show. */
   done: boolean;
+  /** The last save failed; its draft is kept for the next open. */
+  failed: boolean;
+  meId: string;
+  isAdmin: boolean;
   /** The live draft while open; null when collapsed. */
   draft: Draft | null;
   onDraftChange: (next: Draft) => void;
@@ -588,8 +643,14 @@ function DetailRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm text-ink">{task.title}</span>
           <span className="mt-0.5 block truncate text-xs text-faint">
-            {boardLabel} · {task.priority}
-            {task.due_on ? ` · due ${task.due_on}` : ""}
+            {failed && !open ? (
+              <span className="text-danger">Not saved. Open it to try again.</span>
+            ) : (
+              <>
+                {boardLabel} · {task.priority}
+                {task.due_on ? ` · due ${task.due_on}` : ""}
+              </>
+            )}
           </span>
         </span>
         <ChevronDown
@@ -680,6 +741,8 @@ function DetailRow({
               taskId={task.id}
               images={images}
               canEdit
+              meId={meId}
+              isAdmin={isAdmin}
               onChange={onImagesChange}
             />
           </Field>

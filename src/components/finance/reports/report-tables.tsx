@@ -5,7 +5,7 @@ import { Money } from "@/components/finance/shell";
 import { AGING_BUCKETS } from "@/lib/fin/aging";
 import { formatBp, formatDateTR } from "@/lib/fin/format";
 import { monthRange } from "@/lib/fin/readutil";
-import type { ReportData } from "@/components/finance/reports/data";
+import type { ReportSummary } from "@/components/finance/reports/data";
 import { monthName } from "@/components/finance/planning/months";
 
 const TH = "px-3 py-2 text-right font-medium whitespace-nowrap";
@@ -26,7 +26,7 @@ function Table({ caption, children, min = "36rem" }: { caption: string; children
 
 const short = (m: string) => monthName(m).slice(0, 3) + " " + m.slice(2, 4);
 
-export function PnlTable({ data }: { data: ReportData }) {
+export function PnlTable({ data }: { data: ReportSummary }) {
   const months = monthRange(data.from, data.to);
   const income = data.pnl.rows.filter((r) => r.kind === "income");
   const expense = data.pnl.rows.filter((r) => r.kind === "expense");
@@ -66,7 +66,7 @@ export function PnlTable({ data }: { data: ReportData }) {
   );
 }
 
-export function CashflowTable({ data }: { data: ReportData }) {
+export function CashflowTable({ data }: { data: ReportSummary }) {
   const months = data.cashflow.months;
   if (months.length === 0) return <Empty text="Nothing in this range." />;
   const names = (pick: "inByCategory" | "outByCategory") =>
@@ -111,7 +111,7 @@ export function CashflowTable({ data }: { data: ReportData }) {
 
 const BUCKET: Record<string, string> = { current: "Current", d1_30: "1–30", d31_60: "31–60", d61_90: "61–90", d90_plus: "90+" };
 
-export function AgingTable({ data }: { data: ReportData }) {
+export function AgingTable({ data }: { data: ReportSummary }) {
   const a = data.aging;
   if (a.byClient.length === 0) return <Empty text="No open receivables." />;
   return (
@@ -152,7 +152,7 @@ export function AgingTable({ data }: { data: ReportData }) {
   );
 }
 
-export function ProjectsTable({ data }: { data: ReportData }) {
+export function ProjectsTable({ data }: { data: ReportSummary }) {
   if (data.projects.length === 0) return <Empty text="No projects yet." />;
   return (
     <Table caption="Project profitability" min="56rem">
@@ -196,7 +196,7 @@ export function ProjectsTable({ data }: { data: ReportData }) {
 
 const KIND: Record<string, string> = { capital_in: "Capital in", draw: "Draw", profit_allocation: "Profit allocation", adjustment: "Adjustment" };
 
-export function PartnerStatementTable({ data }: { data: ReportData }) {
+export function PartnerStatementTable({ data }: { data: ReportSummary }) {
   const { rows, opening } = data.statement;
   return (
     <div>

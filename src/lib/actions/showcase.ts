@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient as createIsolatedClient } from "@supabase/supabase-js";
 import { getSessionContext, isReviewAccount } from "@/lib/data/session";
+import { createServiceClient } from "@/lib/supabase/service";
 import type { ActionResult } from "@/lib/actions/account";
 
 /** Enter showcase mode — the app flips to demo data everywhere. No gate. */
@@ -49,7 +50,9 @@ export async function exitShowcase(password: string): Promise<ActionResult> {
   });
   if (authError) return { ok: false, message: "Incorrect password." };
 
-  const { error } = await ctx.supabase
+  // Service role: the database refuses this write from a member with no
+  // sections (0101), and the password was checked above.
+  const { error } = await createServiceClient()
     .from("profiles")
     .update({ showcase_mode: false })
     .eq("id", ctx.userId);

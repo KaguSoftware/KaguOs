@@ -12,7 +12,7 @@ import { API_SCOPES, type ApiScope, type FinApiKey } from "./types";
  * Never log a key or a hash.
  */
 
-export const KEY_PREFIX = "kfin_";
+export const KEY_PREFIX = "kagu_";
 
 export function generateApiKey(): string {
   return `${KEY_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -24,14 +24,16 @@ export function sha256Hex(input: string): string {
 
 export type VerifiedKey = { userId: string; scopes: ApiScope[]; keyId: string };
 
-/** Shape check before touching the database: cheap rejection of junk. */
+/** Shape check (kfin_ = keys made before 0102) before touching the database: cheap rejection of junk. */
 export function looksLikeApiKey(token: string | undefined | null): token is string {
-  return typeof token === "string" && /^kfin_[A-Za-z0-9_-]{43}$/.test(token);
+  return typeof token === "string" && /^(?:kagu|kfin)_[A-Za-z0-9_-]{43}$/.test(token);
 }
 
 /**
- * Resolve a plain key to its owner. null when the key is unknown, revoked, or
- * its owner is no longer in fin_members (membership is re-checked on every call).
+ * Resolve a plain key to its owner and the scopes that still hold today: finance
+ * ones while the owner is in fin_members, the rest while they are an admin. null
+ * when the key is unknown, revoked, or nothing is left of it.
+ * Throws when the lookup itself fails: that says nothing about the key.
  */
 export async function verifyApiKey(serviceDb: SupabaseClient, plain: string | undefined | null): Promise<VerifiedKey | null> {
   if (!looksLikeApiKey(plain)) return null;
@@ -42,21 +44,36 @@ export async function verifyApiKey(serviceDb: SupabaseClient, plain: string | un
     .eq("key_hash", hash)
     .is("revoked_at", null)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) throw new Error(`fin_api_keys: ${error.message}`);
+  if (!data) return null;
   const row = data as { id: string; user_id: string; scopes: string[]; key_hash: string };
   // Defence in depth: constant-time re-compare of what the database matched.
   const a = Buffer.from(row.key_hash, "utf8");
   const b = Buffer.from(hash, "utf8");
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
 
-  const member = await isMember(serviceDb, row.user_id);
-  if (!member) return null;
-  return { userId: row.user_id, scopes: row.scopes.filter((s): s is ApiScope => (API_SCOPES as string[]).includes(s)), keyId: row.id };
+  const [member, admin] = await Promise.all([isMember(serviceDb, row.user_id), isAdmin(serviceDb, row.user_id)]);
+  const scopes = row.scopes
+    .filter((s): s is ApiScope => (API_SCOPES as string[]).includes(s))
+    .filter((s) => (s.startsWith("finance:") ? member : admin));
+  return scopes.length > 0 ? { userId: row.user_id, scopes, keyId: row.id } : null;
 }
 
 export async function isMember(serviceDb: SupabaseClient, userId: string): Promise<boolean> {
-  const { data, error } = await serviceDb.from("fin_members").select("user_id").eq("user_id", userId).maybeSingle();
-  return !error && data !== null;
+  // Same rule as private.is_fin_member(): a client is never a finance member.
+  const [member, profile] = await Promise.all([
+    serviceDb.from("fin_members").select("user_id").eq("user_id", userId).maybeSingle(),
+    serviceDb.from("profiles").select("kind").eq("id", userId).maybeSingle(),
+  ]);
+  const error = member.error ?? profile.error;
+  if (error) throw new Error(`fin_members: ${error.message}`);
+  return member.data !== null && (profile.data as { kind: string } | null)?.kind === "member";
+}
+
+async function isAdmin(serviceDb: SupabaseClient, userId: string): Promise<boolean> {
+  const { data, error } = await serviceDb.from("profiles").select("is_admin,kind").eq("id", userId).maybeSingle();
+  if (error) throw new Error(`profiles: ${error.message}`);
+  return data?.kind === "member" && data.is_admin === true;
 }
 
 const lastTouched = new Map<string, number>();

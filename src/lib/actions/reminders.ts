@@ -1,11 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSessionContext } from "@/lib/data/session";
+import { blockIfShowcase, getSessionContext, isClient } from "@/lib/data/session";
 import { notifyEveryone } from "@/lib/actions/notify";
 import type { ActionResult } from "@/lib/actions/account";
 
 export type ReminderScope = "personal" | "team";
+
+// Mirrors the reminders policies (0101).
+const TEAM_ONLY: ActionResult = {
+  ok: false,
+  message: "Reminders are for the team only.",
+};
 
 export async function addReminder(
   text: string,
@@ -13,7 +19,10 @@ export async function addReminder(
   /** Optional deadline (ISO date). Omitted/empty = an undated note. */
   dueOn?: string | null
 ): Promise<ActionResult> {
+  const stop = await blockIfShowcase();
+  if (stop) return stop;
   const ctx = await getSessionContext();
+  if (isClient(ctx)) return TEAM_ONLY;
   const clean = text.trim().slice(0, 300);
   if (!clean) return { ok: false, message: "Write something first." };
 
@@ -42,7 +51,10 @@ export async function toggleReminder(
   id: string,
   done: boolean
 ): Promise<ActionResult> {
+  const stop = await blockIfShowcase();
+  if (stop) return stop;
   const ctx = await getSessionContext();
+  if (isClient(ctx)) return TEAM_ONLY;
   const { error } = await ctx.supabase
     .from("reminders")
     .update({ done })
@@ -54,7 +66,10 @@ export async function toggleReminder(
 }
 
 export async function deleteReminder(id: string): Promise<ActionResult> {
+  const stop = await blockIfShowcase();
+  if (stop) return stop;
   const ctx = await getSessionContext();
+  if (isClient(ctx)) return TEAM_ONLY;
   const { error } = await ctx.supabase.from("reminders").delete().eq("id", id);
   if (error) return { ok: false, message: error.message };
   return { ok: true, message: "" };

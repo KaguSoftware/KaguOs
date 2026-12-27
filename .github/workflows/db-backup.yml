@@ -33,7 +33,9 @@
 #   - Scheduled workflows only run from the DEFAULT branch. Until this file is
 #     merged to main, only a manual "Run workflow" (workflow_dispatch) works.
 #   - If any required secret is missing the job SKIPS with a ::notice:: (green),
-#     so merging this before the accounts exist never produces red runs.
+#     so merging this before the accounts exist never produces red runs. Once
+#     HEALTHCHECK_URL is set, a missing secret FAILS instead: a skipped backup
+#     must not send the success ping.
 #   - Storage bucket FILES (contracts, learn, chat-images, ...) are NOT included.
 #     This is a DATABASE-only backup. Files will be handled later with a separate
 #     job (e.g. rclone/aws s3 sync from Supabase's S3 endpoint into R2).
@@ -77,13 +79,17 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
         run: |
           missing=""
           [ -n "$DB_URL" ] || missing="$missing $DB_SECRET_NAME"
           for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET BACKUP_PASSPHRASE; do
             [ -n "${!name:-}" ] || missing="$missing $name"
           done
-          if [ -n "$missing" ]; then
+          if [ -n "$missing" ] && [ -n "$HEALTHCHECK_URL" ]; then
+            echo "::error title=DB backup did not run ($TARGET)::Missing repository secrets:${missing}."
+            exit 1
+          elif [ -n "$missing" ]; then
             echo "::notice title=DB backup skipped ($TARGET)::Missing repository secrets:${missing}. Add them under Settings > Secrets and variables > Actions to enable backups."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else

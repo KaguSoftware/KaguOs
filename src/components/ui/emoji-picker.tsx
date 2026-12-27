@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { haptic } from "@/lib/native-bridge";
+import { usePopoverDismiss } from "@/lib/use-popover-dismiss";
 import { usePopoverSide } from "@/lib/use-popover-side";
 import { useIsTouch } from "@/lib/use-touch";
 import { buttonClasses, cn } from "@/lib/utils";
@@ -59,33 +60,15 @@ export function EmojiPicker({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const touch = useIsTouch();
   const side = usePopoverSide(rootRef, open && !touch);
 
-  // Same dismissal contract as every other popover in the app. The sheet
-  // brings its own (and portals out of rootRef), so this is popover-only.
-  useEffect(() => {
-    if (!open || touch) return;
-    function onPointerDown(event: MouseEvent | TouchEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("touchstart", onPointerDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("touchstart", onPointerDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, touch]);
+  usePopoverDismiss(open && !touch, rootRef, triggerRef, () => setOpen(false));
 
   function pick(emoji: string) {
     if (touch) haptic("light");
+    else triggerRef.current?.focus({ preventScroll: true });
     onChange(emoji);
     setOpen(false);
   }
@@ -93,6 +76,7 @@ export function EmojiPicker({
   return (
     <div ref={rootRef} className="relative shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}

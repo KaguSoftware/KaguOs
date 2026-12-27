@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
 import type { MembersMap } from "@/lib/types";
 
@@ -34,12 +35,15 @@ export function UnreadDmPopups({
   members: MembersMap;
 }) {
   const { toast } = useToast();
+  const pathname = usePathname();
   const shown = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     for (const t of threads) {
       if (shown.current.get(t.partnerId) === t.lastAt) continue;
       shown.current.set(t.partnerId, t.lastAt);
+      // Their chat is already on screen, so the line is too.
+      if (pathname === `/messages/${t.partnerId}`) continue;
       toast({
         tone: "info",
         // An image-only line has an empty body, which popped as "Sara: ".
@@ -53,7 +57,7 @@ export function UnreadDmPopups({
     for (const id of [...shown.current.keys()]) {
       if (!threads.some((t) => t.partnerId === id)) shown.current.delete(id);
     }
-  }, [threads, members, toast]);
+  }, [threads, members, toast, pathname]);
 
   return null;
 }

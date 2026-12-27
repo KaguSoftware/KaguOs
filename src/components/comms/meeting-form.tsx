@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MultiDropdown } from "@/components/ui/dropdown";
 import { saveMeeting } from "@/lib/actions/comms";
+import { usePendingPush } from "@/components/shell/route-progress";
 import { useDesktopFocus } from "@/components/work/desktop-focus";
 import { todayInIstanbul } from "@/lib/utils";
 import type { CommsMeeting } from "@/lib/types";
@@ -25,6 +26,7 @@ export function MeetingForm({
   meeting?: CommsMeeting;
 }) {
   const router = useRouter();
+  const push = usePendingPush();
   // MultiDropdown is controlled and contributes nothing to FormData, so the
   // picked ids are mirrored into hidden inputs below.
   const [attendees, setAttendees] = useState<string[]>(meeting?.attendees ?? []);
@@ -36,6 +38,7 @@ export function MeetingForm({
       fieldLabels={{ title: "Title" }}
       submitLabel={meeting ? "Save meeting" : "Record meeting"}
       onCancel={() => router.back()}
+      onDone={() => push("/comms")}
     >
       {meeting && <input type="hidden" name="id" value={meeting.id} />}
 
