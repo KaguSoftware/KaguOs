@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireFinance } from "@/lib/fin/access";
 import { todayInIstanbul } from "@/lib/utils";
 import { CreatePage } from "@/components/ui/create";
-import { loadRefData } from "@/components/finance/shell/ref-data";
+import { loadRefData } from "@/lib/fin/read/ref-data";
 import { NewTransactionForm } from "@/components/finance/transactions/new-form";
 import type { Direction } from "@/lib/fin/types";
 

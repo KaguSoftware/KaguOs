@@ -2,7 +2,8 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { notifyUser } from "@/lib/actions/notify";
-import { cleanUrl, nextPostStatus } from "@/lib/posts";
+import { nextPostStatus } from "@/lib/posts";
+import { cleanUrl } from "@/lib/clean-url";
 import { todayInIstanbul } from "@/lib/utils";
 import { fail, type ActionResult } from "@/lib/action-result";
 import type { CampaignStatus, Currency, PostStatus } from "@/lib/types";

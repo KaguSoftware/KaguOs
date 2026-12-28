@@ -4,7 +4,7 @@ import { requireFinance } from "@/lib/fin/access";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
-import { loadRefData } from "@/components/finance/shell/ref-data";
+import { loadRefData } from "@/lib/fin/read/ref-data";
 import { ImportWizard } from "@/components/finance/transactions/import-wizard";
 
 export const metadata: Metadata = { title: "Import statement" };

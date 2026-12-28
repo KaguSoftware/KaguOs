@@ -5,7 +5,7 @@ import { Money } from "@/components/finance/shell";
 import { AGING_BUCKETS } from "@/lib/fin/aging";
 import { formatBp, formatDateTR } from "@/lib/fin/format";
 import { monthRange } from "@/lib/fin/readutil";
-import type { ReportSummary } from "@/components/finance/reports/data";
+import type { ReportSummary } from "@/lib/fin/read/reports";
 import { monthName } from "@/components/finance/planning/months";
 
 const TH = "px-3 py-2 text-right font-medium whitespace-nowrap";

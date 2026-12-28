@@ -8,7 +8,7 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { FxBadge, InvoiceStatusChip, Money } from "@/components/finance/shell";
 import { formatDateTR, formatBp } from "@/lib/fin/format";
 import type { FinInvoice, FinInvoicePayment, FinMilestone, FinTransaction } from "@/lib/fin/types";
-import { effectiveStatus, tryAtInvoiceRate } from "@/components/finance/revenue/calc";
+import { effectiveStatus, tryAtInvoiceRate } from "@/lib/fin/invoice-status";
 import { InvoiceActions } from "@/components/finance/revenue/invoice-actions";
 import { todayInIstanbul } from "@/lib/dates";
 

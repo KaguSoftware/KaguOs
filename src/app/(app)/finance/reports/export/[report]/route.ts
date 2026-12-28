@@ -1,7 +1,7 @@
 import { getSessionContext } from "@/lib/data/session";
 import { isFinanceMember } from "@/lib/fin/access";
 import { todayInIstanbul } from "@/lib/utils";
-import { loadReportData, isMonth, REPORT_KEYS, type ReportKey } from "@/components/finance/reports/data";
+import { loadReportData, isMonth, REPORT_KEYS, type ReportKey } from "@/lib/fin/read/reports";
 import { accountantCsv, reportCsv } from "@/components/finance/reports/csv-rows";
 
 const notFound = () => new Response("Not found", { status: 404 });

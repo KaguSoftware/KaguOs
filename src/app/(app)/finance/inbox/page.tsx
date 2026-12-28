@@ -5,7 +5,7 @@ import { rowsOrThrow } from "@/lib/data/query";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
-import { loadRefData } from "@/components/finance/shell/ref-data";
+import { loadRefData } from "@/lib/fin/read/ref-data";
 import { InboxList, type InboxItem } from "@/components/finance/transactions/inbox-list";
 import type { FinRecurringRule, FinTransaction } from "@/lib/fin/types";
 

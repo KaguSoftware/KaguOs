@@ -18,7 +18,7 @@ import {
   loadLatestRates,
   loadProjects,
   loadRecurringRules,
-} from "@/components/finance/revenue/data";
+} from "@/lib/fin/read/revenue";
 import { ExpenseRange } from "@/components/finance/revenue/expense-range";
 import { RowLink, Stat } from "@/components/finance/revenue/ui";
 import { todayInIstanbul } from "@/lib/dates";

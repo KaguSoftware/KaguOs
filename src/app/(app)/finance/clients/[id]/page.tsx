@@ -16,8 +16,8 @@ import {
   loadProjects,
   loadSettings,
   loadTaggedTransactions,
-} from "@/components/finance/revenue/data";
-import { effectiveStatus, paidByInvoice } from "@/components/finance/revenue/calc";
+} from "@/lib/fin/read/revenue";
+import { effectiveStatus, paidByInvoice } from "@/lib/fin/invoice-status";
 import { ClientForm } from "@/components/finance/revenue/client-form";
 import { ArchiveButton } from "@/components/finance/revenue/archive-button";
 import { Stat } from "@/components/finance/revenue/ui";

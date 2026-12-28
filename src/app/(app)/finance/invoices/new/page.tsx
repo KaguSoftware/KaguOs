@@ -7,7 +7,7 @@ import {
   loadMilestones,
   loadProjects,
   loadSettings,
-} from "@/components/finance/revenue/data";
+} from "@/lib/fin/read/revenue";
 import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "New invoice" };

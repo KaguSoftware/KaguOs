@@ -6,7 +6,7 @@ import { rowsOrThrow } from "@/lib/data/query";
 import { getForecastData, getLatestRates } from "@/lib/fin/queries";
 import { convertMinor } from "@/lib/fin/money";
 import type { FinDeal } from "@/lib/fin/types";
-import { loadRefData } from "@/components/finance/shell/ref-data";
+import { loadRefData } from "@/lib/fin/read/ref-data";
 import { PipelineView } from "@/components/finance/planning/pipeline-view";
 
 export const metadata: Metadata = { title: "Pipeline" };

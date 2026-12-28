@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListCell, ListGroup } from "@/components/ui/list-cell";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { loadRefData } from "@/components/finance/shell/ref-data";
+import { loadRefData } from "@/lib/fin/read/ref-data";
 import { SettingsForm } from "@/components/finance/settings/settings-form";
 import type { FinMember } from "@/lib/fin/types";
 

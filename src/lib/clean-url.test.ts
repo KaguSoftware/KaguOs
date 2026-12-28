@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanUrl } from "@/lib/posts";
+import { cleanUrl } from "@/lib/clean-url";
 
 describe("cleanUrl", () => {
   it("adds https:// to a bare address so it can't resolve inside KaguOS", () => {

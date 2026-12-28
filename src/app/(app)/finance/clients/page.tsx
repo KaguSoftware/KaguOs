@@ -14,11 +14,11 @@ import {
   loadPayments,
   loadProjects,
   loadTaggedTransactions,
-} from "@/components/finance/revenue/data";
+} from "@/lib/fin/read/revenue";
 import { ClientsTable, type ClientRow } from "@/components/finance/revenue/profit-tables";
 import { Stat } from "@/components/finance/revenue/ui";
 import { ClientsOwePanel } from "@/components/finance/revenue/clients-owe";
-import { loadSchedules } from "@/components/finance/revenue/shares-data";
+import { loadSchedules } from "@/lib/fin/read/shares";
 import { rowsOrThrow } from "@/lib/data/query";
 import { todayInIstanbul } from "@/lib/dates";
 

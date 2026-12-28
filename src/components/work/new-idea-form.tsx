@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createIdea } from "@/lib/actions/work";
+import { createIdea } from "@/lib/actions/work/ideas";
 import { CreateForm } from "@/components/ui/create";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";

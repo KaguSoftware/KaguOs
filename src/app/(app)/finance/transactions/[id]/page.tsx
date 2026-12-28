@@ -8,7 +8,7 @@ import { todayInIstanbul } from "@/lib/utils";
 import { PageHeader } from "@/components/shell/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Money, FxBadge, TransactionStatusChip } from "@/components/finance/shell";
-import { loadRefData } from "@/components/finance/shell/ref-data";
+import { loadRefData } from "@/lib/fin/read/ref-data";
 import { Attachment, DetailsEditor, StatusActions } from "@/components/finance/transactions/detail-actions";
 import { formatBp, formatDateTR } from "@/lib/fin/format";
 import type { FinAuditEntry, FinTransaction } from "@/lib/fin/types";

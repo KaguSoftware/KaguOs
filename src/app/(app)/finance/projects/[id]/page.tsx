@@ -18,14 +18,14 @@ import {
   loadProjects,
   loadSettings,
   loadTaggedTransactions,
-} from "@/components/finance/revenue/data";
+} from "@/lib/fin/read/revenue";
 import { ProjectForm } from "@/components/finance/revenue/project-form";
 import { MilestonesSection } from "@/components/finance/revenue/milestones-section";
 import { ArchiveButton } from "@/components/finance/revenue/archive-button";
 import { Stat } from "@/components/finance/revenue/ui";
 import { TeamSharesSection } from "@/components/finance/revenue/team-shares-section";
 import { ClientScheduleSection, type LinkCandidate } from "@/components/finance/revenue/client-schedule-section";
-import { loadPartners, loadProjectPayouts, loadSchedules, loadShares } from "@/components/finance/revenue/shares-data";
+import { loadPartners, loadProjectPayouts, loadSchedules, loadShares } from "@/lib/fin/read/shares";
 import { projectBasis, projectPayouts } from "@/lib/fin/payouts";
 import { todayInIstanbul } from "@/lib/dates";
 

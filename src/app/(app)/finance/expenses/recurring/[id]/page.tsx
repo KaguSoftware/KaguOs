@@ -12,7 +12,7 @@ import {
   loadCounterparties,
   loadProjects,
   loadSettings,
-} from "@/components/finance/revenue/data";
+} from "@/lib/fin/read/revenue";
 import type { FinRecurringRule } from "@/lib/fin/types";
 import { todayInIstanbul } from "@/lib/dates";
 

@@ -11,7 +11,7 @@ import {
   setIdeaStatus,
   setVote,
   updateIdea,
-} from "@/lib/actions/work";
+} from "@/lib/actions/work/ideas";
 import { Button, ConfirmButton, SubmitButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useAction } from "@/lib/use-action";

@@ -6,7 +6,7 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { CashflowChart } from "@/components/management/finance-charts-lazy";
-import { loadLedgerSnapshot } from "@/components/finance/overview/data";
+import { loadLedgerSnapshot } from "@/lib/fin/read/ledger";
 import { buildOverviewView } from "@/components/finance/overview/build";
 import { NeedsYou, OverviewTiles } from "@/components/finance/overview/tiles";
 import { AccountsPanel, Next30Panel, RemindersPanel } from "@/components/finance/overview/lists";

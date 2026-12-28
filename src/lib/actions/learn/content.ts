@@ -7,6 +7,7 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import { sectionAdmin } from "@/lib/actions/guards";
 import { text, textOrNull } from "@/lib/form-data";
 import { type SprintResult } from "@/lib/actions/learn/sprints";
+import { cleanUrl } from "@/lib/clean-url";
 
 /**
  * The slot after a sprint's last goal or stage. Read here, not sent by the
@@ -300,15 +301,14 @@ export async function addResource(
   const sprintId = text(formData, "sprint_id");
   const title =
     text(formData, "title").slice(0, 200) || "Untitled resource";
-  let url = text(formData, "url");
+  const url = cleanUrl(formData.get("url"));
   const filePath = textOrNull(formData, "file_path");
 
   if (!sprintId) return fail("Missing sprint id.");
-  if (url && !/^https?:\/\//.test(url)) url = `https://${url}`;
 
   const { error } = await ctx.supabase
     .from("sprint_resources")
-    .insert({ sprint_id: sprintId, title, url: url || null, file_path: filePath });
+    .insert({ sprint_id: sprintId, title, url, file_path: filePath });
   if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);

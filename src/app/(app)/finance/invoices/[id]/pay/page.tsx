@@ -4,7 +4,7 @@ import { requireFinance } from "@/lib/fin/access";
 import { allRowsOrThrow, rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { CreatePage } from "@/components/ui/create";
 import { PayInvoiceForm } from "@/components/finance/revenue/pay-invoice-form";
-import { loadAccounts } from "@/components/finance/revenue/data";
+import { loadAccounts } from "@/lib/fin/read/revenue";
 import type { FinInvoice, FinTransaction } from "@/lib/fin/types";
 import { todayInIstanbul } from "@/lib/dates";
 

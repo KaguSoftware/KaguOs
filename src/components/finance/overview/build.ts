@@ -4,7 +4,7 @@ import { buildForecast } from "@/lib/fin/forecast";
 import { openInvoices } from "@/lib/fin/aging";
 import { addMonths, monthOf, monthRange } from "@/lib/fin/readutil";
 import type { FinSettings } from "@/lib/fin/types";
-import type { LedgerSnapshot } from "./data";
+import type { LedgerSnapshot } from "@/lib/fin/read/ledger";
 import { CATEGORY_COLORS, OTHER_COLOR } from "./chart-colors";
 
 const MONTH_FMT = new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
