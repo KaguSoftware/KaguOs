@@ -65,7 +65,7 @@ export function ReportsView({
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         {/* Always rendered: tabs that ignore the range just dim it, so nothing moves. */}
-        <div className={cn("flex items-end gap-3 transition-opacity duration-150", !current.ranged && "pointer-events-none opacity-40")} aria-disabled={!current.ranged}>
+        <div className={cn("flex items-end gap-3 transition-opacity duration-150 max-sm:w-full max-sm:*:min-w-0 max-sm:*:flex-1", !current.ranged && "pointer-events-none opacity-40")} aria-disabled={!current.ranged}>
           <Field label="From" htmlFor="rep-from">
             <Dropdown id="rep-from" value={data.from} onChange={(v) => setRange(v, v > data.to ? v : data.to)} options={months} searchThreshold={0} disabled={!current.ranged} className="w-40" />
           </Field>
