@@ -9,7 +9,7 @@ import { DEFAULT_PACK, INTAKE_PACKS, NO_PACK } from "@/lib/intake";
 import { fail, type ActionResult } from "@/lib/action-result";
 import type { ProjectStatus } from "@/lib/types";
 import { sectionWrite } from "@/lib/actions/guards";
-import { text, textOrNull } from "@/lib/form-data";
+import { oneOf, text, textOrNull } from "@/lib/form-data";
 
 /**
  * After the response, look up an idea's author and notify them a comment
@@ -44,11 +44,10 @@ function projectFields(formData: FormData) {
   // No required fields (create-flow rule) — fallbacks keep NOT NULL columns valid.
   const name =
     text(formData, "name").slice(0, 120) || "Untitled project";
-  const status = String(formData.get("status") ?? "planning") as ProjectStatus;
   return {
     name,
     client: textOrNull(formData, "client"),
-    status: PROJECT_STATUSES.includes(status) ? status : "planning",
+    status: oneOf(formData.get("status"), PROJECT_STATUSES, "planning"),
     sector: textOrNull(formData, "sector"),
     type: textOrNull(formData, "type"),
     repo_url: cleanUrl(formData.get("repo_url")),

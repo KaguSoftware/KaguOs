@@ -5,12 +5,13 @@ import { notifyUser } from "@/lib/actions/notify";
 import { cleanUrl, nextPostStatus } from "@/lib/posts";
 import { todayInIstanbul } from "@/lib/utils";
 import { fail, type ActionResult } from "@/lib/action-result";
-import type { CampaignStatus, PostStatus } from "@/lib/types";
+import type { CampaignStatus, Currency, PostStatus } from "@/lib/types";
 import { sectionWrite } from "@/lib/actions/guards";
-import { text, textOrNull } from "@/lib/form-data";
+import { oneOf, text, textOrNull } from "@/lib/form-data";
 
 const CAMPAIGN_STATUSES: CampaignStatus[] = ["idea", "planned", "running", "done"];
 const POST_STATUSES: PostStatus[] = ["idea", "making", "scheduled", "posted"];
+const CURRENCIES: Currency[] = ["TRY", "USD", "EUR"];
 const CHANNELS = [
   "instagram", "linkedin", "x", "tiktok", "youtube",
   "google-ads", "meta-ads", "email", "seo", "website", "other",
@@ -30,22 +31,18 @@ export async function createClient(
   const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
 
-  const engagement = String(formData.get("engagement_kind") ?? "retainer");
   const deliverablesRaw = text(formData, "monthly_deliverables");
   const deliverables = deliverablesRaw ? Number(deliverablesRaw) : null;
   if (deliverables !== null && (!Number.isFinite(deliverables) || deliverables < 0)) {
     return fail("Posts per month must be a whole number.");
   }
-  const currency = String(formData.get("currency") ?? "TRY");
 
   const { data, error } = await ctx.supabase
     .from("clients")
     .insert({
       name: textOrNull(formData, "name", 120) ?? "Untitled client",
-      currency: ["TRY", "USD", "EUR"].includes(currency) ? currency : "TRY",
-      engagement_kind: ["retainer", "project", "ad_fee"].includes(engagement)
-        ? engagement
-        : "retainer",
+      currency: oneOf(formData.get("currency"), CURRENCIES, "TRY"),
+      engagement_kind: oneOf(formData.get("engagement_kind"), ["retainer", "project", "ad_fee"], "retainer"),
       monthly_deliverables: deliverables === null ? null : Math.round(deliverables),
       ad_account_owner:
         String(formData.get("ad_account_owner") ?? "client") === "kagu" ? "kagu" : "client",
@@ -94,7 +91,6 @@ export async function createPost(
   const clientId = text(formData, "client_id");
   if (!clientId) return fail("Pick a client — every post belongs to one.");
 
-  const status = String(formData.get("status") ?? "idea") as PostStatus;
 
   const { data, error } = await ctx.supabase
     .from("marketing_posts")
@@ -103,7 +99,7 @@ export async function createPost(
       campaign_id: textOrNull(formData, "campaign_id"),
       title: textOrNull(formData, "title", 200) ?? "Untitled post",
       channel: cleanChannel(formData.get("channel"), "instagram"),
-      status: POST_STATUSES.includes(status) ? status : "idea",
+      status: oneOf(formData.get("status"), POST_STATUSES, "idea"),
       publish_on: textOrNull(formData, "publish_on"),
       url: cleanUrl(formData.get("url")),
       owner_id: textOrNull(formData, "owner_id"),
@@ -234,8 +230,6 @@ export async function createCampaign(
   if (goalTarget !== null && (!Number.isFinite(goalTarget) || goalTarget < 0)) {
     return fail("Goal must be a number.");
   }
-  const currency = String(formData.get("currency") ?? "TRY");
-  const status = String(formData.get("status") ?? "idea") as CampaignStatus;
   const platform = text(formData, "platform");
   const goalMetric = text(formData, "goal_metric");
 
@@ -244,7 +238,7 @@ export async function createCampaign(
     name: textOrNull(formData, "name", 160) ?? "Untitled campaign",
     channel: cleanChannel(formData.get("channel"), "other"),
     platform: ["meta", "tiktok", "google", "other"].includes(platform) ? platform : null,
-    status: CAMPAIGN_STATUSES.includes(status) ? status : "idea",
+    status: oneOf(formData.get("status"), CAMPAIGN_STATUSES, "idea"),
     starts_on: textOrNull(formData, "starts_on"),
     ends_on: textOrNull(formData, "ends_on"),
     budget,
@@ -252,7 +246,7 @@ export async function createCampaign(
       ? goalMetric
       : null,
     goal_target: goalTarget,
-    currency: ["TRY", "USD", "EUR"].includes(currency) ? currency : "TRY",
+    currency: oneOf(formData.get("currency"), CURRENCIES, "TRY"),
     url: cleanUrl(formData.get("url")),
     notes: textOrNull(formData, "notes", 4000),
     created_by: ctx.userId,
@@ -343,7 +337,6 @@ export async function logMarketingExpense(
   if (stop) return stop;
 
   const type = String(formData.get("type") ?? "expense");
-  const currency = String(formData.get("currency") ?? "TRY");
   const amountRaw = text(formData, "amount");
   const amount = amountRaw ? Number(amountRaw) : NaN;
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -353,7 +346,7 @@ export async function logMarketingExpense(
   const { error } = await ctx.supabase.from("transactions").insert({
     type: type === "income" ? "income" : "expense",
     amount,
-    currency: ["TRY", "USD", "EUR"].includes(currency) ? currency : "TRY",
+    currency: oneOf(formData.get("currency"), CURRENCIES, "TRY"),
     status: "paid",
     occurred_on: text(formData, "occurred_on") || todayInIstanbul(),
     client: null,

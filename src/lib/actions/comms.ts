@@ -6,7 +6,7 @@ import { todayInIstanbul } from "@/lib/utils";
 import { fail, type ActionResult } from "@/lib/action-result";
 import type { ContactKind, ContactStatus, InteractionKind } from "@/lib/types";
 import { sectionWrite } from "@/lib/actions/guards";
-import { text, textOrNull } from "@/lib/form-data";
+import { oneOf, text, textOrNull } from "@/lib/form-data";
 
 const KINDS: ContactKind[] = ["lead", "client"];
 const INTERACTION_KINDS: InteractionKind[] = [
@@ -30,16 +30,14 @@ export async function createContact(
 ): Promise<ActionResult> {
   const { stop, ctx } = await sectionWrite("comms");
   if (stop) return stop;
-  const kind = String(formData.get("kind") ?? "lead") as ContactKind;
-  const status = String(formData.get("status") ?? "new") as ContactStatus;
 
   const { data, error } = await ctx.supabase
     .from("contacts")
     .insert({
       name: str(formData.get("name"), 160) || "Untitled contact",
       company: str(formData.get("company")),
-      kind: KINDS.includes(kind) ? kind : "lead",
-      status: STATUSES.includes(status) ? status : "new",
+      kind: oneOf(formData.get("kind"), KINDS, "lead"),
+      status: oneOf(formData.get("status"), STATUSES, "new"),
       email: str(formData.get("email")),
       phone: str(formData.get("phone")),
       owner_id: str(formData.get("owner_id")),
@@ -173,8 +171,7 @@ export async function logInteraction(
   const summary = str(formData.get("summary"), 2000);
   if (!summary) return fail("Say what happened.");
 
-  const rawKind = String(formData.get("kind") ?? "note") as InteractionKind;
-  const kind = INTERACTION_KINDS.includes(rawKind) ? rawKind : "note";
+  const kind = oneOf(formData.get("kind"), INTERACTION_KINDS, "note");
   // Blank date → today (the column default). A future date is allowed (logging a
   // scheduled touch is a valid use), so we don't clamp it.
   const happenedOn = str(formData.get("happened_on")) || null;

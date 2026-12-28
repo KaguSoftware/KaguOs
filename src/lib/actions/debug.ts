@@ -8,7 +8,7 @@ import { MAX_TASKS_PER_BATCH, overflowNote } from "@/lib/debug-limits";
 import { fail, type ActionResult } from "@/lib/action-result";
 import type { DebugKind, DebugPriority, DebugState, DebugTask } from "@/lib/types";
 import { sectionWrite, sectionAdmin } from "@/lib/actions/guards";
-import { text, textOrNull } from "@/lib/form-data";
+import { oneOf, text, textOrNull } from "@/lib/form-data";
 
 const STATES: DebugState[] = ["open", "in_progress", "done"];
 const PRIORITIES: DebugPriority[] = ["low", "medium", "high", "urgent"];
@@ -25,10 +25,8 @@ export async function createTask(
   const title =
     text(formData, "title").slice(0, 200) || "Untitled task";
   const description = text(formData, "description");
-  const rawPriority = String(formData.get("priority") ?? "medium") as DebugPriority;
-  const priority = PRIORITIES.includes(rawPriority) ? rawPriority : "medium";
-  const rawKind = String(formData.get("kind") ?? "fix") as DebugKind;
-  const kind = KINDS.includes(rawKind) ? rawKind : "fix";
+  const priority = oneOf(formData.get("priority"), PRIORITIES, "medium");
+  const kind = oneOf(formData.get("kind"), KINDS, "fix");
   const projectId = textOrNull(formData, "project_id");
   const dueOn = textOrNull(formData, "due_on");
   // The soft suggestion is open to the whole WORK team (Parsa, 2026-07-23 —
@@ -268,7 +266,7 @@ export async function updateTask(
   if (stop) return stop;
   const title = fields.title.trim().slice(0, 200);
   if (!title) return fail("A task needs a title.");
-  const priority = PRIORITIES.includes(fields.priority) ? fields.priority : "medium";
+  const priority = oneOf(fields.priority, PRIORITIES, "medium");
 
   // The suggestion nudge is open to the work team — same gate as createTask.
   const maySuggest = fields.suggested_for !== undefined && canAccess(ctx, "work");
