@@ -20,8 +20,11 @@ const ITEM =
   "id,kind,title,done_when,owner_id,given_by,due_on,reply,suggested_on,suggested_note,project_id,meeting_id,done_at,created_at";
 const DECISION = "id,meeting_id,body,reason,decided_on,replaces_id,poll_id,created_by,created_at";
 const MEETING = "id,title,held_on,attendees,notes,closed_at,created_by,created_at";
+// Votes are nested under their option: team_poll_votes has no foreign key to
+// team_polls, only (poll_id, option_id) to the option, and PostgREST refuses
+// (PGRST200) an embed it has no key for.
 const POLL =
-  "id,meeting_id,question,closed_at,created_by,created_at,team_poll_options(id,label,position),team_poll_votes(user_id,option_id),team_decisions(id)";
+  "id,meeting_id,question,closed_at,created_by,created_at,team_poll_options(id,label,position,team_poll_votes(user_id,option_id)),team_decisions(id)";
 
 type Db = SessionContext["supabase"];
 
@@ -89,8 +92,7 @@ export async function getMeeting(db: Db, id: string): Promise<TeamMeeting | null
 }
 
 type PollRow = Omit<TeamPoll, "options" | "votes" | "saved"> & {
-  team_poll_options: TeamPollOption[];
-  team_poll_votes: TeamPollVote[];
+  team_poll_options: (TeamPollOption & { team_poll_votes: TeamPollVote[] })[];
   // One-to-one (poll_id is unique), so PostgREST returns an object or null.
   team_decisions: { id: string } | { id: string }[] | null;
 };
@@ -103,10 +105,10 @@ export async function getPolls(
   if (opts.meetingId) q = q.eq("meeting_id", opts.meetingId);
   if (opts.open) q = q.is("closed_at", null);
   const rows = (await rowsOrThrow(q.order("created_at"), "team_polls")) as unknown as PollRow[];
-  return rows.map(({ team_poll_options, team_poll_votes, team_decisions, ...p }) => ({
+  return rows.map(({ team_poll_options, team_decisions, ...p }) => ({
     ...p,
-    options: team_poll_options,
-    votes: team_poll_votes,
+    options: team_poll_options.map(({ id, label, position }) => ({ id, label, position })),
+    votes: team_poll_options.flatMap((o) => o.team_poll_votes),
     saved: Array.isArray(team_decisions) ? team_decisions.length > 0 : team_decisions !== null,
   }));
 }
