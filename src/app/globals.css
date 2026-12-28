@@ -586,14 +586,18 @@ body::before {
   outline-offset: 2px;
 }
 
-h1,
-h2,
-h3 {
-  text-wrap: balance;
-}
+/* In the base layer so utilities win: unlayered, `text-wrap` reset the no-wrap
+ * of `truncate` and long titles spilled onto two lines in the phone's nav bar. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
 
-p {
-  text-wrap: pretty;
+  p {
+    text-wrap: pretty;
+  }
 }
 
 /* Semantic z-scale: dropdown(10) < sticky(20) < backdrop(30) < modal(40) < toast(50) */

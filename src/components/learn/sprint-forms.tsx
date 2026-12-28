@@ -74,9 +74,12 @@ export function EditSprintForm({ sprint }: { sprint: Sprint }) {
         label="Let anyone in Learn join this sprint themselves"
         defaultChecked={sprint.join_mode === "open"}
       />
-      <SubmitButton size="sm" disabled={pending}>
-        {pending ? "Saving…" : "Save sprint"}
-      </SubmitButton>
+      {/* Its own line: beside the checkbox it read as part of the sentence. */}
+      <div>
+        <SubmitButton size="sm" disabled={pending}>
+          {pending ? "Saving…" : "Save sprint"}
+        </SubmitButton>
+      </div>
     </form>
   );
 }
