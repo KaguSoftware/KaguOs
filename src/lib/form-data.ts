@@ -53,7 +53,13 @@ export function firstIssue(error: { issues: { path: PropertyKey[]; message: stri
   return `${where}${issue.message}`;
 }
 
-/** `value` when it is one of `allowed`, else `fallback`. For enum-like fields. */
+/**
+ * `value` when it is one of `allowed`, else `fallback`. For enum-like fields.
+ *
+ * Server actions are reachable by direct POST, not only through the form, so
+ * every enum arrives as an untrusted string. The database would refuse a bad
+ * one; this saves the round-trip.
+ */
 export function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.find((option) => option === value) ?? fallback;
 }

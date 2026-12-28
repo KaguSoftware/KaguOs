@@ -1,12 +1,8 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
-import {
-  canWrite,
-  getSessionContext,
-  isClient,
-  type SessionContext,
-} from "@/lib/data/session";
+import { canWrite, getSessionContext, isClient } from "@/lib/data/session";
 import { fail } from "@/lib/action-result";
+import type { Guarded } from "@/lib/actions/guards";
 
 /**
  * The door every write to the client portal goes through, and the small
@@ -33,29 +29,23 @@ import { fail } from "@/lib/action-result";
  * customer told it, which is worth two lines to make impossible.
  */
 
-export type Guarded =
-  | { ctx: SessionContext; stop?: undefined }
-  | { ctx?: undefined; stop: { ok: false; message: string } };
+const refuse = (message: string): Guarded => ({ stop: fail(message), ctx: null });
 
 export async function guard(projectId: string): Promise<Guarded> {
-  if (!projectId) return { stop: fail("Missing project.") };
+  if (!projectId) return refuse("Missing project.");
 
   const ctx = await getSessionContext();
 
   if (isClient(ctx)) {
-    return { stop: fail("That isn't something your account can do.") };
+    return refuse("That isn't something your account can do.");
   }
   if (ctx.showcase) {
-    return {
-      stop: fail("Showcase mode is read-only — exit showcase to make changes."),
-    };
+    return refuse("Showcase mode is read-only — exit showcase to make changes.");
   }
   if (!canWrite(ctx, "work") && !canWrite(ctx, "management")) {
-    return {
-      stop: fail("You need edit access to Work or Management to publish this."),
-    };
+    return refuse("You need edit access to Work or Management to publish this.");
   }
-  return { ctx };
+  return { stop: null, ctx };
 }
 
 /**

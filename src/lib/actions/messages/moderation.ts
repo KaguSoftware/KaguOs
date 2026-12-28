@@ -9,7 +9,7 @@ import {
   REMOVED_BODY,
 } from "@/lib/messages-moderation";
 import { fail, type ActionResult } from "@/lib/action-result";
-import { UUID } from "@/lib/actions/messages/uuid";
+import { UUID } from "@/lib/uuid";
 
 /* ------------------------------------------------------------------------
  * Moderation (0089): report a message, block a person, admins resolve.

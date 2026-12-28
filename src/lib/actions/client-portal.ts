@@ -5,12 +5,9 @@ import {
   INVOICE_STATUSES,
   MILESTONE_STATUSES,
   PROJECT_LINK_KINDS,
-  type InvoiceCurrency,
-  type InvoiceStatus,
-  type MilestoneStatus,
-  type ProjectLinkKind,
 } from "@/lib/types";
 import { fail, type ActionResult } from "@/lib/action-result";
+import { oneOf } from "@/lib/form-data";
 import {
   amountOf,
   date,
@@ -22,6 +19,7 @@ import {
 } from "@/lib/actions/portal-write";
 import { moveInOrder } from "@/lib/reorder";
 import { todayInIstanbul } from "@/lib/utils";
+import { UUID } from "@/lib/uuid";
 
 /**
  * What the team publishes TO a client — the phases and invoices behind the
@@ -35,36 +33,6 @@ import { todayInIstanbul } from "@/lib/utils";
  */
 
 /**
- * Server actions are reachable by direct POST, not only through the form, so
- * every enum arrives as an untrusted string. The database would refuse a bad
- * one via its check constraint — this turns that 400 into a sentence, and stops
- * the round-trip.
- */
-function asMilestoneStatus(value: unknown): MilestoneStatus | null {
-  return MILESTONE_STATUSES.includes(value as MilestoneStatus)
-    ? (value as MilestoneStatus)
-    : null;
-}
-
-function asInvoiceStatus(value: unknown): InvoiceStatus | null {
-  return INVOICE_STATUSES.includes(value as InvoiceStatus)
-    ? (value as InvoiceStatus)
-    : null;
-}
-
-function asCurrency(value: unknown): InvoiceCurrency | null {
-  return INVOICE_CURRENCIES.includes(value as InvoiceCurrency)
-    ? (value as InvoiceCurrency)
-    : null;
-}
-
-function asLinkKind(value: unknown): ProjectLinkKind | null {
-  return PROJECT_LINK_KINDS.includes(value as ProjectLinkKind)
-    ? (value as ProjectLinkKind)
-    : null;
-}
-
-/**
  * A milestone id, or null — the phase a link hangs off.
  *
  * "" is what an unselected dropdown submits and means "the project as a
@@ -72,8 +40,6 @@ function asLinkKind(value: unknown): ProjectLinkKind | null {
  * not a uuid is dropped for the same reason: the database refuses it anyway
  * (0082 §2), and a 500 out of a foreign key is a worse sentence than none.
  */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function asMilestoneId(value: unknown): string | null {
   const raw = String(value ?? "").trim();
   return UUID.test(raw) ? raw : null;
@@ -131,7 +97,7 @@ export async function createMilestone(
       project_id: projectId,
       title,
       detail: text(formData.get("detail"), 4000),
-      status: asMilestoneStatus(formData.get("status")) ?? "planned",
+      status: oneOf(formData.get("status"), MILESTONE_STATUSES, "planned"),
       target_on: date(formData.get("target_on")),
       // The two numbers that make this a phase rather than a checkbox (0075
       // §1). Both clamp to 0–100; the database trigger then reconciles them
@@ -165,7 +131,7 @@ export async function updateMilestone(
   const title = text(input.title, 160);
   if (!title) return fail("A milestone needs a title.");
 
-  const status = asMilestoneStatus(input.status) ?? "planned";
+  const status = oneOf(input.status, MILESTONE_STATUSES, "planned");
   const doneOn = date(input.done_on);
 
   const { error } = await ctx.supabase
@@ -288,7 +254,7 @@ export async function createInvoice(
   const amount = amountOf(formData.get("amount"));
   if (amount === null) return fail("Enter an amount above zero.");
 
-  const status = asInvoiceStatus(formData.get("status")) ?? "draft";
+  const status = oneOf(formData.get("status"), INVOICE_STATUSES, "draft");
   const paidOn = date(formData.get("paid_on"));
 
   const { data, error } = await ctx.supabase
@@ -298,7 +264,7 @@ export async function createInvoice(
       number,
       title: text(formData.get("title"), 200),
       amount,
-      currency: asCurrency(formData.get("currency")) ?? "USD",
+      currency: oneOf(formData.get("currency"), INVOICE_CURRENCIES, "USD"),
       issued_on: date(formData.get("issued_on")) ?? todayInIstanbul(),
       due_on: date(formData.get("due_on")),
       status,
@@ -334,7 +300,7 @@ export async function updateInvoice(
   const amount = amountOf(input.amount);
   if (amount === null) return fail("Enter an amount above zero.");
 
-  const status = asInvoiceStatus(input.status) ?? "draft";
+  const status = oneOf(input.status, INVOICE_STATUSES, "draft");
   const paidOn = date(input.paid_on);
 
   const { error } = await ctx.supabase
@@ -343,7 +309,7 @@ export async function updateInvoice(
       number,
       title: text(input.title, 200),
       amount,
-      currency: asCurrency(input.currency) ?? "USD",
+      currency: oneOf(input.currency, INVOICE_CURRENCIES, "USD"),
       issued_on: date(input.issued_on) ?? todayInIstanbul(),
       due_on: date(input.due_on),
       status,
@@ -431,7 +397,7 @@ export async function createProjectLink(
       project_id: projectId,
       label,
       url,
-      kind: asLinkKind(formData.get("kind")) ?? "preview",
+      kind: oneOf(formData.get("kind"), PROJECT_LINK_KINDS, "preview"),
       detail: text(formData.get("detail"), 2000),
       // A phase of ANOTHER project is refused by the trigger rather than
       // checked here (0082 §2) — one answer, in the place that stays true.
@@ -475,7 +441,7 @@ export async function updateProjectLink(
     .update({
       label,
       url,
-      kind: asLinkKind(input.kind) ?? "preview",
+      kind: oneOf(input.kind, PROJECT_LINK_KINDS, "preview"),
       detail: text(input.detail, 2000),
       milestone_id: asMilestoneId(input.milestone_id),
       visible_to_client: input.visible_to_client ?? true,

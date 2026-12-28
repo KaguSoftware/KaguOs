@@ -6,13 +6,10 @@ import {
   PAYMENT_CADENCES,
   PAYMENT_PLAN_KINDS,
   PAYMENT_PLAN_STATUSES,
-  type InstallmentStatus,
-  type InvoiceCurrency,
   type PaymentCadence,
-  type PaymentPlanKind,
-  type PaymentPlanStatus,
 } from "@/lib/types";
 import { fail, type ActionResult } from "@/lib/action-result";
+import { oneOf } from "@/lib/form-data";
 import {
   amountOf,
   countOf,
@@ -60,38 +57,6 @@ import { todayInIstanbul } from "@/lib/utils";
  * actions: `can_write('work') OR can_write('management')`, clients refused
  * outright, showcase refused. See `portal-write.ts`.
  */
-
-/* ── Untrusted strings, narrowed ──────────────────────────────────────────── */
-
-function asKind(value: unknown): PaymentPlanKind | null {
-  return PAYMENT_PLAN_KINDS.includes(value as PaymentPlanKind)
-    ? (value as PaymentPlanKind)
-    : null;
-}
-
-function asCadence(value: unknown): PaymentCadence | null {
-  return PAYMENT_CADENCES.includes(value as PaymentCadence)
-    ? (value as PaymentCadence)
-    : null;
-}
-
-function asPlanStatus(value: unknown): PaymentPlanStatus | null {
-  return PAYMENT_PLAN_STATUSES.includes(value as PaymentPlanStatus)
-    ? (value as PaymentPlanStatus)
-    : null;
-}
-
-function asInstallmentStatus(value: unknown): InstallmentStatus | null {
-  return INSTALLMENT_STATUSES.includes(value as InstallmentStatus)
-    ? (value as InstallmentStatus)
-    : null;
-}
-
-function asCurrency(value: unknown): InvoiceCurrency | null {
-  return INVOICE_CURRENCIES.includes(value as InvoiceCurrency)
-    ? (value as InvoiceCurrency)
-    : null;
-}
 
 /**
  * The typed-out schedule of a custom plan, off the wire.
@@ -157,12 +122,12 @@ export async function createPaymentPlan(
   const title = text(formData.get("title"), 160);
   if (!title) return fail("A payment plan needs a name.");
 
-  const kind = asKind(formData.get("kind")) ?? "installments";
-  const cadence = asCadence(formData.get("cadence")) ?? "monthly";
-  const currency = asCurrency(formData.get("currency")) ?? "USD";
+  const kind = oneOf(formData.get("kind"), PAYMENT_PLAN_KINDS, "installments");
+  const cadence = oneOf(formData.get("cadence"), PAYMENT_CADENCES, "monthly");
+  const currency = oneOf(formData.get("currency"), INVOICE_CURRENCIES, "USD");
   const startsOn = date(formData.get("starts_on")) ?? todayInIstanbul();
   const endsOn = date(formData.get("ends_on"));
-  const status = asPlanStatus(formData.get("status")) ?? "active";
+  const status = oneOf(formData.get("status"), PAYMENT_PLAN_STATUSES, "active");
 
   if (endsOn && endsOn < startsOn) {
     return fail("The end date is before the start date.");
@@ -337,13 +302,13 @@ export async function updatePaymentPlan(
     .from("project_payment_plans")
     .update({
       title,
-      kind: asKind(input.kind) ?? "installments",
-      currency: asCurrency(input.currency) ?? "USD",
+      kind: oneOf(input.kind, PAYMENT_PLAN_KINDS, "installments"),
+      currency: oneOf(input.currency, INVOICE_CURRENCIES, "USD"),
       amount_each: amountEach,
-      cadence: asCadence(input.cadence) ?? "monthly",
+      cadence: oneOf(input.cadence, PAYMENT_CADENCES, "monthly"),
       starts_on: startsOn,
       ends_on: endsOn,
-      status: asPlanStatus(input.status) ?? "active",
+      status: oneOf(input.status, PAYMENT_PLAN_STATUSES, "active"),
       note: text(input.note, 2000),
       visible_to_client: input.visible_to_client ?? true,
     })
@@ -403,7 +368,7 @@ export async function updateInstallment(
   const dueOn = date(input.due_on);
   if (!dueOn) return fail("A payment needs a due date.");
 
-  const status = asInstallmentStatus(input.status) ?? "scheduled";
+  const status = oneOf(input.status, INSTALLMENT_STATUSES, "scheduled");
   const paidOn = date(input.paid_on);
 
   const { data: saved, error } = await ctx.supabase
@@ -553,7 +518,7 @@ export async function addInstallment(
     .limit(1);
   if (rowsError) return fail(rowsError);
 
-  const status = asInstallmentStatus(input.status) ?? "scheduled";
+  const status = oneOf(input.status, INSTALLMENT_STATUSES, "scheduled");
   const paidOn = date(input.paid_on);
 
   const { error } = await ctx.supabase

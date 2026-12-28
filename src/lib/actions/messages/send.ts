@@ -27,7 +27,7 @@ import type {
   MessageReplyRef,
   MessageTaskRef,
 } from "@/lib/types";
-import { UUID } from "@/lib/actions/messages/uuid";
+import { UUID } from "@/lib/uuid";
 
 export type SendResult = ActionResult & {
   row?: Message;
