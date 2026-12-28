@@ -503,12 +503,8 @@ export type SprintQuestionReply = {
 
 export type TransactionType = "income" | "expense";
 export type Currency = "TRY" | "USD" | "EUR";
-export const CURRENCIES: Currency[] = ["TRY", "USD", "EUR"];
-
 /** 'pending' = recorded but not settled (invoice sent, bill due); 'paid' = done. */
 export type TransactionStatus = "pending" | "paid";
-export const TRANSACTION_STATUSES: TransactionStatus[] = ["pending", "paid"];
-
 export type Transaction = {
   id: string;
   type: TransactionType;
@@ -872,16 +868,6 @@ export type Notification = {
   href: string | null;
   read_at: string | null;
   created_at: string;
-};
-
-export type Announcement = {
-  id: string;
-  body: string;
-  tone: "info" | "primary" | "warning";
-  active: boolean;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
 };
 
 /**

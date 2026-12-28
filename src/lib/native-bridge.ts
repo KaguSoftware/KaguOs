@@ -57,11 +57,6 @@ export function isNativeApp(): boolean {
   return typeof window !== "undefined" && Boolean(window.ReactNativeWebView);
 }
 
-/** True when a user-agent string comes from the app. Usable on the server. */
-export function isNativeUserAgent(ua: string | null | undefined): boolean {
-  return Boolean(ua && ua.includes("KaguOsApp/"));
-}
-
 /** Post a message to the app. A no-op on the plain website. */
 export function toNative(msg: WebToNative): boolean {
   if (!isNativeApp()) return false;
@@ -85,11 +80,6 @@ export function onNative<T extends NativeToWeb["type"]>(
 /** Light haptic tap etc. — silently nothing on the web. */
 export function haptic(style: "light" | "success" | "warning" | "error" = "light") {
   toNative({ type: "haptic", style });
-}
-
-/** Save a text file — see saveBlob. */
-export function saveTextFile(filename: string, mime: string, text: string) {
-  saveBlob(new Blob([text], { type: mime }), filename);
 }
 
 /**

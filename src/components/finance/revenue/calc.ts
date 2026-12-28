@@ -39,11 +39,6 @@ export function effectiveStatus(inv: FinInvoice, paidMinor: number, today: strin
   return paidMinor > 0 ? "partially_paid" : "sent";
 }
 
-/** Invoices whose outstanding balance counts as a receivable. */
-export function isOpen(status: InvoiceStatus): boolean {
-  return status === "sent" || status === "partially_paid" || status === "overdue";
-}
-
 /** An invoice-currency amount in TRY at the invoice's own rate (identity for TRY). */
 export function tryAtInvoiceRate(minor: number, inv: FinInvoice): number | null {
   if (inv.currency === "TRY") return minor;
@@ -65,17 +60,3 @@ export const CURRENCY_OPTIONS = [
   { value: "USD", label: "USD · US dollar" },
   { value: "EUR", label: "EUR · Euro" },
 ];
-
-export function currencyOptions(enabled: string[] | undefined) {
-  const list = enabled && enabled.length > 0 ? enabled : ["TRY", "USD", "EUR"];
-  return list.map((c) => ({
-    value: c,
-    label: CURRENCY_OPTIONS.find((o) => o.value === c)?.label ?? c,
-  }));
-}
-
-/** Basis points as a percentage string: 2000 → "20%". */
-export function bpLabel(bp: number): string {
-  const pct = bp / 100;
-  return `${Number.isInteger(pct) ? pct : pct.toFixed(2)}%`;
-}

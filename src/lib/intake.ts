@@ -57,24 +57,6 @@
  */
 export type IntakeDue = "week1" | "week2" | "week3";
 
-export const DUE_LABELS: Record<IntakeDue, string> = {
-  week1: "Week 1 — unlocks the build",
-  week2: "Week 2",
-  week3: "Week 3",
-};
-
-export const DUE_LABELS_AR: Record<IntakeDue, string> = {
-  week1: "الأسبوع ١ — يفتح البناء",
-  week2: "الأسبوع ٢",
-  week3: "الأسبوع ٣",
-};
-
-export const DUE_SHORT: Record<IntakeDue, string> = {
-  week1: "Week 1",
-  week2: "Week 2",
-  week3: "Week 3",
-};
-
 export const DUE_ORDER: IntakeDue[] = ["week1", "week2", "week3"];
 
 export type IntakeChoice = { value: string; label: string; labelAr?: string };

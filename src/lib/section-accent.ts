@@ -80,10 +80,6 @@ export function accentMix(key: AccentKey, percent: number): string {
  */
 export const CURRENT_ACCENT = "var(--section-accent, var(--primary-dim, #6BCF9D))";
 
-export function currentAccentMix(percent: number): string {
-  return `color-mix(in srgb, ${CURRENT_ACCENT} ${percent}%, transparent)`;
-}
-
 /**
  * Sections that ARE a nav tab. `status` is a feature gate (presence dots, the
  * status editor) with no destination of its own, so it maps to nothing rather

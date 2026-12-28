@@ -41,11 +41,6 @@ export function emailConfig(): EmailConfig | null {
   return { apiKey, from, replyTo: replyTo || null };
 }
 
-/** Cheap yes/no for a UI that wants to explain itself before anyone presses Send. */
-export function emailEnabled(): boolean {
-  return emailConfig() !== null;
-}
-
 /**
  * The origin every link in an email is built from.
  *

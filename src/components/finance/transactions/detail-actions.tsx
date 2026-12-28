@@ -14,7 +14,6 @@ import { useToast } from "@/components/ui/toast";
 import { useAction } from "@/lib/use-action";
 import { useConfirm } from "@/lib/use-confirm";
 import { createClient } from "@/lib/supabase/client";
-import { usePendingPush } from "@/components/shell/route-progress";
 import {
   CategoryDropdown,
   CounterpartyDropdown,
@@ -307,14 +306,5 @@ export function Attachment({ id, path }: { id: string; path: string | null }) {
         </Button>
       </div>
     </Panel>
-  );
-}
-
-export function BackToList() {
-  const push = usePendingPush();
-  return (
-    <Button variant="ghost" size="sm" onClick={() => push("/finance/transactions")}>
-      ← All transactions
-    </Button>
   );
 }

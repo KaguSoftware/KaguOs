@@ -61,8 +61,6 @@ export type CategoryKind = "income" | "expense" | "transfer" | "equity";
 
 /** What an expense category is for. A child with none takes its parent's (lib/fin/groups.ts). */
 export type ExpenseGroup = "company_fee" | "subscription" | "other";
-export const EXPENSE_GROUPS: ExpenseGroup[] = ["company_fee", "subscription", "other"];
-
 export type FinCategory = FinStamp & {
   name: string;
   kind: CategoryKind;

@@ -9,14 +9,6 @@ import type { TestCase, TestEnvironment, TestStatus } from "@/lib/types";
 /** A pass older than this reads as "stale" — it may not still be true. */
 export const STALE_DAYS = 14;
 
-export const TEST_STATUSES: TestStatus[] = [
-  "untested",
-  "pass",
-  "fail",
-  "blocked",
-  "retest",
-];
-
 export const STATUS_LABEL: Record<TestStatus, string> = {
   untested: "Untested",
   pass: "Works",

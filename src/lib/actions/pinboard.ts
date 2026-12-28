@@ -104,9 +104,9 @@ export async function pinNote(
 }
 
 /**
- * Edit a note IN PLACE — same reasoning as updateAnnouncement: an edit changes
- * the words, not the authorship or the age. Re-pinning instead would send a
- * corrected typo back to the top of the board as if it were new.
+ * Edit a note IN PLACE: an edit changes the words, not the authorship or the
+ * age. Re-pinning instead would send a corrected typo back to the top of the
+ * board as if it were new.
  */
 export async function updateNote(
   id: string,

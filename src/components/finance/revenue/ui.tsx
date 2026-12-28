@@ -44,7 +44,3 @@ export function RowLink({
     </Link>
   );
 }
-
-export function Muted({ children }: { children: React.ReactNode }) {
-  return <span className="text-faint">{children}</span>;
-}

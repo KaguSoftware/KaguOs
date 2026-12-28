@@ -51,20 +51,6 @@ export function parseIntakeLang(value: string | undefined): IntakeLang {
     : DEFAULT_INTAKE_LANG;
 }
 
-/** Should the English half be rendered at all? */
-export function showsEn(lang: IntakeLang): boolean {
-  return lang !== "ar";
-}
-
-/**
- * Should the Arabic half be rendered? Only when it exists — the `general` pack
- * carries no Arabic, and "Arabic" on that pack must fall back to English rather
- * than render a page of blank labels.
- */
-export function showsAr(lang: IntakeLang, ar?: string): boolean {
-  return lang !== "en" && Boolean(ar);
-}
-
 /**
  * The single string to show when only one language is wanted. Mirrors
  * `pick()` in lib/locale.ts, including its fall back to English.

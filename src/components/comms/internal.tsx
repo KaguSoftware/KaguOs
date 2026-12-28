@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Pin, Plus, StickyNote, Trash2, X } from "lucide-react";
+import { CalendarDays, Pin, Plus, Trash2, X } from "lucide-react";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LinkButton } from "@/components/ui/link-button";
@@ -323,6 +323,3 @@ export function NoteList({
     </div>
   );
 }
-
-/** Shared icon for the Notes tab's empty affordance. */
-export const NotesIcon = StickyNote;
