@@ -1,13 +1,5 @@
+import type { RailStop } from "@/lib/learn";
 import { cn } from "@/lib/utils";
-
-/** One stop on the rail. `done` fills it; `current` rings it. */
-export type RailStop = {
-  id: string;
-  title: string;
-  done: boolean;
-  current: boolean;
-  capstone: boolean;
-};
 
 /**
  * A sprint's stages as a run of stops on a line: filled behind you, hollow

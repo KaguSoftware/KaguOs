@@ -22,7 +22,7 @@ import {
   MessageMenu,
 } from "@/components/messages/message-menu";
 import { useBubblePress } from "@/components/messages/use-bubble-press";
-import { REMOVED_BODY } from "@/components/messages/moderation";
+import { REMOVED_BODY } from "@/lib/messages-moderation";
 import { READ_SLACK_PX, useReadMarker } from "@/lib/use-read-marker";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";

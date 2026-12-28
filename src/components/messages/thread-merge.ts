@@ -1,4 +1,4 @@
-import { REMOVED_BODY } from "@/components/messages/moderation";
+import { REMOVED_BODY } from "@/lib/messages-moderation";
 import type { Message } from "@/lib/types";
 
 /** How a thread folds server rows into the list it already holds. Pure. */

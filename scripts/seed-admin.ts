@@ -12,7 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 
 const ADMIN_EMAIL = "parsaa.mansourii@gmail.com";
 const ADMIN_NAME = "Parsa Mansouri";
-// Keep in step with SECTIONS in src/lib/types.ts — this drifted once already
+// Keep in step with SECTIONS in src/lib/types/people.ts — this drifted once already
 // (comms shipped in 0013 and never made it here).
 const SECTIONS = [
   "work",

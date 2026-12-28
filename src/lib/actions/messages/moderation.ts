@@ -7,7 +7,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import {
   MAX_REPORT_REASON,
   REMOVED_BODY,
-} from "@/components/messages/moderation";
+} from "@/lib/messages-moderation";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { UUID } from "@/lib/actions/messages/uuid";
 

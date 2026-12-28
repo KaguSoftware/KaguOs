@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { Textarea } from "@/components/ui/input";
 import { ActionSheet, Sheet, type SheetAction } from "@/components/ui/sheet";
 import { ActionMenu, menuItemClass } from "@/components/messages/action-menu";
-import { MAX_REPORT_REASON } from "@/components/messages/moderation";
+import { MAX_REPORT_REASON } from "@/lib/messages-moderation";
 import { isTouchDevice } from "@/lib/use-touch";
 import { buttonClasses } from "@/lib/utils";
 

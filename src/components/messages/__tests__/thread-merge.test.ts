@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REMOVED_BODY } from "@/components/messages/moderation";
+import { REMOVED_BODY } from "@/lib/messages-moderation";
 import {
   findTemp,
   isDelivered,

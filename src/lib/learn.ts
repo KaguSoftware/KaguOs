@@ -1,5 +1,4 @@
 import type { SprintGoal, SprintResource, SprintStage } from "@/lib/types";
-import type { RailStop } from "@/components/learn/stage-rail";
 
 /** A stage plus one person's standing in it. */
 export type StageView = {
@@ -22,6 +21,15 @@ const UNSTAGED_ID = "unstaged";
 export function stageViewId(view: StageView) {
   return view.stage?.id ?? UNSTAGED_ID;
 }
+
+/** One stop on the progress rail. `done` fills it; `current` rings it. */
+export type RailStop = {
+  id: string;
+  title: string;
+  done: boolean;
+  current: boolean;
+  capstone: boolean;
+};
 
 /**
  * Fold a sprint's stages, goals and one person's ticks into the shape both the
