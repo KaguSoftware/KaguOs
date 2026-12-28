@@ -91,7 +91,7 @@ export async function recordInvoice(
   };
 
   const plan = { invoice: row, milestones_to_link: milestones.map((m) => ({ id: m.id, name: m.name, to: "invoiced" })) };
-  if (!confirm) return { ok: true, preview: true, plan: plan as unknown as Record<string, unknown>, warnings: fx.warnings };
+  if (!confirm) return { ok: true, preview: true, plan: { ...plan }, warnings: fx.warnings };
 
   const { data, error } = await db.from("fin_invoices").insert(row).select().single();
   if (error || !data) return dbFail("Could not record the invoice", error);
@@ -103,7 +103,7 @@ export async function recordInvoice(
       .eq("id", m.id);
     if (mErr) return dbFail(`Invoice ${invoice.internal_number} was created, but linking milestone "${m.name}" failed`, mErr);
   }
-  return { ok: true, preview: false, ids: [invoice.id], record: invoice as unknown as Record<string, unknown>, warnings: fx.warnings };
+  return { ok: true, preview: false, ids: [invoice.id], record: { ...invoice }, warnings: fx.warnings };
 }
 
 type PaymentAllocationPlan = {
@@ -238,7 +238,7 @@ export async function recordInvoicePayment(
     allocations: allocPlans,
     kur_farki_total_try_minor: allocPlans.reduce((s, a) => s + (a.kur_farki_try_minor ?? 0), 0),
   };
-  if (!confirm) return { ok: true, preview: true, plan: plan as unknown as Record<string, unknown>, warnings };
+  if (!confirm) return { ok: true, preview: true, plan: { ...plan }, warnings };
 
   const created: string[] = [];
   let txId = tx?.id ?? "";
@@ -285,7 +285,7 @@ export async function recordInvoicePayment(
     ok: true,
     preview: false,
     ids: [...created, ...payIds],
-    record: { ...plan, transaction_id: txId, new_transaction: undefined } as unknown as Record<string, unknown>,
+    record: { ...plan, transaction_id: txId, new_transaction: undefined },
     warnings,
   };
 }

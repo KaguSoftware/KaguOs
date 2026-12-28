@@ -4,7 +4,7 @@ import { LinkPending } from "@/components/shell/route-progress";
 import { notFound } from "next/navigation";
 import { ArrowLeft, UserRound } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
-import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
+import { selectOrThrow } from "@/lib/data/query";
 import {
   clientVisibleMilestones,
   getPaymentInstallments,
@@ -27,6 +27,7 @@ import {
 import { PaymentPlansPanel } from "@/components/work/payment-plan-editor";
 import { SendClientEmail } from "@/components/work/send-client-email";
 import { todayInIstanbul } from "@/lib/utils";
+import { clientRecipients } from "@/lib/email/recipients";
 
 export const metadata: Metadata = { title: "Client view" };
 
@@ -77,21 +78,7 @@ export default async function ProjectClientViewPage({
         .maybeSingle(),
       "project"
     ),
-    // ⚠️ The relationship is NAMED, not inferred. `client_projects` has two
-    // foreign keys into `profiles` — `user_id` and `created_by` — so a bare
-    // embed is ambiguous and PostgREST refuses the whole request with PGRST201
-    // at runtime only. Same shape as the intake page's query, for the same
-    // reason.
-    rowsOrThrow(
-      ctx.supabase
-        .from("client_projects")
-        .select(
-          "user_id, profiles!client_projects_user_id_fkey!inner(full_name, email, kind)"
-        )
-        .eq("project_id", id)
-        .eq("profiles.kind", "client"),
-      "client_projects"
-    ),
+    clientRecipients(ctx, id),
     getProjectMilestones(ctx, [id]),
     getProjectInvoices(ctx, [id]),
     getProjectLinks(ctx, [id]),
@@ -114,13 +101,7 @@ export default async function ProjectClientViewPage({
   const summaries = planSummaries(plans, paymentsByPlan, today);
   const canEdit = canWrite(ctx, "work") || canWrite(ctx, "management");
 
-  const people = holders.map((row) => {
-    const profile = row.profiles as unknown as {
-      full_name: string | null;
-      email: string;
-    };
-    return profile.full_name || profile.email;
-  });
+  const people = holders.map((person) => person.name || person.email);
 
   return (
     <>

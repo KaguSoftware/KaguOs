@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { ArrowLeft, UserRound } from "lucide-react";
 import { canWrite, requireSection } from "@/lib/data/session";
-import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
+import { selectOrThrow } from "@/lib/data/query";
 import { getIntakePack } from "@/lib/data/intake";
 import { hasPack } from "@/lib/intake";
 import { PageHeader } from "@/components/shell/page-header";
@@ -17,6 +17,7 @@ import { IntakeLangToggle } from "@/components/work/intake-lang-toggle";
 import { SendClientEmail } from "@/components/work/send-client-email";
 import { INTAKE_LANG_COOKIE, parseIntakeLang } from "@/lib/intake-lang";
 import { formatRelative } from "@/lib/utils";
+import { clientRecipients } from "@/lib/email/recipients";
 
 export const metadata: Metadata = { title: "Input pack" };
 
@@ -39,28 +40,7 @@ export default async function ProjectIntakePage({
         .maybeSingle(),
       "project"
     ),
-    // Who can see this pack. Reading `profiles` scoped to the ids on
-    // `client_projects` — kind = 'client' by construction, since only a client
-    // account can hold a row there (0072 §2), and the filter is stated anyway
-    // so the query says what it means without the reader having to know that.
-    //
-    // ⚠️ The relationship is named, not inferred. `client_projects` has TWO
-    // foreign keys into `profiles` — `user_id` (whose access this is) and
-    // `created_by` (which admin granted it) — so a bare `profiles!inner(…)`
-    // is ambiguous and PostgREST refuses the whole request with PGRST201.
-    // That failed at RUNTIME only: it typechecks, it builds, and it renders
-    // the section error boundary in production. Any future embed off this
-    // table has to name its FK the same way.
-    rowsOrThrow(
-      ctx.supabase
-        .from("client_projects")
-        .select(
-          "user_id, profiles!client_projects_user_id_fkey!inner(full_name, email, kind)"
-        )
-        .eq("project_id", id)
-        .eq("profiles.kind", "client"),
-      "client_projects"
-    ),
+    clientRecipients(ctx, id),
   ]);
   // No pack, no page: a project on `intake_pack = 'none'` has nothing to read.
   if (!project || !hasPack(project.intake_pack)) notFound();
@@ -70,13 +50,7 @@ export default async function ProjectIntakePage({
   // them against the wrong questionnaire.
   const pack = await getIntakePack(ctx, id, project.intake_pack);
 
-  const people = holders.map((row) => {
-    const profile = row.profiles as unknown as {
-      full_name: string | null;
-      email: string;
-    };
-    return profile.full_name || profile.email;
-  });
+  const people = holders.map((person) => person.name || person.email);
 
   const sent = pack.header?.submitted_at ?? null;
 

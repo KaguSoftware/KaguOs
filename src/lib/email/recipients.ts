@@ -23,8 +23,8 @@ import type { Section } from "@/lib/types";
  * access this is, and `created_by`, the admin who granted it. A bare
  * `profiles!inner(…)` is ambiguous and PostgREST refuses the entire request
  * with PGRST201, at runtime only: it typechecks, it builds, and it fails in
- * production. Both pages that run this query name the FK for that reason and so
- * does this.
+ * production. Ask this function who holds a project rather than writing the
+ * query again.
  */
 
 export type EmailRecipient = {
@@ -61,8 +61,8 @@ export async function clientRecipients(
     "client_projects recipients"
   );
 
-  return (rows as { user_id: string; profiles: unknown }[]).map((row) => {
-    const profile = row.profiles as unknown as ProfileEmbed;
+  return (rows as unknown as { user_id: string; profiles: ProfileEmbed }[]).map((row) => {
+    const profile = row.profiles;
     return {
       userId: row.user_id,
       email: profile.email,

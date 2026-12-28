@@ -142,7 +142,7 @@ export async function updateDealStage(
     new_project: project,
     new_milestones: project ? milestoneRows("<new project id>") : [],
   };
-  if (!confirm) return { ok: true, preview: true, plan: plan as unknown as Record<string, unknown> };
+  if (!confirm) return { ok: true, preview: true, plan: { ...plan } };
 
   const ids: string[] = [];
   const patch: Record<string, unknown> = { stage: v.stage, ...updateStamp(actor) };
