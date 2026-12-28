@@ -7,7 +7,13 @@ import { NewTaskForm } from "@/components/debug/new-task-form";
 
 export const metadata: Metadata = { title: "New task" };
 
-export default async function NewTaskPage() {
+export default async function NewTaskPage({
+  searchParams,
+}: {
+  /** `?board=<project id>`: opened from a project, so start on its board. */
+  searchParams: Promise<{ board?: string }>;
+}) {
+  const { board } = await searchParams;
   const ctx = await requireSectionWrite("debug");
   // The whole WORK team gets the "suggest for" field (Parsa, 2026-07-23 — was
   // admin-only); suggestions target WORK members only (the people who take on
@@ -46,7 +52,11 @@ export default async function NewTaskPage() {
       title="New debug task"
       hint="Posted unassigned. Whoever wants it claims it from the board."
     >
-      <NewTaskForm projects={projects} memberOptions={memberOptions} />
+      <NewTaskForm
+        projects={projects}
+        memberOptions={memberOptions}
+        defaultProjectId={projects.some((p) => p.id === board) ? board : ""}
+      />
     </CreatePage>
   );
 }

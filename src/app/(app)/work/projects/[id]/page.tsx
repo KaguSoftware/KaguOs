@@ -39,6 +39,7 @@ import type {
   ProjectTestAccountImage,
 } from "@/lib/types";
 
+import { ProjectTasks } from "@/components/work/project-tasks";
 export const metadata: Metadata = { title: "Project" };
 
 export default async function ProjectPage({
@@ -68,6 +69,7 @@ export default async function ProjectPage({
     testImageRows,
     ideaCountRes,
     clientCountRes,
+    openTasksRes,
     urgentMark,
     agreed,
   ] = await Promise.all([
@@ -157,6 +159,22 @@ export default async function ProjectPage({
           .eq("project_id", id),
         "client_projects count"
       ),
+      // What's still open on this project's debug board, most urgent first.
+      canAccess(ctx, "debug")
+        ? selectOrThrow(
+            ctx.supabase
+              .from("debug_tasks")
+              .select("id, title, state, due_on", { count: "exact" })
+              .eq("project_id", id)
+              .eq("is_demo", ctx.showcase)
+              .is("archived_at", null)
+              .neq("state", "done")
+              .order("due_on", { ascending: true, nullsFirst: false })
+              .order("created_at", { ascending: true })
+              .limit(4),
+            "project open tasks"
+          )
+        : null,
       // Majed only: "Mark urgent" pushes to his phone when someone else changes the project.
       ctx.isAdmin && !ctx.showcase ? markFor("project", id) : undefined,
       // Whose project it is and what comes next: only for the five in Agreed.
@@ -293,6 +311,15 @@ export default async function ProjectPage({
       )}
 
       <div className="grid max-w-3xl gap-6">
+        {openTasksRes && (
+          <ProjectTasks
+            projectId={id}
+            tasks={openTasksRes.data ?? []}
+            total={openTasksRes.count ?? 0}
+            today={today}
+            canAdd={canWrite(ctx, "debug")}
+          />
+        )}
         <Panel>
           <PanelHeader title="Details" />
           <fieldset disabled={!writable} className="min-w-0">

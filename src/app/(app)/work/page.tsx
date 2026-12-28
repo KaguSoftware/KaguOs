@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Plus } from "lucide-react";
-import { canWrite, requireSection } from "@/lib/data/session";
+import { canAccess, canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
-import { rowsOrThrow } from "@/lib/data/query";
+import { allRowsOrThrow, rowsOrThrow } from "@/lib/data/query";
 import { NavAction } from "@/components/shell/page-header";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { TabbedPanels } from "@/components/shell/tabbed-panels";
@@ -16,7 +16,7 @@ export default async function WorkPage() {
   const ctx = await requireSection("work");
   const writable = canWrite(ctx, "work");
 
-  const [projects, ideas, members] = await Promise.all([
+  const [projects, ideas, members, openTasks] = await Promise.all([
     rowsOrThrow(
       ctx.supabase
         .from("projects")
@@ -40,7 +40,28 @@ export default async function WorkPage() {
       "ideas"
     ),
     getMembersMap(ctx.supabase),
+    // Just the project of every open task, for the count on each row.
+    canAccess(ctx, "debug")
+      ? allRowsOrThrow(
+          (from, to) =>
+            ctx.supabase
+              .from("debug_tasks")
+              .select("project_id", { count: "exact" })
+              .eq("is_demo", ctx.showcase)
+              .is("archived_at", null)
+              .neq("state", "done")
+              .not("project_id", "is", null)
+              .order("id")
+              .range(from, to),
+          "open tasks per project"
+        )
+      : Promise.resolve([] as { project_id: string | null }[]),
   ]);
+
+  const openTaskCounts: Record<string, number> = {};
+  for (const { project_id } of openTasks) {
+    if (project_id) openTaskCounts[project_id] = (openTaskCounts[project_id] ?? 0) + 1;
+  }
 
   const netScore = (row: IdeaRow) =>
     row.idea_votes.reduce((sum, v) => sum + v.value, 0);
@@ -53,7 +74,7 @@ export default async function WorkPage() {
 
   return (
     <Suspense>
-      <LiveRefresh tables={["projects", "ideas"]} />
+      <LiveRefresh tables={["projects", "ideas", "debug_tasks"]} />
       <TabbedPanels
         title="Kagu Work"
         phoneTitle="Work"
@@ -71,6 +92,7 @@ export default async function WorkPage() {
             content: (
               <ProjectsPanel
                 projects={projectRows}
+                openTasks={openTaskCounts}
                 currentUserId={ctx.userId}
                 showClientView={!ctx.showcase}
               />

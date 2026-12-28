@@ -42,8 +42,10 @@ const KIND_OPTIONS = [
 export function NewTaskForm({
   projects,
   memberOptions,
+  defaultProjectId = "",
 }: {
   projects: { id: string; name: string }[];
+  defaultProjectId?: string;
   /** People to suggest for the task. Empty outside the work team. */
   memberOptions: { value: string; label: string }[];
 }) {
@@ -176,7 +178,7 @@ export function NewTaskForm({
           <Dropdown
             id="task-project"
             name="project_id"
-            defaultValue=""
+            defaultValue={defaultProjectId}
             options={[
               { value: "", label: "General", hint: "Not tied to a project" },
               ...projects.map((p) => ({ value: p.id, label: p.name })),

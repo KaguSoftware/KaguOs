@@ -103,16 +103,26 @@ function ProjectDeadline({
   );
 }
 
+/** Default order of the project list. */
+const ACTIVE_FIRST: readonly ProjectStatus[] = ["active", "planning", "paused", "done"];
+
 /**
  * The phone row's second line: client, deadline, last update. Missing parts
  * are left out rather than dashed. "Overdue" is written out here because the
  * desktop cell only says it in a hover tooltip.
  */
-function ProjectMeta({ project }: { project: Project }) {
+function ProjectMeta({ project, openTasks }: { project: Project; openTasks: number }) {
   const today = todayInIstanbul();
   const overdue =
     !!project.due_on && project.status !== "done" && project.due_on < today;
   const parts: React.ReactNode[] = [];
+  if (openTasks > 0) {
+    parts.push(
+      <span key="t" className="text-amber">
+        {openTasks} open task{openTasks === 1 ? "" : "s"}
+      </span>
+    );
+  }
   if (project.client) parts.push(<span key="c">{project.client}</span>);
   if (project.due_on) {
     parts.push(
@@ -148,9 +158,11 @@ function ProjectMeta({ project }: { project: Project }) {
  */
 function ProjectCell({
   project,
+  openTasks,
   shareable,
 }: {
   project: Project;
+  openTasks: number;
   /** The device has a share sheet (decided after mount; see ShareButton). */
   shareable: boolean;
 }) {
@@ -203,7 +215,7 @@ function ProjectCell({
             </Badge>
           </span>
         }
-        subtitle={<ProjectMeta project={project} />}
+        subtitle={<ProjectMeta project={project} openTasks={openTasks} />}
       />
       <MoreButton label={`Actions for ${project.name}`} title={project.name} actions={actions} />
       <ProjectStatusSheet
@@ -223,10 +235,13 @@ function ProjectCell({
 
 export function ProjectsPanel({
   projects,
+  openTasks = {},
   currentUserId,
   showClientView = false,
 }: {
   projects: Project[];
+  /** Open debug tasks by project id. */
+  openTasks?: Record<string, number>;
   currentUserId: string;
   /**
    * Whether the row links out to the client portal view. Off in showcase mode,
@@ -235,7 +250,7 @@ export function ProjectsPanel({
    */
   showClientView?: boolean;
 }) {
-  const filters = useWorkFilters("p", "updated");
+  const filters = useWorkFilters("p", "active");
   const { state } = filters;
   const counts = useMemo(() => statusCounts(projects), [projects]);
   // Share support is a client fact; decided once for every phone cell.
@@ -271,8 +286,15 @@ export function ProjectsPanel({
             PROJECT_STATUSES.indexOf(a.status) - PROJECT_STATUSES.indexOf(b.status)
         );
         break;
-      default: // "updated"
+      case "updated":
         sorted.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+        break;
+      default: // "active": what's being worked on leads, finished sinks
+        sorted.sort(
+          (a, b) =>
+            ACTIVE_FIRST.indexOf(a.status) - ACTIVE_FIRST.indexOf(b.status) ||
+            b.updated_at.localeCompare(a.updated_at)
+        );
     }
     return sorted;
   }, [projects, state, currentUserId]);
@@ -293,6 +315,7 @@ export function ProjectsPanel({
           sectorOptions={SECTOR_OPTIONS}
           typeOptions={PROJECT_TYPE_OPTIONS}
           sortOptions={[
+            { value: "active", label: "Active first" },
             { value: "updated", label: "Recently updated" },
             { value: "created", label: "Newest" },
             { value: "name", label: "Name A–Z" },
@@ -331,7 +354,12 @@ export function ProjectsPanel({
               ProjectCell). */}
           <ul className="divide-y divide-line md:hidden">
             {filtered.map((project) => (
-              <ProjectCell key={project.id} project={project} shareable={shareable} />
+              <ProjectCell
+                key={project.id}
+                project={project}
+                openTasks={openTasks[project.id] ?? 0}
+                shareable={shareable}
+              />
             ))}
           </ul>
           <div className="overflow-x-auto max-md:hidden">
@@ -362,6 +390,15 @@ export function ProjectsPanel({
                         {project.name}
                         <LinkPending />
                       </Link>
+                      {openTasks[project.id] > 0 && (
+                        <Link
+                          href={`/debug?b=${project.id}`}
+                          className="mt-0.5 block w-fit text-xs text-amber hover:underline"
+                        >
+                          {openTasks[project.id]} open task{openTasks[project.id] === 1 ? "" : "s"}
+                          <LinkPending />
+                        </Link>
+                      )}
                       {(project.sector || project.type) && (
                         <p className="mt-0.5 text-xs text-faint">
                           {[
