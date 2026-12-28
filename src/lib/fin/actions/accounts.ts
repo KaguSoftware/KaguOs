@@ -36,10 +36,11 @@ export async function saveAccount(_prev: ActionResult, fd: FormData): Promise<Ac
   const stamp = { updated_by: ctx.userId, source: "ui" as const };
   if (id) {
     // The currency of an account with history must not change under its rows.
-    const { count } = await ctx.supabase
+    const { count, error: countError } = await ctx.supabase
       .from("fin_transactions")
       .select("id", { count: "exact", head: true })
       .or(`account_id.eq.${id},counter_account_id.eq.${id}`);
+    if (countError) return fail(countError);
     const { currency, ...rest } = parsed.data;
     const patch = (count ?? 0) > 0 ? rest : { ...rest, currency };
     const { error } = await ctx.supabase.from("fin_accounts").update({ ...patch, ...stamp }).eq("id", id);

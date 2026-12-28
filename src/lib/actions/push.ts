@@ -27,10 +27,15 @@ export async function registerPushToken(token: string, platform: "ios" | "androi
   // different user). RLS only lets us touch our own rows, so re-pointing
   // another user's row needs the service client — scoped to this exact token.
   const service = createServiceClient();
-  await service.from("push_tokens").upsert(
+  const { error } = await service.from("push_tokens").upsert(
     { token, user_id: userId, platform, last_seen: new Date().toISOString() },
     { onConflict: "token" },
   );
+  // No cookie for a phone that isn't registered.
+  if (error) {
+    console.error("push: could not register this device:", error.message);
+    return;
+  }
 
   (await cookies()).set(PUSH_TOKEN_COOKIE, token, {
     httpOnly: true,

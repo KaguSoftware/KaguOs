@@ -329,11 +329,12 @@ export async function updateAccess(
   // The result is an admin screen showing access the app does not honour, which
   // is worse than a refusal: it looks like a permissions bug in the section,
   // three clicks away from the page that caused it.
-  const { data: profile } = await service
+  const { data: profile, error: kindError } = await service
     .from("profiles")
     .select("kind")
     .eq("id", userId)
     .maybeSingle();
+  if (kindError) return fail(kindError);
   if (profile?.kind === "client") {
     return fail("Clients hold no sections — make them a team member first.");
   }
@@ -451,10 +452,11 @@ export async function importDebugTasks(rows: ImportTaskRow[]): Promise<ActionRes
   // an assignee. A client account sharing a first name with a colleague would
   // otherwise be a candidate, and the import would hand them a debug task —
   // which they cannot see, so it would read as "assigned to nobody" forever.
-  const { data: profiles } = await ctx.supabase
+  const { data: profiles, error: profilesError } = await ctx.supabase
     .from("profiles")
     .select("id, full_name, email")
     .eq("kind", "member");
+  if (profilesError) return fail(profilesError);
   const byName = new Map<string, string>();
   for (const p of profiles ?? []) {
     if (p.full_name) byName.set(p.full_name.trim().toLowerCase(), p.id);

@@ -151,11 +151,12 @@ export async function logAuditFindings(
   if (clean.length === 0) return fail("Nothing to file.");
 
   // Inherit the audit's board so findings land beside the thing audited.
-  const { data: audit } = await ctx.supabase
+  const { data: audit, error: auditError } = await ctx.supabase
     .from("debug_tasks")
     .select("project_id, title")
     .eq("id", auditId)
-    .single();
+    .maybeSingle();
+  if (auditError) return fail(auditError);
 
   const { data, error } = await ctx.supabase
     .from("debug_tasks")

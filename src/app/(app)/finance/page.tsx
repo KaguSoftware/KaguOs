@@ -30,7 +30,10 @@ export default async function FinanceOverviewPage() {
       .from("fin_review_flags")
       .select("id", { count: "exact", head: true })
       .is("resolved_at", null)
-      .then((r) => r.count ?? 0),
+      .then((r) => {
+        if (r.error) console.error("fin_review_flags:", r.error.message);
+        return r.count ?? 0;
+      }),
   ]);
 
   if (!snapshot.settings) {

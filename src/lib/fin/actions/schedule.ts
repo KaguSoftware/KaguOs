@@ -199,10 +199,11 @@ export async function linkInstallmentAction(
   if (tx.fin_project_id && tx.fin_project_id !== project.id) {
     return fail("That transaction is tagged to another project.");
   }
-  const { count } = await ctx.supabase
+  const { count, error: countError } = await ctx.supabase
     .from("project_payment_installments")
     .select("id", { count: "exact", head: true })
     .eq("fin_transaction_id", transactionId);
+  if (countError) return fail(countError);
   if ((count ?? 0) > 0) return fail("That transaction is already linked to another payment.");
 
   const { data: linked, error: updateError } = await ctx.supabase

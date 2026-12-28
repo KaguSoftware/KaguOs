@@ -538,11 +538,18 @@ export async function addInstallment(
 
   // A headline that is no longer true of every payment stops being a headline.
   if (plan.amount_each !== null && Number(plan.amount_each) !== amount) {
-    await ctx.supabase
+    const { error: headlineError } = await ctx.supabase
       .from("project_payment_plans")
       .update({ amount_each: null })
       .eq("id", planId)
       .eq("project_id", projectId);
+    if (headlineError) {
+      revalidateBoth(projectId);
+      return {
+        ok: true,
+        message: "Payment added, but the plan still shows its old amount per payment.",
+      };
+    }
   }
 
   revalidateBoth(projectId);
