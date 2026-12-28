@@ -46,6 +46,36 @@ export function explain(error: { code?: string; message: string }): { status: nu
   return { status, message: error.message };
 }
 
+/**
+ * Tables whose insert policy wants the row to name its author. The app's own
+ * forms send it; an API caller has no way to know their id, and without it
+ * every create was refused.
+ */
+const AUTHOR_COLUMN: Record<string, "created_by" | "user_id"> = {
+  idea_votes: "user_id",
+  ...Object.fromEntries(
+    [
+      "announcements", "clients", "comms_meetings", "comms_notes", "contact_interactions",
+      "contact_links", "contacts", "debug_focus", "debug_task_notes", "debug_tasks",
+      "idea_comments", "ideas", "marketing_campaigns", "marketing_links", "marketing_posts",
+      "pinboard_notes", "projects", "reminders", "sprint_question_replies", "sprint_questions",
+      "test_cases",
+    ].map((table) => [table, "created_by" as const])
+  ),
+};
+
+/** A create with the key's owner filled in as author, unless one was sent. */
+async function withAuthor(db: SupabaseClient, keyId: string, table: string, args: Record<string, unknown>) {
+  const column = AUTHOR_COLUMN[table];
+  const values = args.values;
+  if (!column || !values || typeof values !== "object" || Array.isArray(values)) return args;
+  if (Object.keys(values).length === 0 || column in values) return args;
+  const { data, error } = await db.from("fin_api_keys").select("user_id").eq("id", keyId).maybeSingle();
+  // Without it the database refuses the row, which is the safe way to fail.
+  if (error || !data) return args;
+  return { ...args, values: { ...values, [column]: data.user_id as string } };
+}
+
 export async function runApi(
   db: SupabaseClient,
   keyId: string,
@@ -57,7 +87,7 @@ export async function runApi(
     p_key: keyId,
     p_op: op,
     p_target: target ?? null,
-    p_args: args,
+    p_args: op === "create" && target ? await withAuthor(db, keyId, target, args) : args,
   });
   if (error) {
     const out = explain(error);
