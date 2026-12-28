@@ -3,7 +3,9 @@ import type { ForecastMonth } from "@/lib/fin/forecast";
 
 const T12 = "text-[calc(12px*var(--text-scale,1))]";
 /** Supporting columns: there on a laptop, dropped on a phone so nothing scrolls sideways. */
-const WIDE = "max-sm:hidden";
+// Also hidden from lg to xl, where this panel is half a narrow window and six
+// columns ran off the page.
+const WIDE = "max-sm:hidden lg:max-xl:hidden";
 
 /**
  * Three months ahead. "Expected" end cash is the answer, so it leads (ink,
