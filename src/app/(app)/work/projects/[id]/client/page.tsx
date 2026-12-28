@@ -150,8 +150,10 @@ export default async function ProjectClientViewPage({
         description="What this project's client sees in their portal: the plan, the things they can go and open, and the statement. Everything here is written for them, not for us."
       />
 
-      <p className="mb-6 flex flex-wrap items-center gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
-        <UserRound className="size-3.5" aria-hidden />
+      <p className="mb-6 flex items-start gap-1.5 text-[calc(13px*var(--text-scale,1))] text-faint">
+        <UserRound className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {/* One flex child, so the sentence and its link wrap as text. */}
+        <span className="min-w-0">
         {people.length === 0 ? (
           <>
             Nobody has a login for this yet. Create a client account in{" "}
@@ -168,6 +170,7 @@ export default async function ProjectClientViewPage({
         ) : (
           <span className="min-w-0 break-words">Seen by {people.join(", ")}</span>
         )}
+        </span>
       </p>
 
       {/* The two numbers the client is looking at, so a producer can see what

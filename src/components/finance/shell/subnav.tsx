@@ -18,6 +18,7 @@ import { ActionSheet } from "@/components/ui/sheet";
 import { usePendingPush } from "@/components/shell/route-progress";
 import { menuItemClass } from "@/components/messages/action-menu";
 import { isTouchDevice } from "@/lib/use-touch";
+import { useScrollFade } from "@/lib/use-scroll-fade";
 import { usePopoverSide } from "@/lib/use-popover-side";
 import { cn } from "@/lib/utils";
 
@@ -124,6 +125,7 @@ export function FinanceSubnav({ pendingCount }: { pendingCount: number }) {
   const area = areaFor(pathname);
   const subs = SUBS[area];
   const current = subs ? activeSub(pathname, subs) : null;
+  const subsRef = useScrollFade<HTMLElement>(current);
 
   return (
     <div className="mb-6 space-y-3">
@@ -161,7 +163,11 @@ export function FinanceSubnav({ pendingCount }: { pendingCount: number }) {
       </div>
 
       {subs && (
-        <nav aria-label="In this area" className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1">
+        <nav
+          ref={subsRef}
+          aria-label="In this area"
+          className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1 data-[overflow]:[mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]"
+        >
           {subs.map((s) => {
             const on = current === s.href;
             const badge = s.href === "/finance/inbox" && pendingCount > 0 ? pendingCount : null;
@@ -232,10 +238,11 @@ function NewMenu() {
         onClick={() => (isTouchDevice() ? setSheet(true) : setOpen(!open))}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="chrome pressable inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-[calc(13px*var(--text-scale,1))] font-medium text-bg transition-opacity duration-150 hover:opacity-90"
+        className="chrome pressable inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 max-sm:w-8 max-sm:justify-center max-sm:px-0 text-[calc(13px*var(--text-scale,1))] font-medium text-bg transition-opacity duration-150 hover:opacity-90"
       >
         <Plus className="size-4" aria-hidden />
-        New
+        {/* Icon only on a narrow phone: the word cost the area tabs their room. */}
+        <span className="max-sm:sr-only">New</span>
       </button>
       {open && (
         <div

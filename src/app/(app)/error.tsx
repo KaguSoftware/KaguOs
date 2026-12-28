@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { AlertTriangle, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AccentRule, RiseText } from "@/components/ui/rise-text";
+import { buttonClasses } from "@/lib/utils";
 
 /**
  * Section-level error boundary.
@@ -64,6 +66,10 @@ export default function SectionError({
             <RotateCw className="size-3.5" aria-hidden />
             Try again
           </Button>
+          {/* A way out when trying again keeps failing. */}
+          <Link href="/" className={buttonClasses("ghost", "sm")}>
+            Go to dashboard
+          </Link>
         </div>
       </div>
     </div>

@@ -30,7 +30,7 @@ export function InvoiceFilters({ clients }: { clients: { id: string; name: strin
 
   return (
     <div
-      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end"
+      className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end"
       aria-busy={pending}
     >
       <Dropdown
@@ -66,6 +66,8 @@ export function InvoiceFilters({ clients }: { clients: { id: string; name: strin
       <Button
         type="button"
         variant="ghost"
+        // Two-up on a phone: a dead Clear button would cost the list a whole row.
+        className={any ? "max-lg:col-span-2" : "max-lg:hidden"}
         disabled={!any}
         onClick={() => startTransition(() => router.replace(pathname, { scroll: false }))}
       >

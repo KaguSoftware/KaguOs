@@ -670,7 +670,13 @@ export const TaskRow = memo(function TaskRow({
 				{/* Badges. Below `md` they take their own grid line under the title,
             spanning the full width, so they never squeeze the state control. */}
 				<div className="col-span-full order-last flex flex-wrap items-center gap-1.5 md:order-0 md:col-span-1">
-					{projectName && <Badge tone="info">{projectName}</Badge>}
+					{/* Capped: a long project name used to run off a phone and squeeze
+              the title to one word on desktop. */}
+					{projectName && (
+						<Badge tone="info" className="max-w-full md:max-w-52" title={projectName}>
+							<span className="truncate">{projectName}</span>
+						</Badge>
+					)}
 					{showDue && (
 						<Badge tone={overdue ? "danger" : "faint"}>
 							{overdue ? "Overdue " : "Due "}

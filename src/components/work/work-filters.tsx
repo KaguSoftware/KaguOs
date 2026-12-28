@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollFade } from "@/lib/use-scroll-fade";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Check, Search, SlidersHorizontal, X } from "lucide-react";
@@ -144,8 +145,10 @@ export function ChipRow({
   ariaLabel: string;
   className?: string;
 }) {
+  const rowRef = useScrollFade<HTMLDivElement>(value);
   return (
-    <div className={cn("flex flex-wrap items-center gap-1", className)} role="group" aria-label={ariaLabel}>
+    <div
+      ref={rowRef} className={cn("flex flex-wrap items-center gap-1", className)} role="group" aria-label={ariaLabel}>
       {options.map((opt) => {
         const selected = opt.value === value;
         return (
@@ -307,7 +310,7 @@ export function FilterBar({
           value={state.status}
           onChange={(v) => set({ status: v })}
           ariaLabel="Filter by status"
-          className="max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:py-1 scrollbar-none"
+          className="max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:py-1 scrollbar-none max-md:data-[overflow]:[mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]"
         />
         <div className="flex items-center gap-3">
           {active && (

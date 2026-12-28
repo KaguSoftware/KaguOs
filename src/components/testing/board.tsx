@@ -389,7 +389,7 @@ export function TestingBoard({
                     : "border-transparent text-muted hover:border-line-strong hover:text-ink"
                 )}
               >
-                {tab.name}
+                <span className="max-w-56 truncate" title={tab.name}>{tab.name}</span>
                 {tab.open > 0 && (
                   <span className="rounded-full bg-raised px-1.5 font-mono text-[calc(11px*var(--text-scale,1))] text-muted">
                     {tab.open}
