@@ -116,10 +116,11 @@ export async function deleteProject(projectId: string): Promise<ActionResult> {
 
   // The row cascade drops test-account screenshot ROWS but knows nothing about
   // storage, so read their paths first and remove the objects after.
-  const { data: shots } = await ctx.supabase
+  const { data: shots, error: shotsError } = await ctx.supabase
     .from("project_test_account_images")
     .select("file_path")
     .eq("project_id", projectId);
+  if (shotsError) return fail(shotsError);
 
   // RLS drops a row this person may not delete without an error, so only a
   // returned row proves the project is gone and its files are safe to remove.

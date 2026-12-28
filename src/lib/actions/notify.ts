@@ -87,10 +87,11 @@ export function notifySection(
   input: NotifyInput
 ) {
   after(async () => {
-    const { data } = await ctx.supabase
+    const { data, error } = await ctx.supabase
       .from("section_memberships")
       .select("user_id")
       .eq("section", section);
+    if (error) console.error("notify: could not read who to tell:", error.message);
     await insertFor(ctx, (data ?? []).map((m) => m.user_id), input);
   });
 }
@@ -105,10 +106,11 @@ export function notifySection(
  */
 export function notifyEveryone(ctx: SessionContext, input: NotifyInput) {
   after(async () => {
-    const { data } = await ctx.supabase
+    const { data, error } = await ctx.supabase
       .from("profiles")
       .select("id, email")
       .eq("kind", "member");
+    if (error) console.error("notify: could not read who to tell:", error.message);
     const team = (data ?? []).filter((p) => !isReviewAccount(p.email));
     await insertFor(ctx, team.map((p) => p.id), input);
   });
@@ -117,11 +119,12 @@ export function notifyEveryone(ctx: SessionContext, input: NotifyInput) {
 /** Notify the admins (minus the actor) — e.g. admin-only sprint questions. */
 export function notifyAdmins(ctx: SessionContext, input: NotifyInput) {
   after(async () => {
-    const { data } = await ctx.supabase
+    const { data, error } = await ctx.supabase
       .from("profiles")
       .select("id")
       .eq("kind", "member")
       .eq("is_admin", true);
+    if (error) console.error("notify: could not read who to tell:", error.message);
     await insertFor(ctx, (data ?? []).map((p) => p.id), input);
   });
 }
