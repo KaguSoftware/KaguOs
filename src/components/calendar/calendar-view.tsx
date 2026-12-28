@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollFade } from "@/lib/use-scroll-fade";
 import { useState } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
@@ -42,6 +43,7 @@ export function CalendarView({
   const [day, setDay] = useState(today.startsWith(month) ? today : `${month}-01`);
   const [off, setOff] = useState<ReadonlySet<CalendarKind>>(new Set());
   const [onlyMine, setOnlyMine] = useState(false);
+  const chipsRef = useScrollFade<HTMLDivElement>(null);
 
   const present = KINDS.filter((k) => entries.some((e) => e.kind === k.key));
   const shown = entries.filter((e) => !off.has(e.kind) && (!onlyMine || e.mine));
@@ -73,7 +75,7 @@ export function CalendarView({
       </div>
 
       {present.length > 0 && (
-        <div role="group" aria-label="Show" className="scrollbar-none mb-4 flex gap-1.5 overflow-x-auto max-md:-mx-4 max-md:px-4 md:flex-wrap">
+        <div ref={chipsRef} role="group" aria-label="Show" className="scrollbar-none mb-4 flex gap-1.5 overflow-x-auto max-md:-mx-4 max-md:px-4 max-md:data-[overflow]:[mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1.5rem),transparent)] md:flex-wrap">
           <button type="button" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)} className={chip(onlyMine)}>
             Only mine
           </button>
