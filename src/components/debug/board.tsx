@@ -1444,7 +1444,8 @@ export function DebugBoard({
             sitting. Same `assignee` state the presets write, so My tasks /
             Unassigned still light up when you land on them by hand. */}
         <MultiDropdown
-          className="w-full shrink-0 sm:w-36"
+          // Not a row of its own on a phone: it shares one with Filters.
+          className="w-28 shrink-0 sm:w-36"
           label="Assignee"
           placeholder="Anyone"
           summaryNoun="people"

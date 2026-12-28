@@ -16,6 +16,7 @@ import { Reminders } from "@/components/shell/reminders";
 import { LiveRefresh } from "@/components/shell/live-refresh";
 import { ActivityFeed } from "@/components/shell/activity-feed";
 import { Pinboard } from "@/components/shell/pinboard";
+import { MyTasks, type MyTask } from "@/components/shell/my-tasks";
 import { PrefetchHeavy } from "@/components/shell/prefetch-heavy";
 import { ShowcaseToggle } from "@/components/shell/showcase";
 import { addDays, cn, todayInIstanbul } from "@/lib/utils";
@@ -71,15 +72,20 @@ export default async function DashboardPage() {
             .eq("state", "open"),
           "debug open count"
         ),
+        // Your own, most urgent first: the count for the header line and the
+        // rows for "Your tasks".
         selectOrThrow(
           ctx.supabase
             .from("debug_tasks")
-            .select("id", { count: "exact", head: true })
+            .select("id, title, state, due_on, projects(name)", { count: "exact" })
             .eq("is_demo", ctx.showcase)
             .is("archived_at", null)
             .eq("assignee_id", ctx.userId)
-            .neq("state", "done"),
-          "debug mine count"
+            .neq("state", "done")
+            .order("due_on", { ascending: true, nullsFirst: false })
+            .order("created_at", { ascending: true })
+            .limit(5),
+          "my debug tasks"
         ),
       ])
     : null;
@@ -380,10 +386,19 @@ export default async function DashboardPage() {
   // Assemble the stat row in a stable, deliberate order once the data landed.
   const stats: SectionStat[] = [];
   let myTasks = 0;
+  let myTaskRows: MyTask[] = [];
 
   if (debugRes) {
-    const [{ count: open }, { count: mine }] = debugRes;
+    const [{ count: open }, { count: mine, data: rows }] = debugRes;
     myTasks = mine ?? 0;
+    myTaskRows = (rows ?? []).map((t) => ({
+      id: t.id,
+      title: t.title,
+      state: t.state,
+      dueOn: t.due_on,
+      // A to-one embed: an object at runtime, typed as a list without schema types.
+      project: (t.projects as unknown as { name: string } | null)?.name ?? null,
+    }));
     stats.push({
       section: "debug",
       href: "/debug",
@@ -512,6 +527,14 @@ export default async function DashboardPage() {
   const reminders = (remindersRes ?? []) as Reminder[];
   const pins = (pinsRes ?? []) as PinboardNote[];
 
+  // A board with notes leads the page; an empty one is only a prompt to write,
+  // so it sits under the things that need doing.
+  const pinboard = !ctx.showcase && (
+    <div className="mb-6">
+      <Pinboard notes={pins} members={members} isAdmin={ctx.isAdmin} roster={rosterRes} />
+    </div>
+  );
+
   const hasTaskLine = canAccess(ctx, "debug") && myTasks > 0;
 
   return (
@@ -549,16 +572,7 @@ export default async function DashboardPage() {
             sit. A pinned note with the "All members" audience says everything an
             announcement said and also says who it is for, so keeping both put two
             composers for one job at the top of the page. */}
-        {!ctx.showcase && (
-          <div className="mb-6">
-            <Pinboard
-              notes={pins}
-              members={members}
-              isAdmin={ctx.isAdmin}
-              roster={rosterRes}
-            />
-          </div>
-        )}
+        {pins.length > 0 && pinboard}
         <PrefetchHeavy routes={heavyRoutes} />
 
         {/* What needs YOU, before anything else on the page. Each count links
@@ -666,6 +680,16 @@ export default async function DashboardPage() {
         )}
       </div>
 
+      {canAccess(ctx, "debug") && (
+        <MyTasks
+          tasks={myTaskRows}
+          total={myTasks}
+          today={todayInIstanbul()}
+          boardHref={`/debug?a=${ctx.userId}&sort=deadline`}
+          canEdit={canWrite(ctx, "debug")}
+        />
+      )}
+
       <div className="mb-6 flex flex-wrap items-center gap-2 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:scrollbar-none">
         {shownActions.map((action) => (
           <Link
@@ -687,6 +711,8 @@ export default async function DashboardPage() {
       <div id="reminders" className="mb-6 scroll-mt-4">
         <Reminders reminders={reminders} members={members} meId={ctx.userId} />
       </div>
+      {pins.length === 0 && pinboard}
+
       {/* One row of numbers, not six cards. Each section is a column of
           figures; the section name is the link. The figures are DISPLAY type —
           the step between the 48px greeting and the body. */}

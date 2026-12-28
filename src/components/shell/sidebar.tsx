@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -125,6 +125,13 @@ function NavLink({
       )}
     </Link>
   );
+}
+
+/** The sidebar's three lists: your day, the build work, then the rest. */
+function navCluster(href: string) {
+  if (["/", "/agreed", "/calendar"].includes(href)) return "day";
+  if (["/work", "/debug", "/testing"].includes(href)) return "build";
+  return "rest";
 }
 
 /** Keep in sync with line-sink's duration on <RiseText folding>. */
@@ -315,8 +322,13 @@ export function Sidebar({
         <div className="scrollbar-none -mt-1 flex min-h-0 flex-1 flex-col overflow-y-auto pt-1">
           <nav className="flex-1 space-y-0.5 px-2 pb-1" aria-label="Sections">
             {visible.map((item, i) => (
+              <Fragment key={item.href}>
+              {/* A rule between kinds of place, so the eye has three short
+                  lists to scan instead of one long one. */}
+              {i > 0 && navCluster(item.href) !== navCluster(visible[i - 1].href) && (
+                <hr className="my-2 border-line" />
+              )}
               <NavLink
-                key={item.href}
                 item={item}
                 index={i}
                 pathname={pathname}
@@ -324,6 +336,7 @@ export function Sidebar({
                 collapsed={collapsed}
                 folding={folding}
               />
+              </Fragment>
             ))}
             {isAdmin ? (
               <>

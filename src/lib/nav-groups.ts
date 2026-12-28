@@ -56,6 +56,14 @@ export const NAV: NavItem[] = [
   // No section: the page only ever shows what the person can already open.
   { href: "/calendar", label: "Calendar", icon: CalendarDays, accent: "calendar" },
   { href: "/work", label: "Work", icon: FolderKanban, section: "work", accent: "work" },
+  { href: "/debug", label: "Debug", icon: Bug, section: "debug", accent: "debug" },
+  {
+    href: "/testing",
+    label: "Testing",
+    icon: FlaskConical,
+    section: "testing",
+    accent: "testing",
+  },
   { href: "/learn", label: "Learn", icon: GraduationCap, section: "learn", accent: "learn" },
   {
     href: "/management/finance",
@@ -70,14 +78,6 @@ export const NAV: NavItem[] = [
     icon: Wallet,
     accent: "management",
     financeOnly: true,
-  },
-  { href: "/debug", label: "Debug", icon: Bug, section: "debug", accent: "debug" },
-  {
-    href: "/testing",
-    label: "Testing",
-    icon: FlaskConical,
-    section: "testing",
-    accent: "testing",
   },
   // Chat has its own gate (0052) — the same audience the presence panel shows.
   {

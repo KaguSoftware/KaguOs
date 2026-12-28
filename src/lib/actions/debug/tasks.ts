@@ -242,6 +242,7 @@ export async function setTaskState(
   }
 
   revalidatePath("/debug");
+  revalidatePath("/"); // "Your tasks" on the dashboard
   return { ok: true, message: "State updated." };
 }
 
