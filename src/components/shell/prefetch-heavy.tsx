@@ -13,10 +13,14 @@ import { useRouter } from "next/navigation";
  */
 export function PrefetchHeavy({ routes }: { routes: string[] }) {
   const router = useRouter();
+  // The server sends a new array on every refresh. Compare the routes, not the
+  // array, or each live update downloads every one of these pages again.
+  const key = routes.join(" ");
 
   useEffect(() => {
-    if (routes.length === 0) return;
-    const warm = () => routes.forEach((r) => router.prefetch(r, { kind: "full" }));
+    if (!key) return;
+    const warm = () =>
+      key.split(" ").forEach((r) => router.prefetch(r, { kind: "full" }));
     // Defer to idle; fall back to a short timeout where requestIdleCallback
     // isn't available (Safari).
     const ric = (
@@ -37,7 +41,7 @@ export function PrefetchHeavy({ routes }: { routes: string[] }) {
     }
     const t = setTimeout(warm, 800);
     return () => clearTimeout(t);
-  }, [routes, router]);
+  }, [key, router]);
 
   return null;
 }
