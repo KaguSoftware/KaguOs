@@ -14,7 +14,7 @@ const WIDE = "max-sm:hidden lg:max-xl:hidden";
  */
 export function ForecastTable({ rows, labels }: { rows: ForecastMonth[]; labels: string[] }) {
   return (
-    <div className="border-t border-line">
+    <div className="overflow-x-auto border-t border-line">
       <table className={`w-full ${T12}`}>
         <thead>
           <tr className="text-faint">
