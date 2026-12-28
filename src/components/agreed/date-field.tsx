@@ -39,7 +39,7 @@ export function DateField({
         value={value}
         ariaLabel={label}
         onChange={(iso) => iso && onChange(iso)}
-        className="w-36 touch:w-48"
+        className="w-44 touch:w-48"
       />
     </div>
   );
