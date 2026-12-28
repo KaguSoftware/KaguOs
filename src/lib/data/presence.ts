@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { memberColorCss } from "@/lib/colors";
+import { getMemberRows } from "@/lib/data/members";
 import { canAccess, type SessionContext } from "@/lib/data/session";
 import { rowsOrThrow } from "@/lib/data/query";
 import type { PresencePerson } from "@/lib/types";
@@ -34,19 +35,7 @@ export const getPresence = cache(async function getPresence(
   const showStatus = canAccess(ctx, "status");
 
   const [profileRows, chatRows] = await Promise.all([
-    rowsOrThrow(
-      ctx.supabase
-        .from("profiles")
-        .select(
-          "id, full_name, email, color, is_admin, last_seen_at, status_kind, status_emoji, status_text, available_to_call, status_until"
-        )
-        // kind = 'member' (0062). The admin arm of the filter below is `is_admin
-        // or in chat` — and a client is neither, so this is belt and braces.
-        // It stays because the denominator here is also the DM contact list,
-        // and "who can I message" must never include someone outside Kagu.
-        .eq("kind", "member"),
-      "presence: profiles"
-    ),
+    getMemberRows(ctx.supabase),
     rowsOrThrow(
       ctx.supabase.from("section_memberships").select("user_id").eq("section", "chat"),
       "presence: section_memberships"

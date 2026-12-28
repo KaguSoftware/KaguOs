@@ -89,6 +89,25 @@ Rehearse them with `scripts/rehearse-migrations.mjs` (saves nothing), apply them
   The report is not in this repo, which is public: Parsa has it.
 - Database tests: `scripts/test-agreed-db.sh`, `scripts/test-api-db.sh` (local Supabase only).
 
+### Backend speed pass (2026-12-29)
+
+No migration. The database was not the slow part: on a seeded local copy (1,200 tasks, 9,600 checks,
+4,000 messages) nearly every query took under 10 ms. The cost was what each render asked for and how
+often it ran.
+
+- **The shell** (`(app)/layout.tsx`) runs on every full load and live refresh, so keep it small. The
+  six menu counts load only when the daily intro shows. Unread comes from `getUnread`; the
+  conversation previews (`getInboxSummary`) load only under `/messages`. Names, presence and the
+  pinboard roster share one `getMemberRows` read.
+- **Live refreshes** go through `queueRefresh` (`lib/use-realtime-refresh.ts`): one per tab however
+  many watchers fire, at most one a second, and a hidden tab waits until it is looked at. Pass
+  `whileHidden` only for something visible from another tab.
+- **Presence** sends only when online/away changes, not every 30 seconds.
+- **Debug** draws 60 rows and adds more on scroll. Counts, select all and copy still use every task;
+  the browser's own find only sees drawn rows, so use the board's search.
+- **Deleting a task** removes its screenshots only after the database confirms the delete.
+- Invoice payments and imports stop when the check for double-counting can't be read.
+
 ## Current status (2026-12-16)
 
 ### 🟢 FINANCE V2 + MCP CONNECTOR + PWA ZOOM FIX (2026-12-16)

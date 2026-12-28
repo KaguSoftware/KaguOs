@@ -209,13 +209,19 @@ export async function voidInvoice(invoiceId: string, reason: string): Promise<Ac
   if (error) return { ok: false, message: error.message };
 
   // Free any milestones that were waiting on this invoice.
-  await ctx.supabase
+  const { error: milestoneError } = await ctx.supabase
     .from("fin_milestones")
     .update({ status: "planned", invoice_id: null, source: "ui" })
     .eq("invoice_id", invoiceId)
     .eq("status", "invoiced");
 
   refresh();
+  if (milestoneError) {
+    return {
+      ok: false,
+      message: `Invoice voided, but its milestones still say invoiced: ${milestoneError.message}`,
+    };
+  }
   return { ok: true, message: "Invoice voided." };
 }
 

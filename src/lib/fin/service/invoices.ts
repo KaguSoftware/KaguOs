@@ -23,7 +23,8 @@ export async function nextInternalNumber(db: FinDb, year: string): Promise<strin
 }
 
 async function defaultKdvBp(db: FinDb): Promise<number> {
-  const { data } = await db.from("fin_settings").select("default_kdv_bp").limit(1);
+  const { data, error } = await db.from("fin_settings").select("default_kdv_bp").limit(1);
+  if (error) console.error("fin_settings unreadable, using 20% KDV:", error.message);
   const v = (data as { default_kdv_bp: number }[] | null)?.[0]?.default_kdv_bp;
   return typeof v === "number" ? v : 2000;
 }
@@ -166,11 +167,13 @@ export async function recordInvoicePayment(
     if (tx.status !== "posted") return fail(`The payment transaction must be posted (it is ${tx.status}).`);
     if (tx.direction !== "in") return fail("The payment transaction must be an incoming ('in') transaction.");
     txAmount = tx.amount_minor;
-    const { data: prior } = await db
+    const { data: prior, error: priorErr } = await db
       .from("fin_invoice_payments")
       .select("amount_minor")
       .eq("transaction_id", tx.id)
       .eq("status", "active");
+    // Read as "nothing allocated yet", a failure here would allocate the same money twice.
+    if (priorErr) return dbFail("Could not read what this payment already covers", priorErr);
     txAllocatedAlready = ((prior ?? []) as { amount_minor: number }[]).reduce((s, r) => s + r.amount_minor, 0);
   } else {
     const nt = v.new_transaction!;

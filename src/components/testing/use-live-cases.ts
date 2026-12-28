@@ -69,8 +69,8 @@ export function useLiveCases(initial: CaseSummary[], showcase: boolean) {
       if (payload.eventType === "DELETE") {
         waiting.current.push({ id: payload.old.id as string, row: null });
       } else {
+        if (payload.new.is_demo !== showcase) return;
         const row = toSummary(payload.new);
-        if (row.is_demo !== showcase) return;
         waiting.current.push({ id: row.id, row });
       }
       pageIsBehind = true;

@@ -90,6 +90,9 @@ const TOUCH_HIT =
 const TOUCH_CHIP =
   "touch:min-h-11 touch:px-3 touch:text-[calc(15px*var(--text-scale,1))]";
 
+/** Rows drawn at first, and added each time the end of the list comes near. */
+const ROWS_PER_STEP = 60;
+
 const updatedAt = (row: { updated_at: string }) => row.updated_at;
 const createdAt = (row: { created_at: string }) => row.created_at;
 
@@ -365,6 +368,9 @@ export function DebugBoard({
   // is what delivers it. See the key handler below for the full map.
   const [cursor, setCursor] = useState(-1);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // How far down the list is drawn. A board can hold a thousand tasks and a row
+  // is heavy; everything else (counts, select all, copy) reads the whole list.
+  const [drawn, setDrawn] = useState(ROWS_PER_STEP);
   // Admin-only board ordering editor (pin boards to the front of the rail).
   const [orderOpen, setOrderOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -828,6 +834,24 @@ export function DebugBoard({
     setSeenLen(visible.length);
     if (cursor > visible.length - 1) setCursor(visible.length - 1);
   }
+
+  // The keyboard can run past what is drawn (k on the first row wraps to the last).
+  if (cursor >= drawn) setDrawn(cursor + ROWS_PER_STEP);
+  const moreRows = visible.length > drawn;
+  const listEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const end = listEnd.current;
+    if (!end) return;
+    // Observed afresh after each step, so a tall screen keeps filling.
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setDrawn((n) => n + ROWS_PER_STEP);
+      },
+      { rootMargin: "1500px" }
+    );
+    watcher.observe(end);
+    return () => watcher.disconnect();
+  }, [moreRows, drawn]);
 
   /**
    * Board keyboard shortcuts — the delivery of PRODUCT.md's "full keyboard
@@ -1725,7 +1749,7 @@ export function DebugBoard({
           )
         ) : (
           <ul className="divide-y divide-line">
-            {visible.map((task, index) => (
+            {visible.slice(0, drawn).map((task, index) => (
               <TaskRow
                 key={task.id}
                 task={task}
@@ -1765,6 +1789,7 @@ export function DebugBoard({
             ))}
           </ul>
         )}
+        {moreRows && <div ref={listEnd} aria-hidden />}
       </div>
 
       {isAdmin && canEdit && archivedTasks.length > 0 && (

@@ -8,11 +8,11 @@ import type { TestCase } from "@/lib/types";
  * A check without its long text. The board lists thousands; "How to test" and
  * "Should happen" load with the history when a row is opened.
  */
-export type CaseSummary = Omit<TestCase, "steps" | "expected">;
+export type CaseSummary = Omit<TestCase, "steps" | "expected" | "is_demo" | "created_at">;
 
 /** CaseSummary's columns, as one select. */
 export const CASE_COLUMNS =
-  "id, project_id, area, title, status, position, debug_task_id, last_tested_by, last_tested_at, last_environment, is_demo, created_by, created_at, updated_at";
+  "id, project_id, area, title, status, position, debug_task_id, last_tested_by, last_tested_at, last_environment, created_by, updated_at";
 
 export type CaseChange = { id: string; row: CaseSummary | null };
 

@@ -4,7 +4,6 @@ import { rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { getPresence } from "@/lib/data/presence";
 import type {
   Message,
-  MessageImage,
   MessageReplyRef,
   MessageTaskRef,
 } from "@/lib/types";
@@ -55,25 +54,72 @@ function countGroupUnread(
     .length;
 }
 
+export type UnreadSummary = {
+  /** Per sender: how many of their lines I haven't read, and the newest one. */
+  direct: Record<string, { count: number; lastBody: string; lastAt: string }>;
+  group: number;
+};
+
 /**
- * Total unread (direct + group) for the sidebar badge.
+ * What the shell needs on every render: the unread counts, and the newest unread
+ * line per person for the popups. The conversation previews are getInboxSummary,
+ * which only /messages pays for.
  *
- * DERIVED, not queried. This used to be `getUnreadMessageCount`, its own wave of
- * three queries — a head count, the group tail, and my marker — running on EVERY
- * route render in the app, right beside `getInboxSummary`, which already loads
- * strictly more than it needed. Two overlapping sources for one number also meant
- * they could disagree, and they did: the inbox counted unread inside a bounded
- * preview window while the badge counted without a bound.
- *
- * One source now. `null` (no work access, or showcase) propagates as before, so
- * the badge stays silent exactly where the inbox is unavailable.
+ * Direct unread is unbounded on purpose, and self-limiting: unread mail exists
+ * only until someone reads it. `eq(recipient_id, me)` also excludes group rows,
+ * whose recipient is null.
  */
-export function totalUnread(inbox: InboxSummary | null): number | null {
-  if (!inbox) return null;
-  return (
-    Object.values(inbox.direct).reduce((n, t) => n + t.unread, 0) +
-    inbox.group.unread
-  );
+export const getUnread = cache(async function getUnread(
+  ctx: SessionContext
+): Promise<UnreadSummary | null> {
+  if (!canAccess(ctx, "chat") || ctx.showcase) return null;
+
+  const me = ctx.userId;
+  const [directRows, groupRows, marker] = await Promise.all([
+    rowsOrThrow(
+      ctx.supabase
+        .from("messages")
+        .select("sender_id, body, created_at")
+        .eq("recipient_id", me)
+        .is("read_at", null)
+        .order("created_at", { ascending: false }),
+      "messages: unread"
+    ),
+    rowsOrThrow(
+      ctx.supabase
+        .from("messages")
+        .select("sender_id, created_at")
+        .is("recipient_id", null)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      "messages: group tail"
+    ),
+    selectOrThrow(
+      ctx.supabase
+        .from("message_reads")
+        .select("read_at")
+        .eq("user_id", me)
+        .maybeSingle(),
+      "message_reads"
+    ),
+  ]);
+
+  // Rows arrive newest-first, so the first one seen per sender is the newest.
+  const direct: UnreadSummary["direct"] = {};
+  for (const m of directRows) {
+    direct[m.sender_id] ??= { count: 0, lastBody: m.body, lastAt: m.created_at };
+    direct[m.sender_id].count += 1;
+  }
+  return {
+    direct,
+    group: countGroupUnread(groupRows, me, marker.data?.read_at ?? null),
+  };
+});
+
+/** Total unread (direct + group) for the badges. Null where chat is unavailable. */
+export function totalUnread(unread: UnreadSummary | null): number | null {
+  if (!unread) return null;
+  return Object.values(unread.direct).reduce((n, t) => n + t.count, 0) + unread.group;
 }
 
 /** Every id in the group-chat audience (work members ∪ admins). */
@@ -96,33 +142,11 @@ export async function getGroupReadMarkers(
   return Object.fromEntries(rows.map((r) => [r.user_id, r.read_at]));
 }
 
-/** Attach each row's images (if any) — one extra query, not one per message. */
-async function attachImages(
-  ctx: SessionContext,
-  rows: Message[]
-): Promise<Message[]> {
-  if (rows.length === 0) return rows;
-  const images = await rowsOrThrow<MessageImage>(
-    ctx.supabase
-      .from("message_images")
-      .select("*")
-      .in(
-        "message_id",
-        rows.map((r) => r.id)
-      ),
-    "message_images"
-  );
-  const byMessage = new Map<string, MessageImage[]>();
-  for (const img of images) {
-    const list = byMessage.get(img.message_id) ?? [];
-    list.push(img);
-    byMessage.set(img.message_id, list);
-  }
-  return rows.map((r) => ({ ...r, images: byMessage.get(r.id) }));
-}
+/** A thread row with its images, in one read (RLS on message_images still applies). */
+const THREAD_ROW = "*, images:message_images(*)";
 
 /**
- * Attach each row's reply/task preview cards — batched like `attachImages`,
+ * Attach each row's reply/task preview cards — batched,
  * never one query per message.
  *
  * Hydration is a plain SELECT under the READER's RLS, which is the whole
@@ -193,10 +217,17 @@ async function attachRefs(
   );
 }
 
+const PREVIEW = "sender_id, recipient_id, body, task_id, created_at";
+/** A message as the conversation list shows it. */
+export type MessagePreview = Pick<
+  Message,
+  "sender_id" | "recipient_id" | "body" | "task_id" | "created_at"
+>;
+
 export type InboxSummary = {
   /** Per-partner: their latest message either direction + my unread from them. */
-  direct: Record<string, { last: Message; unread: number }>;
-  group: { last: Message | null; unread: number };
+  direct: Record<string, { last: MessagePreview; unread: number }>;
+  group: { last: MessagePreview | null; unread: number };
 };
 
 /** The /messages inbox: last line + unread count per partner and for the group. */
@@ -206,79 +237,52 @@ export const getInboxSummary = cache(async function getInboxSummary(
   if (!canAccess(ctx, "chat") || ctx.showcase) return null;
 
   const me = ctx.userId;
-  const [directRows, unreadRows, groupRows, marker] = await Promise.all([
-    rowsOrThrow<Message>(
+  const [directRows, groupRows, unread] = await Promise.all([
+    rowsOrThrow<MessagePreview>(
       ctx.supabase
         .from("messages")
-        .select("*")
+        .select(PREVIEW)
         .or(`sender_id.eq.${me},recipient_id.eq.${me}`)
         .not("recipient_id", "is", null)
         .order("created_at", { ascending: false })
         .limit(INBOX_LIMIT),
       "messages: inbox"
     ),
-    /**
-     * Unread gets its OWN query rather than being counted inside the preview
-     * window above. That window is INBOX_LIMIT rows across ALL partners, so two
-     * people trading 200 messages pushed everyone else out of it: their rows
-     * read "No messages yet." with unread 0, while the sidebar badge — which
-     * uses an unbounded head count — still showed those unread. The inbox and
-     * the badge disagreed, and the inbox was the wrong one.
-     *
-     * Unbounded on purpose, and self-limiting: unread mail exists only until
-     * someone reads it. `eq(recipient_id, me)` also excludes group rows, whose
-     * recipient is null.
-     */
-    rowsOrThrow<Message>(
+    rowsOrThrow<MessagePreview>(
       ctx.supabase
         .from("messages")
-        .select("*")
-        .eq("recipient_id", me)
-        .is("read_at", null)
-        .order("created_at", { ascending: false }),
-      "messages: inbox unread"
-    ),
-    rowsOrThrow<Message>(
-      ctx.supabase
-        .from("messages")
-        .select("*")
+        .select(PREVIEW)
         .is("recipient_id", null)
         .order("created_at", { ascending: false })
-        .limit(100),
+        .limit(1),
       "messages: group inbox"
     ),
-    selectOrThrow(
-      ctx.supabase
-        .from("message_reads")
-        .select("read_at")
-        .eq("user_id", me)
-        .maybeSingle(),
-      "message_reads"
-    ),
+    // The shell's own read, so the list and the badge can't disagree.
+    getUnread(ctx),
   ]);
 
   // Rows arrive newest-first, so the first one seen per partner IS the preview.
   const direct: InboxSummary["direct"] = {};
   for (const m of directRows) {
     const partner = m.sender_id === me ? m.recipient_id! : m.sender_id;
-    direct[partner] ??= { last: m, unread: 0 };
+    direct[partner] ??= { last: m, unread: unread?.direct[partner]?.count ?? 0 };
   }
-  // Then the exact unread counts. A partner who fell outside the preview window
-  // still gets a row here, using their newest unread line as the preview — so an
-  // unread conversation can never be missing from the inbox.
-  for (const m of unreadRows) {
-    const entry = direct[m.sender_id];
-    if (entry) entry.unread += 1;
-    else direct[m.sender_id] = { last: m, unread: 1 };
+  // A partner outside the window above still gets a row, from their newest
+  // unread line: an unread conversation can never be missing from the inbox.
+  for (const [partner, u] of Object.entries(unread?.direct ?? {})) {
+    direct[partner] ??= {
+      last: {
+        sender_id: partner,
+        recipient_id: me,
+        body: u.lastBody,
+        task_id: null,
+        created_at: u.lastAt,
+      },
+      unread: u.count,
+    };
   }
 
-  return {
-    direct,
-    group: {
-      last: groupRows[0] ?? null,
-      unread: countGroupUnread(groupRows, me, marker.data?.read_at ?? null),
-    },
-  };
+  return { direct, group: { last: groupRows[0] ?? null, unread: unread?.group ?? 0 } };
 });
 
 export type ThreadPage = {
@@ -301,7 +305,7 @@ async function toPage(
   const hasOlder = rows.length > THREAD_PAGE;
   const page = hasOlder ? rows.slice(0, THREAD_PAGE) : rows;
   return {
-    messages: await attachRefs(ctx, await attachImages(ctx, [...page].reverse())),
+    messages: await attachRefs(ctx, [...page].reverse()),
     hasOlder,
   };
 }
@@ -324,7 +328,7 @@ export async function getThread(
   const me = ctx.userId;
   const base = ctx.supabase
     .from("messages")
-    .select("*")
+    .select(THREAD_ROW)
     .or(
       `and(sender_id.eq.${me},recipient_id.eq.${otherId}),and(sender_id.eq.${otherId},recipient_id.eq.${me})`
     );
@@ -343,7 +347,7 @@ export async function getGroupThread(
 ): Promise<ThreadPage> {
   const base = ctx.supabase
     .from("messages")
-    .select("*")
+    .select(THREAD_ROW)
     .is("recipient_id", null);
   const scoped = before ? base.lt("created_at", before) : base;
   const rows = await rowsOrThrow<Message>(

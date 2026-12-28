@@ -160,24 +160,25 @@ export async function addIntakeRow(
   const card = findTable(tableKey);
   if (!card) return { ok: false, message: t.actionUnknownTable };
 
-  // Append: read the current tail rather than counting rows, so a deleted line
-  // in the middle doesn't put the new one on top of an existing sort value.
-  const { data: last } = await ctx.supabase
-    .from("project_intake_rows")
-    .select("sort")
-    .eq("project_id", projectId)
-    .eq("table_key", tableKey)
-    .order("sort", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  // A cap, because this table is client-writable and nothing else stops a stuck
-  // "add" button (or a bored teenager) from inserting until the page dies.
-  const { count } = await ctx.supabase
-    .from("project_intake_rows")
-    .select("id", { count: "exact", head: true })
-    .eq("project_id", projectId)
-    .eq("table_key", tableKey);
+  const [{ data: last }, { count }] = await Promise.all([
+    // Append: read the current tail rather than counting rows, so a deleted line
+    // in the middle doesn't put the new one on top of an existing sort value.
+    ctx.supabase
+      .from("project_intake_rows")
+      .select("sort")
+      .eq("project_id", projectId)
+      .eq("table_key", tableKey)
+      .order("sort", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    // A cap, because this table is client-writable and nothing else stops a stuck
+    // "add" button (or a bored teenager) from inserting until the page dies.
+    ctx.supabase
+      .from("project_intake_rows")
+      .select("id", { count: "exact", head: true })
+      .eq("project_id", projectId)
+      .eq("table_key", tableKey),
+  ]);
   if ((count ?? 0) >= MAX_TABLE_ROWS) {
     return { ok: false, message: t.actionTooManyLines(MAX_TABLE_ROWS) };
   }

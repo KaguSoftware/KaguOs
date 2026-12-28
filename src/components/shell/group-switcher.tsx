@@ -15,7 +15,7 @@ import { isActive, type NavItem } from "@/lib/nav-groups";
  * It must feel like flipping a control, not loading a page (spec §8):
  * - the selection moves on the tap, before the route has arrived (`pending`),
  *   and Segmented fires the haptic;
- * - every sibling is prefetched on mount, so the switch is usually a cache hit;
+ * - on a phone every sibling is prefetched on mount, so the switch is usually a cache hit;
  * - nothing fades or blanks: the switcher lives in the shell, so it stays put
  *   while the content under it changes. A cache hit swaps the screen
  *   directly; otherwise the app-wide loading boundary draws the destination's
@@ -54,7 +54,12 @@ export function GroupSwitcher({
 
   const hrefs = items.map((item) => item.href).join(" ");
   useEffect(() => {
-    for (const href of hrefs.split(" ")) router.prefetch(href, { kind: "full" });
+    // Mounted but hidden on desktop, where these would be downloaded for nothing.
+    if (!window.matchMedia("(width < 48rem)").matches) return;
+    for (const href of hrefs.split(" ")) {
+      // Testing is thousands of checks: too much to fetch on a guess.
+      router.prefetch(href, href === "/testing" ? undefined : { kind: "full" });
+    }
   }, [hrefs, router]);
 
   return (

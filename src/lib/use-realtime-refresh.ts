@@ -20,10 +20,49 @@ import { createClient } from "@/lib/supabase/client";
  *   useRealtimeRefresh("contacts");
  *   useRealtimeRefresh(["creatives", "marketing_campaigns"]);
  *
- * Refreshes are coalesced: a burst of changes (e.g. a batch insert) triggers a
- * single refresh on the next tick, not one per row. Coming back from a dropped
- * connection also refreshes once, because missed changes are never re-sent.
+ * Refreshes are coalesced across EVERY caller on the page (see queueRefresh):
+ * the shell and the page under it often hear about the same change, and one
+ * refresh re-renders both. Coming back from a dropped connection also refreshes
+ * once, because missed changes are never re-sent.
  */
+
+/** How long to collect events before the first refresh. */
+const COALESCE_MS = 150;
+/** The least time between two refreshes while changes keep coming. */
+const MIN_GAP_MS = 1000;
+
+let queued: ReturnType<typeof setTimeout> | null = null;
+let lastRefreshAt = -Infinity;
+let owedWhenVisible: (() => void) | null = null;
+
+function onVisible() {
+  if (document.visibilityState === "hidden") return;
+  document.removeEventListener("visibilitychange", onVisible);
+  const refresh = owedWhenVisible;
+  owedWhenVisible = null;
+  if (refresh) queueRefresh(refresh, false);
+}
+
+/**
+ * One refresh for the whole tab. A hidden tab doesn't re-render for a change
+ * nobody can see: it owes one refresh, paid when it is looked at again, unless
+ * the caller draws something that shows while hidden (`whileHidden`).
+ */
+export function queueRefresh(refresh: () => void, whileHidden: boolean) {
+  if (!whileHidden && document.visibilityState === "hidden") {
+    if (!owedWhenVisible) document.addEventListener("visibilitychange", onVisible);
+    owedWhenVisible = refresh;
+    return;
+  }
+  if (queued) return;
+  const wait = Math.max(COALESCE_MS, lastRefreshAt + MIN_GAP_MS - Date.now());
+  queued = setTimeout(() => {
+    queued = null;
+    lastRefreshAt = Date.now();
+    refresh();
+  }, wait);
+}
+
 /** The shape every postgres_changes handler receives. */
 export type ChangePayload = RealtimePostgresChangesPayload<
   Record<string, unknown>
@@ -97,7 +136,9 @@ export function useRealtimeRefresh(
    * Exists so that caller can ride this channel instead of joining a second one
    * to the same tables — see the note in (app)/messages/layout.tsx.
    */
-  onChange?: (payload: ChangePayload) => void
+  onChange?: (payload: ChangePayload) => void,
+  /** Refresh even in a background tab, for what shows there (the tab title). */
+  whileHidden = false
 ) {
   const router = useRouter();
   const list = (Array.isArray(tables) ? tables : [tables]).map(normalize);
@@ -143,18 +184,11 @@ export function useRealtimeRefresh(
     if (watched.length === 0) return;
 
     const supabase = createClient();
-    let timer: ReturnType<typeof setTimeout> | null = null;
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let cancelled = false;
 
-    // Coalesce a burst of events into one refresh on the next tick.
-    const scheduleRefresh = () => {
-      if (timer) return;
-      timer = setTimeout(() => {
-        timer = null;
-        routerRef.current.refresh();
-      }, 150);
-    };
+    const scheduleRefresh = () =>
+      queueRefresh(() => routerRef.current.refresh(), whileHidden);
 
     (async () => {
       // These tables have RLS, so postgres_changes only delivers events when the
@@ -202,8 +236,7 @@ export function useRealtimeRefresh(
 
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
       if (channel) supabase.removeChannel(channel);
     };
-  }, [key]);
+  }, [key, whileHidden]);
 }

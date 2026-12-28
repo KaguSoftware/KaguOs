@@ -113,7 +113,9 @@ export async function buildTransactionRow(
   }
 
   if (v.import_hash) {
-    const { data: dup } = await db.from("fin_transactions").select("id").eq("import_hash", v.import_hash).limit(1);
+    const { data: dup, error } = await db.from("fin_transactions").select("id").eq("import_hash", v.import_hash).limit(1);
+    // Nothing in the database refuses a second copy, so an unanswered check stops the row.
+    if (error) return dbFail("Could not check for a duplicate", error);
     if (dup && dup.length > 0) return fail("Duplicate import: a transaction with this import_hash already exists.");
   }
 
