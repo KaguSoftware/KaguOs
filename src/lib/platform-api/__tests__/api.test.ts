@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { RateLimiter } from "@/lib/fin/mcp/limiter";
 import { parseList } from "@/lib/platform-api/query";
-import { explain } from "@/lib/platform-api/run";
+import { explain, runApi } from "@/lib/platform-api/run";
 import { registerPlatformTools } from "@/lib/platform-api/tools";
 
 const list = (q: string) => parseList(new URLSearchParams(q));
@@ -35,6 +35,27 @@ describe("explain", () => {
     expect(explain({ code: "P0002", message: "Nothing changed." })).toEqual({ status: 404, message: "Nothing changed." });
     expect(explain({ code: "42501", message: 'new row violates row-level security policy for table "x"' }).message).not.toContain("policy");
     expect(explain({ code: "XX000", message: "secret internals" })).toEqual({ status: 500, message: "Something went wrong on the server." });
+  });
+});
+
+describe("creating", () => {
+  async function sent(op: "create" | "update", table: string, values: Record<string, unknown>) {
+    const rpc = vi.fn(async (_fn: string, args: { p_args: { values: unknown } }) => ({ data: args, error: null }));
+    const byId = { maybeSingle: async () => ({ data: { user_id: "me" }, error: null }) };
+    const db = { rpc, from: () => ({ select: () => ({ eq: () => byId }) }) };
+    await runApi(db as never, "k", op, table, { values });
+    return rpc.mock.calls[0][1].p_args.values;
+  }
+
+  it("names the key's owner as author where the database asks for one", async () => {
+    expect(await sent("create", "projects", { name: "p" })).toEqual({ name: "p", created_by: "me" });
+    expect(await sent("create", "idea_votes", { idea_id: "i" })).toEqual({ idea_id: "i", user_id: "me" });
+  });
+  it("leaves everything else as sent", async () => {
+    expect(await sent("create", "projects", { name: "p", created_by: "x" })).toEqual({ name: "p", created_by: "x" });
+    expect(await sent("create", "sprints", { title: "s" })).toEqual({ title: "s" });
+    expect(await sent("create", "projects", {})).toEqual({});
+    expect(await sent("update", "projects", { name: "p" })).toEqual({ name: "p" });
   });
 });
 
