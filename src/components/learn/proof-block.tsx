@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, FileText, Loader2, Paperclip, X } from "lucide-react";
-import { submitProof, withdrawProof } from "@/lib/actions/learn";
+import { submitProof, withdrawProof } from "@/lib/actions/learn/proofs";
 import { createClient } from "@/lib/supabase/client";
 import type { useAction } from "@/lib/use-action";
 import { useToast } from "@/components/ui/toast";

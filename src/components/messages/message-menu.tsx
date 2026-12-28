@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Copy, Flag, Loader2, Reply } from "lucide-react";
-import { reportMessage } from "@/lib/actions/messages";
+import { reportMessage } from "@/lib/actions/messages/moderation";
 import { haptic } from "@/lib/native-bridge";
 import { useToast } from "@/components/ui/toast";
 import { Textarea } from "@/components/ui/input";

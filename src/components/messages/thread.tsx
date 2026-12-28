@@ -13,13 +13,9 @@ import Link from "next/link";
 import { LinkPending } from "@/components/shell/route-progress";
 import { Loader2, MoreHorizontal } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import {
-  getMessageRefs,
-  loadOlderMessages,
-  sendMessage,
-  unblockUser,
-  type SendImageInput,
-} from "@/lib/actions/messages";
+import { getMessageRefs, loadOlderMessages } from "@/lib/actions/messages/read";
+import { sendMessage, type SendImageInput } from "@/lib/actions/messages/send";
+import { unblockUser } from "@/lib/actions/messages/moderation";
 import { haptic } from "@/lib/native-bridge";
 import {
   MessageActionSheet,

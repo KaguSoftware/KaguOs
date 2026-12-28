@@ -5,15 +5,17 @@ import { Copy, FileText, Link2, Plus, Trash2 } from "lucide-react";
 import {
   addGoals,
   addResource,
-  deleteSprint,
-  duplicateSprint,
   removeGoal,
   removeResource,
   reorderGoals,
-  setParticipants,
   updateGoal,
+} from "@/lib/actions/learn/content";
+import {
+  deleteSprint,
+  duplicateSprint,
+  setParticipants,
   updateSprint,
-} from "@/lib/actions/learn";
+} from "@/lib/actions/learn/sprints";
 import type { ActionResult } from "@/lib/action-result";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ConfirmButton, SubmitButton } from "@/components/ui/button";

@@ -3,7 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Link2, Paperclip, Plus, Trash2, X } from "lucide-react";
-import { addResource, createSprintFull } from "@/lib/actions/learn";
+import { addResource } from "@/lib/actions/learn/content";
+import { createSprintFull } from "@/lib/actions/learn/sprints";
 import { createClient } from "@/lib/supabase/client";
 import { Button, SubmitButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";

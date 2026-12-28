@@ -18,13 +18,13 @@ import {
 	Wrench,
 } from "lucide-react";
 import {
-	claimTask,
-	deleteTask,
-	logAuditFindings,
-	setTaskState,
-	unclaimTask,
-	updateTask,
-} from "@/lib/actions/debug";
+  claimTask,
+  deleteTask,
+  logAuditFindings,
+  setTaskState,
+  unclaimTask,
+  updateTask,
+} from "@/lib/actions/debug/tasks";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

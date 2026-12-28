@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { addTaskImage, deleteTaskImage } from "@/lib/actions/debug";
+import { addTaskImage, deleteTaskImage } from "@/lib/actions/debug/images";
 import {
 	ALLOWED_IMAGE_TYPES,
 	MAX_IMAGES_PER_TASK,

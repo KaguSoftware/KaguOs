@@ -3,7 +3,7 @@
  * actions that enforce them.
  *
  * Same reasoning as `debug-images.ts`: a `"use server"` module may only export
- * async functions, so a plain const can't live in `actions/debug.ts`. Both sides
+ * async functions, so a plain const can't live in `actions/debug/*`. Both sides
  * import from here, which is the point — the number named in the warning and the
  * number actually enforced can never drift apart.
  */

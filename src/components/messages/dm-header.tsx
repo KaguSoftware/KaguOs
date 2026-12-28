@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Ban, MoreHorizontal } from "lucide-react";
 import { useLivePresence, type LiveState } from "@/lib/use-live-presence";
-import { blockUser, unblockUser } from "@/lib/actions/messages";
+import { blockUser, unblockUser } from "@/lib/actions/messages/moderation";
 import { haptic } from "@/lib/native-bridge";
 import { buttonClasses, cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";

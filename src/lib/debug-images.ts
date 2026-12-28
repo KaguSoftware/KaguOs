@@ -1,7 +1,7 @@
 /**
  * Limits on task screenshots, shared by the upload UI and the server action.
  *
- * They live here rather than in `actions/debug.ts` because a `"use server"`
+ * They live here rather than in `actions/debug/*` because a `"use server"`
  * module may only export async functions — a plain const there is a build
  * error. Both sides import from this file so the number in the error message
  * and the number actually enforced can never drift apart.

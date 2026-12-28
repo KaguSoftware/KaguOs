@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Trash2, X } from "lucide-react";
-import { addTaskNote, deleteTaskNote, editTaskNote } from "@/lib/actions/debug";
+import { addTaskNote, deleteTaskNote, editTaskNote } from "@/lib/actions/debug/notes";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { useAction } from "@/lib/use-action";

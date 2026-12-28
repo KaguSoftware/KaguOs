@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, FileText } from "lucide-react";
-import { reviewProof } from "@/lib/actions/learn";
+import { reviewProof } from "@/lib/actions/learn/proofs";
 import { useAction } from "@/lib/use-action";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";

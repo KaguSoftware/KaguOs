@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, ChevronDown, ListPlus, Plus, X } from "lucide-react";
-import { notifyDebugBatch, quickAddTasks, updateTask } from "@/lib/actions/debug";
+import { notifyDebugBatch, quickAddTasks, updateTask } from "@/lib/actions/debug/tasks";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";

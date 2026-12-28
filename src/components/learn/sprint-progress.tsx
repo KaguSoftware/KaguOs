@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Flag } from "lucide-react";
-import { toggleGoalProgress, toggleResourceWatched } from "@/lib/actions/learn";
+import { toggleGoalProgress, toggleResourceWatched } from "@/lib/actions/learn/progress";
 import { useAction } from "@/lib/use-action";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { RaceStandings, type RacePerson } from "@/components/learn/race-standings";

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Flag } from "lucide-react";
-import { resolveReport } from "@/lib/actions/messages";
+import { resolveReport } from "@/lib/actions/messages/moderation";
 import { haptic } from "@/lib/native-bridge";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";

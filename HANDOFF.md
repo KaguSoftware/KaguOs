@@ -1013,7 +1013,7 @@ All three items land in `components/debug/board.tsx`, the surface the team lives
    `?` overlay is a portaled dialog — a legitimate modal under DESIGN.md because it's transient help,
    not an authoring surface. A `?` button sits in the toolbar, since a shortcut nobody can discover
    is a shortcut nobody uses.
-3. **Bulk actions** — `updateTasks(ids, patch)` in `actions/debug.ts`: **state · priority · move to
+3. **Bulk actions** — `updateTasks(ids, patch)` in `actions/debug/*`: **state · priority · move to
    board · claim / unclaim**, acting on `pickedVisible` (what you can SEE is what you change).
    ⚠️ **PARTIAL SUCCESS IS THE CONTRACT.** Both single-task guards are preserved —
    `.is("assignee_id", null)` for claim (first click wins) and `.eq("assignee_id", ctx.userId)` for
@@ -2012,7 +2012,7 @@ volume. They're insurance, not a speedup.
   `downloadBlob`/`downloadTaskImages`. The filename helpers are the contract between the file
   written to disk and the path written into the clipboard — change one, change both.
 - `src/lib/debug-images.ts` — image caps (6/task, 5MB, allowed MIME). Lives outside
-  `actions/debug.ts` because a `"use server"` module may only export async functions.
+  `actions/debug/*` because a `"use server"` module may only export async functions.
 - `src/lib/debug-limits.ts` — `MAX_TASKS_PER_BATCH` (50) + `overflowNote()`, same reasoning.
   ⚠️ Anything truncating against it MUST say what it dropped; the silent version was a real bug.
 - `src/components/ui/emoji-picker.tsx` — curated status-emoji grid. Its first group mirrors

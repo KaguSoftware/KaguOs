@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { markThreadRead } from "@/lib/actions/messages";
+import { markThreadRead } from "@/lib/actions/messages/read";
 
 /**
  * Owns "when is a message actually READ".

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Loader2, Plus } from "lucide-react";
-import { joinSprint, leaveSprint } from "@/lib/actions/learn";
+import { joinSprint, leaveSprint } from "@/lib/actions/learn/progress";
 import { useAction } from "@/lib/use-action";
 import { Button } from "@/components/ui/button";
 

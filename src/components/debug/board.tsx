@@ -24,14 +24,8 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import {
-  claimTask,
-  deleteTasks,
-  setTaskState,
-  unclaimTask,
-  updateTasks,
-  type BulkPatch,
-} from "@/lib/actions/debug";
+import { claimTask, setTaskState, unclaimTask } from "@/lib/actions/debug/tasks";
+import { deleteTasks, updateTasks, type BulkPatch } from "@/lib/actions/debug/bulk";
 import { TaskRow } from "@/components/debug/task-row";
 import { BoardOrderOverlay } from "@/components/debug/board-order";
 import { DebugFocusHero } from "@/components/debug/focus-hero";

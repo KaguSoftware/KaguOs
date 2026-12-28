@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import NextImage from "next/image";
 import { ImagePlus, X } from "lucide-react";
-import { addTaskImage, createTask } from "@/lib/actions/debug";
+import { addTaskImage } from "@/lib/actions/debug/images";
+import { createTask } from "@/lib/actions/debug/tasks";
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_IMAGES_PER_TASK,

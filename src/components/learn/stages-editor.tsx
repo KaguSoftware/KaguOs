@@ -11,7 +11,7 @@ import {
   updateGoal,
   updateStage,
   type StageDraft,
-} from "@/lib/actions/learn";
+} from "@/lib/actions/learn/content";
 import { useAction } from "@/lib/use-action";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";

@@ -7,7 +7,7 @@ import {
   deleteQuestion,
   deleteReply,
   replyToQuestion,
-} from "@/lib/actions/learn";
+} from "@/lib/actions/learn/questions";
 import { useAction } from "@/lib/use-action";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
