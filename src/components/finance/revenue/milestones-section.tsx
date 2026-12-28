@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CreateForm, CreateOverlay } from "@/components/ui/create";
@@ -34,7 +33,6 @@ export function MilestonesSection({
   currencies: string[];
   milestones: FinMilestone[];
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   // null = closed, "new" = add, a milestone = edit it.
   const [editing, setEditing] = useState<FinMilestone | "new" | null>(null);
@@ -57,7 +55,6 @@ export function MilestonesSection({
           void _drop;
           return rest;
         }),
-      onSuccess: () => router.refresh(),
     });
   }
 
@@ -137,10 +134,7 @@ export function MilestonesSection({
             fieldLabels={current ? {} : { name: "Name", amount: "Amount", due_date: "Due date" }}
             submitLabel={current ? "Save milestone" : "Add milestone"}
             onCancel={() => setEditing(null)}
-            onDone={() => {
-              setEditing(null);
-              router.refresh();
-            }}
+            onDone={() => setEditing(null)}
           >
             <input type="hidden" name="fin_project_id" value={projectId} />
             {current && <input type="hidden" name="id" value={current.id} />}

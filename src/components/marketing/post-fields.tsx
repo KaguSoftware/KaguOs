@@ -1,7 +1,6 @@
 "use client";
 
 import { ExternalLink, Loader2, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { advancePost, deletePost, updatePost } from "@/lib/actions/marketing";
 import { useAction } from "@/lib/use-action";
 import { useServerDraft, useServerValue } from "@/lib/use-server-value";
@@ -35,7 +34,6 @@ export function PostFields({
   members: MembersMap;
   canWrite: boolean;
 }) {
-  const router = useRouter();
   const push = usePendingPush();
   const { pending, run } = useAction();
   const [notes, setNotes] = useServerDraft(post.notes ?? "");
@@ -62,7 +60,6 @@ export function PostFields({
             disabled={pending}
             onClick={() =>
               run(() => advancePost(post.id, post.status), {
-                onSuccess: () => router.refresh(),
               })
             }
           >

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -25,7 +24,6 @@ export function InvoiceActions({
   canPay: boolean;
   canVoid: boolean;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [number, setNumber] = useState(officialNumber ?? "");
   const [voidOpen, setVoidOpen] = useState(false);
@@ -109,10 +107,7 @@ export function InvoiceActions({
               onClick={() =>
                 run(() => voidInvoice(invoiceId, reason), {
                   success: "Invoice voided.",
-                  onSuccess: () => {
-                    setVoidOpen(false);
-                    router.refresh();
-                  },
+                  onSuccess: () => setVoidOpen(false),
                 })
               }
             >

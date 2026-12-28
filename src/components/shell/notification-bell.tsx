@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Bell, Check, Trash2 } from "lucide-react";
 import { clearAll, markAllRead } from "@/lib/actions/notifications";
 import { useAction } from "@/lib/use-action";
@@ -30,7 +29,6 @@ export function NotificationBell({
    *  "left" so the 320px tray opens into the content, not off-screen. */
   align?: "left" | "right";
 }) {
-  const router = useRouter();
   const push = usePendingPush();
   const { run } = useAction();
   const touch = useIsTouch();
@@ -66,7 +64,7 @@ export function NotificationBell({
     const next = !open;
     setOpen(next);
     if (next && unread > 0) {
-      run(() => markAllRead(), { onSuccess: () => router.refresh() });
+      run(() => markAllRead());
     }
   }
 
@@ -83,7 +81,7 @@ export function NotificationBell({
   }
 
   function clear() {
-    run(() => clearAll(), { onSuccess: () => router.refresh() });
+    run(() => clearAll());
   }
 
   return (

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import {
   Check,
   Copy,
@@ -331,7 +330,6 @@ function SharedPasswordForm({
   current: string | null;
   onDone: () => void;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const ref = useDesktopFocus<HTMLInputElement>();
 
@@ -343,10 +341,7 @@ function SharedPasswordForm({
         const value = String(new FormData(e.currentTarget).get("password") ?? "");
         run(() => setTestAccountCategoryPassword(projectId, category, value), {
           success: value.trim() ? "Shared password saved." : "Shared password cleared.",
-          onSuccess: () => {
-            onDone();
-            router.refresh();
-          },
+          onSuccess: () => onDone(),
         });
       }}
     >
@@ -384,7 +379,6 @@ function RenameCategory({
   category: string | null;
   onDone: () => void;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const ref = useDesktopFocus<HTMLInputElement>();
 
@@ -396,10 +390,7 @@ function RenameCategory({
         const to = String(new FormData(e.currentTarget).get("to") ?? "");
         run(() => renameTestAccountCategory(projectId, category, to), {
           success: to.trim() ? "Category renamed." : "Category removed.",
-          onSuccess: () => {
-            onDone();
-            router.refresh();
-          },
+          onSuccess: () => onDone(),
         });
       }}
     >
@@ -525,7 +516,6 @@ function AccountForm({
   account?: ProjectTestAccount;
   onDone: () => void;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const firstRef = useDesktopFocus<HTMLInputElement>();
   const [category, setCategory] = useState(
@@ -558,10 +548,7 @@ function AccountForm({
               : addTestAccount(projectId, fd),
           {
             success: account ? "Test account updated." : "Test account added.",
-            onSuccess: () => {
-              onDone();
-              router.refresh();
-            },
+            onSuccess: () => onDone(),
           }
         );
       }}
@@ -638,7 +625,6 @@ function AccountRow({
   categories: string[];
   shared: SharedPasswords;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [editing, setEditing] = useState(false);
   const title = account.label ?? account.username ?? "Test account";
@@ -703,7 +689,6 @@ function AccountRow({
         onConfirm={() =>
           run(() => deleteTestAccount(account.id, projectId), {
             success: "Test account deleted.",
-            onSuccess: () => router.refresh(),
           })
         }
       >
@@ -798,7 +783,6 @@ function Screenshots({
   projectId: string;
   images: ProjectTestAccountImage[];
 }) {
-  const router = useRouter();
   const { success: toastSuccess, error: toastError } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -908,7 +892,6 @@ function Screenshots({
     if (fileRef.current) fileRef.current.value = "";
     if (added > 0) {
       toastSuccess(`Attached ${added} screenshot${added === 1 ? "" : "s"}.`);
-      router.refresh();
     }
   }
 
@@ -920,7 +903,6 @@ function Screenshots({
         toastError(res.message);
         return;
       }
-      router.refresh();
     });
   }
 

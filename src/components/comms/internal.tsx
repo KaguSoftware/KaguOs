@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { CalendarDays, Pin, Plus, Trash2, X } from "lucide-react";
 import { Button, ConfirmButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -178,7 +177,6 @@ export function NoteList({
   isAdmin: boolean;
   canWrite: boolean;
 }) {
-  const router = useRouter();
   const { run } = useAction();
   const [items, setItems] = useState(notes);
   const [draft, setDraft] = useState("");
@@ -203,7 +201,6 @@ export function NoteList({
     run(() => addNote(text), {
       // Give the words back, unless they've already started the next note.
       rollback: () => setDraft((d) => d || text),
-      onSuccess: () => router.refresh(),
     });
   }
 

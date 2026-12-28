@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CreateForm, CreateOverlay } from "@/components/ui/create";
@@ -11,7 +10,6 @@ import { addPayeeAction } from "@/lib/fin/actions/shares";
 
 /** Add someone who is paid a share of projects but holds no company-wide share. */
 export function AddPayeeButton() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -31,10 +29,7 @@ export function AddPayeeButton() {
             fieldLabels={{ name: "Name" }}
             submitLabel="Add person"
             onCancel={() => setOpen(false)}
-            onDone={() => {
-              setOpen(false);
-              router.refresh();
-            }}
+            onDone={() => setOpen(false)}
           >
             <Field label="Name" htmlFor="payee-name">
               <Input id="payee-name" name="name" maxLength={120} placeholder="Full name" />

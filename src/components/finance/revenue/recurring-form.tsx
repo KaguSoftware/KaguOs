@@ -189,7 +189,6 @@ export function RecurringRuleForm({
 
 /** Verification flag and active toggle for an existing rule. */
 export function RuleStatusBar({ rule }: { rule: FinRecurringRule }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   return (
     <div className="space-y-3">
@@ -206,7 +205,7 @@ export function RuleStatusBar({ rule }: { rule: FinRecurringRule }) {
             type="button"
             size="sm"
             disabled={pending}
-            onClick={() => run(() => markRecurringVerified(rule.id), { success: "Marked as verified.", onSuccess: () => router.refresh() })}
+            onClick={() => run(() => markRecurringVerified(rule.id), { success: "Marked as verified." })}
           >
             Mark verified
           </Button>
@@ -222,7 +221,6 @@ export function RuleStatusBar({ rule }: { rule: FinRecurringRule }) {
           onClick={() =>
             run(() => setRecurringActive(rule.id, !rule.active), {
               success: rule.active ? "Rule deactivated." : "Rule reactivated.",
-              onSuccess: () => router.refresh(),
             })
           }
         >

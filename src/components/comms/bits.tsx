@@ -184,7 +184,6 @@ export function EditContactPanel({
   contact: Contact;
   canWrite: boolean;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [editing, setEditing] = useState(false);
   const [d, setD] = useState(() => contactDraft(contact));
@@ -270,10 +269,7 @@ export function EditContactPanel({
           onClick={() =>
             run(() => updateContact(contact.id, d), {
               success: "Contact updated.",
-              onSuccess: () => {
-                setEditing(false);
-                router.refresh();
-              },
+              onSuccess: () => setEditing(false),
             })
           }
         >
@@ -293,7 +289,6 @@ export function ContactLinks({
   links: ContactLink[];
   canWrite: boolean;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [adding, setAdding] = useState(false);
 
@@ -333,7 +328,6 @@ export function ContactLinks({
                   onConfirm={() =>
                     run(() => deleteContactLink(l.id, contactId), {
                       success: "Link deleted.",
-                      onSuccess: () => router.refresh(),
                     })
                   }
                 >
@@ -353,10 +347,7 @@ export function ContactLinks({
             const fd = new FormData(e.currentTarget);
             run(() => addContactLink(contactId, fd), {
               success: "Link added.",
-              onSuccess: () => {
-                setAdding(false);
-                router.refresh();
-              },
+              onSuccess: () => setAdding(false),
             });
           }}
         >
@@ -396,7 +387,6 @@ export function ContactInteractions({
   isAdmin: boolean;
   canWrite: boolean;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [adding, setAdding] = useState(false);
 
@@ -447,7 +437,6 @@ export function ContactInteractions({
                         onConfirm={() =>
                           run(() => deleteInteraction(it.id, contactId), {
                             success: "Interaction removed.",
-                            onSuccess: () => router.refresh(),
                           })
                         }
                       >
@@ -473,10 +462,7 @@ export function ContactInteractions({
             const fd = new FormData(e.currentTarget);
             run(() => logInteraction(contactId, fd), {
               success: "Interaction logged.",
-              onSuccess: () => {
-                setAdding(false);
-                router.refresh();
-              },
+              onSuccess: () => setAdding(false),
             });
           }}
         >

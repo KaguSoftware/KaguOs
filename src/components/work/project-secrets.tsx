@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Check,
   Copy,
@@ -97,7 +96,6 @@ function SecretForm({
   className?: string;
   onDone: () => void;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const labelRef = useDesktopFocus<HTMLInputElement>();
 
@@ -109,10 +107,7 @@ function SecretForm({
         const fd = new FormData(e.currentTarget);
         run(() => (secret ? updateSecret(secret.id, projectId, fd) : addSecret(projectId, fd)), {
           success: "Credential saved.",
-          onSuccess: () => {
-            onDone();
-            router.refresh();
-          },
+          onSuccess: () => onDone(),
         });
       }}
     >
@@ -141,7 +136,6 @@ function SecretRow({
   secret: ProjectSecret;
   projectId: string;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const toast = useToast();
   const [revealed, setRevealed] = useState(false);
@@ -246,7 +240,6 @@ function SecretRow({
         onConfirm={() =>
           run(() => deleteSecret(secret.id, projectId), {
             success: "Credential deleted.",
-            onSuccess: () => router.refresh(),
           })
         }
       >

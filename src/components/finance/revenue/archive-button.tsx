@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
@@ -17,7 +16,6 @@ export function ArchiveButton({
   id: string;
   archived: boolean;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const fn = target === "counterparty" ? setCounterpartyArchived : setProjectArchived;
   const Icon = archived ? ArchiveRestore : Archive;
@@ -29,7 +27,6 @@ export function ArchiveButton({
       onClick={() =>
         run(() => fn(id, !archived), {
           success: archived ? "Restored." : "Archived.",
-          onSuccess: () => router.refresh(),
         })
       }
     >

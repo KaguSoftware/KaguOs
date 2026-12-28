@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Copy, KeyRound, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,10 +32,9 @@ const day = (iso: string) =>
   formatDateTR(todayInIstanbul(new Date(iso)));
 
 function RevokeButton({ row }: { row: KeyRow }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const confirm = useConfirm(
-    () => run(() => revokeKey(row.id), { success: "Key revoked.", onSuccess: () => router.refresh() }),
+    () => run(() => revokeKey(row.id), { success: "Key revoked." }),
     3000,
     { title: `Revoke “${row.name}”?`, confirmLabel: "Revoke", message: "Anything using this key stops working immediately." }
   );
@@ -79,7 +77,6 @@ export function ApiKeysPanel({
   platform: boolean;
   finance: boolean;
 }) {
-  const router = useRouter();
   const toast = useToast();
   const { pending } = useAction();
   const [name, setName] = useState("");
@@ -100,7 +97,6 @@ export function ApiKeysPanel({
     setFresh({ plain: res.plain, name: res.name });
     setName("");
     setCopied(false);
-    router.refresh();
   }
 
   /** Writing without reading makes no sense, so one brings the other along. */

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowBigDown, ArrowBigUp, Loader2, Pencil, Trash2 } from "lucide-react";
 import {
   addComment,
@@ -218,7 +217,6 @@ export function EditableIdeaBody({
   body: string | null;
   canEdit: boolean;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ title, body: body ?? "" });
@@ -278,10 +276,7 @@ export function EditableIdeaBody({
           onClick={() =>
             run(() => updateIdea(ideaId, draft), {
               success: "Idea updated.",
-              onSuccess: () => {
-                setEditing(false);
-                router.refresh();
-              },
+              onSuccess: () => setEditing(false),
             })
           }
         >

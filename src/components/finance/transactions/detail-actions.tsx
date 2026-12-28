@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -50,13 +49,12 @@ export function StatusActions({
   isReversal: boolean;
   today: string;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [reason, setReason] = useState("");
   const [date, setDate] = useState(today);
   const [open, setOpen] = useState(false);
   const voidConfirm = useConfirm(
-    () => run(() => voidTransactionAction(id), { success: "Voided.", onSuccess: () => router.refresh() }),
+    () => run(() => voidTransactionAction(id), { success: "Voided." }),
     3000,
     { title: "Void this pending entry?", confirmLabel: "Void", message: "It will never be posted." }
   );
@@ -98,10 +96,7 @@ export function StatusActions({
             disabled={pending || !reason.trim()}
             onClick={() =>
               run(() => reverseTransactionAction({ transactionId: id, reason, occurredOn: date }), {
-                onSuccess: () => {
-                  setOpen(false);
-                  router.refresh();
-                },
+                onSuccess: () => setOpen(false),
                 success: "Reversed.",
               })
             }
@@ -225,7 +220,6 @@ export async function uploadTransactionFiles(
  * files are never removed, only replaced as primary.
  */
 export function Attachment({ id, path }: { id: string; path: string | null }) {
-  const router = useRouter();
   const toast = useToast();
   const { run } = useAction();
   const input = useRef<HTMLInputElement>(null);
@@ -257,7 +251,7 @@ export function Attachment({ id, path }: { id: string; path: string | null }) {
     setUploading(false);
     if (last) {
       setBump((n) => n + 1);
-      run(() => setTransactionAttachment(id, last), { success: list.length > 1 ? "Files attached." : "Attached.", onSuccess: () => router.refresh() });
+      run(() => setTransactionAttachment(id, last), { success: list.length > 1 ? "Files attached." : "Attached." });
     }
   }
 

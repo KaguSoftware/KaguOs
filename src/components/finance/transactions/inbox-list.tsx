@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Check, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -41,14 +40,13 @@ function InboxRow({
   onGone: () => void;
   onBack: () => void;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState<number | null>(item.amountMinor);
   const [date, setDate] = useState(item.occurredOn);
 
   const skip = useConfirm(
-    () => run(() => voidPending(item.id), { optimistic: onGone, rollback: onBack, success: "Skipped.", onSuccess: () => router.refresh() }),
+    () => run(() => voidPending(item.id), { optimistic: onGone, rollback: onBack, success: "Skipped." }),
     3000,
     { title: `Skip “${item.title}”?`, confirmLabel: "Skip", message: "This occurrence won't be posted." }
   );
@@ -62,7 +60,7 @@ function InboxRow({
           amountMinor: changed && amount ? amount : undefined,
           occurredOn: changed ? date : undefined,
         }),
-      { optimistic: onGone, rollback: onBack, success: "Confirmed.", onSuccess: () => router.refresh() }
+      { optimistic: onGone, rollback: onBack, success: "Confirmed." }
     );
   }
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
@@ -16,7 +15,6 @@ export function ArchiveButton({
   onToggle: (next: boolean) => Promise<ActionResult>;
   label: string;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   return (
     <Button
@@ -24,7 +22,7 @@ export function ArchiveButton({
       size="sm"
       disabled={pending}
       aria-label={`${archived ? "Restore" : "Archive"} ${label}`}
-      onClick={() => run(() => onToggle(!archived), { onSuccess: () => router.refresh(), success: archived ? "Restored." : "Archived." })}
+      onClick={() => run(() => onToggle(!archived), { success: archived ? "Restored." : "Archived." })}
     >
       {archived ? <ArchiveRestore className="size-3.5" aria-hidden /> : <Archive className="size-3.5" aria-hidden />}
       {archived ? "Restore" : "Archive"}

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { CalendarDays, Plus, User, Users, X } from "lucide-react";
 import {
   addReminder,
@@ -33,7 +32,6 @@ export function Reminders({
   members: MembersMap;
   meId: string;
 }) {
-  const router = useRouter();
   const { run } = useAction();
   /** The reminder being composed. `due` is an optional deadline, "" = undated. */
   const [composing, setComposing] = useState({ text: "", due: "" });
@@ -102,7 +100,6 @@ export function Reminders({
       // must not pick up this one's date.
       rollback: () =>
         setComposing((c) => (c.text ? c : { text, due: c.due || due })),
-      onSuccess: () => router.refresh(),
     });
   }
 

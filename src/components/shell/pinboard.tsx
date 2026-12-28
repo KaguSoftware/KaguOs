@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Check, Pencil, Pin, PinOff, Plus, X } from "lucide-react";
 import { pinNote, unpinNote, updateNote } from "@/lib/actions/pinboard";
 import { Button } from "@/components/ui/button";
@@ -57,7 +56,6 @@ export function Pinboard({
   /** Everyone the composer can address. Null for non-admins — see getAudienceRoster. */
   roster: RosterPerson[] | null;
 }) {
-  const router = useRouter();
   const { pending, run } = useAction();
   const [items, setItems] = useState<PinboardNote[]>(notes);
 
@@ -112,10 +110,7 @@ export function Pinboard({
           : pinNote(text, color, audience, picked),
       {
         success: editingId ? "Note updated." : "Note pinned.",
-        onSuccess: () => {
-          closeComposer();
-          router.refresh();
-        },
+        onSuccess: () => closeComposer(),
       }
     );
   }
