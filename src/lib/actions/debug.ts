@@ -1,18 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import {
-  blockIfReadOnly,
-  canAccess,
-  requireAdmin,
-  requireSection,
-  type SessionContext,
-} from "@/lib/data/session";
+import { canAccess, type SessionContext } from "@/lib/data/session";
 import { notifySection, notifyUser } from "@/lib/actions/notify";
 import { MAX_IMAGES_PER_TASK } from "@/lib/debug-images";
 import { MAX_TASKS_PER_BATCH, overflowNote } from "@/lib/debug-limits";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import type { DebugKind, DebugPriority, DebugState, DebugTask } from "@/lib/types";
+import { sectionWrite, sectionAdmin } from "@/lib/actions/guards";
+import { text, textOrNull } from "@/lib/form-data";
 
 const STATES: DebugState[] = ["open", "in_progress", "done"];
 const PRIORITIES: DebugPriority[] = ["low", "medium", "high", "urgent"];
@@ -22,24 +18,23 @@ export async function createTask(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   // No required fields (create-flow rule) — fall back so NOT NULL columns stay valid.
   const title =
-    String(formData.get("title") ?? "").trim().slice(0, 200) || "Untitled task";
-  const description = String(formData.get("description") ?? "").trim();
+    text(formData, "title").slice(0, 200) || "Untitled task";
+  const description = text(formData, "description");
   const rawPriority = String(formData.get("priority") ?? "medium") as DebugPriority;
   const priority = PRIORITIES.includes(rawPriority) ? rawPriority : "medium";
   const rawKind = String(formData.get("kind") ?? "fix") as DebugKind;
   const kind = KINDS.includes(rawKind) ? rawKind : "fix";
-  const projectId = String(formData.get("project_id") ?? "").trim() || null;
-  const dueOn = String(formData.get("due_on") ?? "").trim() || null;
+  const projectId = textOrNull(formData, "project_id");
+  const dueOn = textOrNull(formData, "due_on");
   // The soft suggestion is open to the whole WORK team (Parsa, 2026-07-23 —
   // was admin-only), still gated server-side, never trusting the form.
   const suggestedFor = canAccess(ctx, "work")
-    ? String(formData.get("suggested_for") ?? "").trim() || null
+    ? textOrNull(formData, "suggested_for")
     : null;
 
   const { data: created, error } = await ctx.supabase
@@ -56,7 +51,7 @@ export async function createTask(
     })
     .select("id")
     .single();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // The new id rides back on the result so the create form can attach the
   // screenshots that were staged before the task existed. `ActionResult` carries
@@ -99,16 +94,15 @@ export async function quickAddTasks(
   dropped?: number;
   tasks?: DebugTask[];
 }> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   // Sanity cap per call — a paste, not an import pipeline. What gets dropped is
   // REPORTED, never silently truncated (see MAX_TASKS_PER_BATCH).
   const usable = titles.map((t) => t.trim().slice(0, 200)).filter(Boolean);
   const clean = usable.slice(0, MAX_TASKS_PER_BATCH);
   const dropped = usable.length - clean.length;
-  if (clean.length === 0) return { ok: false, message: "Nothing to add." };
+  if (clean.length === 0) return fail("Nothing to add.");
 
   const { data, error } = await ctx.supabase
     .from("debug_tasks")
@@ -120,7 +114,7 @@ export async function quickAddTasks(
       }))
     )
     .select("*");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return {
@@ -152,16 +146,15 @@ export async function logAuditFindings(
   dropped?: number;
   tasks?: DebugTask[];
 }> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   // Same sanity cap as quickAddTasks — a sweep, not an import. Reported, not
   // silent: an audit that quietly loses findings is worse than one that files none.
   const usable = titles.map((t) => t.trim().slice(0, 200)).filter(Boolean);
   const clean = usable.slice(0, MAX_TASKS_PER_BATCH);
   const dropped = usable.length - clean.length;
-  if (clean.length === 0) return { ok: false, message: "Nothing to file." };
+  if (clean.length === 0) return fail("Nothing to file.");
 
   // Inherit the audit's board so findings land beside the thing audited.
   const { data: audit } = await ctx.supabase
@@ -182,7 +175,7 @@ export async function logAuditFindings(
       }))
     )
     .select("*");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // One collapsed notification for the whole sweep, never one per finding.
   notifySection(ctx, "debug", {
@@ -213,9 +206,8 @@ export async function notifyDebugBatch(
   count: number,
   projectName?: string | null
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const n = Math.floor(count);
   if (!Number.isFinite(n) || n < 1) return null;
@@ -234,10 +226,9 @@ export async function setTaskState(
   taskId: string,
   state: DebugState
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
-  if (!STATES.includes(state)) return { ok: false, message: "Invalid state." };
+  if (!STATES.includes(state)) return fail("Invalid state.");
 
   // Guarded ON THE ROW, claimTask-style: state is "how far along is the person
   // on it", so an unclaimed task has no state to report and the pills stay
@@ -250,12 +241,9 @@ export async function setTaskState(
     .eq("id", taskId)
     .not("assignee_id", "is", null)
     .select("id");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   if (!data || data.length === 0) {
-    return {
-      ok: false,
-      message: "Claim the task first — state tracks whoever holds it.",
-    };
+    return fail("Claim the task first — state tracks whoever holds it.");
   }
 
   revalidatePath("/debug");
@@ -276,11 +264,10 @@ export async function updateTask(
     suggested_for?: string | null;
   }
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
   const title = fields.title.trim().slice(0, 200);
-  if (!title) return { ok: false, message: "A task needs a title." };
+  if (!title) return fail("A task needs a title.");
   const priority = PRIORITIES.includes(fields.priority) ? fields.priority : "medium";
 
   // The suggestion nudge is open to the work team — same gate as createTask.
@@ -314,8 +301,8 @@ export async function updateTask(
     })
     .eq("id", taskId)
     .select("id");
-  if (error) return { ok: false, message: error.message };
-  if (!data || data.length === 0) return { ok: false, message: "That task is gone." };
+  if (error) return fail(error);
+  if (!data || data.length === 0) return fail("That task is gone.");
 
   if (suggestedFor && suggestedFor !== before?.suggested_for) {
     notifyUser(ctx, suggestedFor, {
@@ -343,17 +330,16 @@ export async function addTaskNote(
   taskId: string,
   body: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const clean = body.trim().slice(0, MAX_NOTE_LEN);
-  if (!clean) return { ok: false, message: "Write something first." };
+  if (!clean) return fail("Write something first.");
 
   const { error } = await ctx.supabase
     .from("debug_task_notes")
     .insert({ task_id: taskId, body: clean, created_by: ctx.userId });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // Ping whoever is carrying the task — a note about work you're doing is the
   // one case worth a bell. notifyUser drops the actor, so writing on your own
@@ -380,18 +366,17 @@ export async function editTaskNote(
   noteId: string,
   body: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const clean = body.trim().slice(0, MAX_NOTE_LEN);
-  if (!clean) return { ok: false, message: "A note can't be empty." };
+  if (!clean) return fail("A note can't be empty.");
 
   const { error } = await ctx.supabase
     .from("debug_task_notes")
     .update({ body: clean })
     .eq("id", noteId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return { ok: true, message: "Note updated." };
@@ -399,15 +384,14 @@ export async function editTaskNote(
 
 /** Delete a note — yours, or anyone's if you're an admin (RLS decides). */
 export async function deleteTaskNote(noteId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const { error } = await ctx.supabase
     .from("debug_task_notes")
     .delete()
     .eq("id", noteId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return { ok: true, message: "Note deleted." };
@@ -415,9 +399,8 @@ export async function deleteTaskNote(noteId: string): Promise<ActionResult> {
 
 /** Claim for YOURSELF only — and only if still unclaimed (first click wins). */
 export async function claimTask(taskId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const { data, error } = await ctx.supabase
     .from("debug_tasks")
@@ -425,9 +408,9 @@ export async function claimTask(taskId: string): Promise<ActionResult> {
     .eq("id", taskId)
     .is("assignee_id", null)
     .select("id");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   if (!data || data.length === 0) {
-    return { ok: false, message: "Someone claimed it first." };
+    return fail("Someone claimed it first.");
   }
 
   revalidatePath("/debug");
@@ -444,9 +427,8 @@ export async function claimTask(taskId: string): Promise<ActionResult> {
  * than silently succeeding.
  */
 export async function unclaimTask(taskId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const query = ctx.supabase
     .from("debug_tasks")
@@ -455,9 +437,9 @@ export async function unclaimTask(taskId: string): Promise<ActionResult> {
   if (!ctx.isAdmin) query.eq("assignee_id", ctx.userId);
 
   const { data, error } = await query.select("id");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   if (!data || data.length === 0) {
-    return { ok: false, message: "That task isn't yours to unclaim." };
+    return fail("That task isn't yours to unclaim.");
   }
 
   revalidatePath("/debug");
@@ -505,22 +487,21 @@ export async function updateTasks(
   ids: string[],
   patch: BulkPatch
 ): Promise<BulkResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const unique = [...new Set(ids)].filter(Boolean);
-  if (unique.length === 0) return { ok: false, message: "Nothing selected." };
+  if (unique.length === 0) return fail("Nothing selected.");
 
   // Build the update from whitelisted values only — same gate as updateTask.
   const update: Record<string, unknown> = {};
   if (patch.state !== undefined) {
-    if (!STATES.includes(patch.state)) return { ok: false, message: "Invalid state." };
+    if (!STATES.includes(patch.state)) return fail("Invalid state.");
     update.state = patch.state;
   }
   if (patch.priority !== undefined) {
     if (!PRIORITIES.includes(patch.priority)) {
-      return { ok: false, message: "Invalid priority." };
+      return fail("Invalid priority.");
     }
     update.priority = patch.priority;
   }
@@ -529,7 +510,7 @@ export async function updateTasks(
   if (patch.claim === "unclaim") update.assignee_id = null;
 
   if (Object.keys(update).length === 0) {
-    return { ok: false, message: "Nothing to change." };
+    return fail("Nothing to change.");
   }
 
   // Releasing a task and setting its state are two moves that contradict each
@@ -537,10 +518,7 @@ export async function updateTasks(
   // the state guard exists to prevent). No caller combines them today; refuse
   // rather than let the database trigger reject it with a raw exception.
   if (update.state !== undefined && patch.claim === "unclaim") {
-    return {
-      ok: false,
-      message: "Unclaim and set state are separate moves — release them first.",
-    };
+    return fail("Unclaim and set state are separate moves — release them first.");
   }
 
   const query = ctx.supabase.from("debug_tasks").update(update).in("id", unique);
@@ -559,7 +537,7 @@ export async function updateTasks(
   }
 
   const { data, error } = await query.select("id");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   const changed = data?.length ?? 0;
   const skipped = unique.length - changed;
@@ -635,13 +613,12 @@ async function purgeTaskImages(
 }
 
 export async function deleteTask(taskId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   await purgeTaskImages(ctx.supabase, [taskId]);
   const { error } = await ctx.supabase.from("debug_tasks").delete().eq("id", taskId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return { ok: true, message: "Task deleted." };
@@ -654,19 +631,18 @@ export async function deleteTask(taskId: string): Promise<ActionResult> {
  * is the app-level gate.
  */
 export async function deleteTasks(taskIds: string[]): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionAdmin("debug");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const ids = taskIds.filter(Boolean);
-  if (ids.length === 0) return { ok: false, message: "Nothing selected." };
+  if (ids.length === 0) return fail("Nothing selected.");
 
   await purgeTaskImages(ctx.supabase, ids);
   const { error } = await ctx.supabase
     .from("debug_tasks")
     .delete()
     .in("id", ids);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return {
@@ -697,9 +673,8 @@ export async function addTaskImage(input: {
    */
   skipRevalidate?: boolean;
 }): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const { count } = await ctx.supabase
     .from("debug_task_images")
@@ -709,10 +684,7 @@ export async function addTaskImage(input: {
     // Undo the upload — otherwise the bytes sit in the bucket with no row
     // pointing at them, which nothing would ever clean up.
     await ctx.supabase.storage.from("debug").remove([input.filePath]);
-    return {
-      ok: false,
-      message: `That task already has ${MAX_IMAGES_PER_TASK} images.`,
-    };
+    return fail(`That task already has ${MAX_IMAGES_PER_TASK} images.`);
   }
 
   const { data: created, error } = await ctx.supabase
@@ -729,7 +701,7 @@ export async function addTaskImage(input: {
     .single();
   if (error) {
     await ctx.supabase.storage.from("debug").remove([input.filePath]);
-    return { ok: false, message: error.message };
+    return fail(error);
   }
 
   if (!input.skipRevalidate) revalidatePath("/debug");
@@ -738,24 +710,20 @@ export async function addTaskImage(input: {
 
 /** Delete one screenshot — the row AND the stored object, never just one. */
 export async function deleteTaskImage(imageId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
-  const ctx = await requireSection("debug");
 
   const { data: removed, error } = await ctx.supabase
     .from("debug_task_images")
     .delete()
     .eq("id", imageId)
     .select("file_path");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   // RLS refuses by matching nothing, not with an error. The storage policy is
   // looser than the row's, so going on here would destroy a teammate's file and
   // leave its row behind.
   if (!removed || removed.length === 0) {
-    return {
-      ok: false,
-      message: "Only whoever added that image (or an admin) can remove it.",
-    };
+    return fail("Only whoever added that image (or an admin) can remove it.");
   }
 
   await ctx.supabase.storage.from("debug").remove(removed.map((r) => r.file_path));

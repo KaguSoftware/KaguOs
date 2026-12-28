@@ -1,12 +1,13 @@
 "use server";
 
 import { refresh, revalidatePath } from "next/cache";
-import { blockIfReadOnly, requireSection } from "@/lib/data/session";
 import { notifyUser } from "@/lib/actions/notify";
 import { cleanUrl, nextPostStatus } from "@/lib/posts";
 import { todayInIstanbul } from "@/lib/utils";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import type { CampaignStatus, PostStatus } from "@/lib/types";
+import { sectionWrite } from "@/lib/actions/guards";
+import { text, textOrNull } from "@/lib/form-data";
 
 const CAMPAIGN_STATUSES: CampaignStatus[] = ["idea", "planned", "running", "done"];
 const POST_STATUSES: PostStatus[] = ["idea", "making", "scheduled", "posted"];
@@ -14,10 +15,6 @@ const CHANNELS = [
   "instagram", "linkedin", "x", "tiktok", "youtube",
   "google-ads", "meta-ads", "email", "seo", "website", "other",
 ];
-
-function text(value: FormDataEntryValue | null, max: number): string | null {
-  return String(value ?? "").trim().slice(0, max) || null;
-}
 
 function cleanChannel(value: FormDataEntryValue | null, fallback: string) {
   const channel = String(value ?? "").trim();
@@ -30,22 +27,21 @@ export async function createClient(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const engagement = String(formData.get("engagement_kind") ?? "retainer");
-  const deliverablesRaw = String(formData.get("monthly_deliverables") ?? "").trim();
+  const deliverablesRaw = text(formData, "monthly_deliverables");
   const deliverables = deliverablesRaw ? Number(deliverablesRaw) : null;
   if (deliverables !== null && (!Number.isFinite(deliverables) || deliverables < 0)) {
-    return { ok: false, message: "Posts per month must be a whole number." };
+    return fail("Posts per month must be a whole number.");
   }
   const currency = String(formData.get("currency") ?? "TRY");
 
   const { data, error } = await ctx.supabase
     .from("clients")
     .insert({
-      name: text(formData.get("name"), 120) ?? "Untitled client",
+      name: textOrNull(formData, "name", 120) ?? "Untitled client",
       currency: ["TRY", "USD", "EUR"].includes(currency) ? currency : "TRY",
       engagement_kind: ["retainer", "project", "ad_fee"].includes(engagement)
         ? engagement
@@ -53,12 +49,12 @@ export async function createClient(
       monthly_deliverables: deliverables === null ? null : Math.round(deliverables),
       ad_account_owner:
         String(formData.get("ad_account_owner") ?? "client") === "kagu" ? "kagu" : "client",
-      brand_notes: text(formData.get("brand_notes"), 4000),
+      brand_notes: textOrNull(formData, "brand_notes", 4000),
       created_by: ctx.userId,
     })
     .select("id")
     .single();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/marketing");
   // The id rides back so the create surface can send them straight into the
@@ -75,12 +71,11 @@ export async function updateClient(
     brand_notes?: string | null;
   }
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const { error } = await ctx.supabase.from("clients").update(patch).eq("id", clientId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/marketing/clients/${clientId}`);
   revalidatePath("/marketing");
@@ -93,12 +88,11 @@ export async function createPost(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
-  const clientId = String(formData.get("client_id") ?? "").trim();
-  if (!clientId) return { ok: false, message: "Pick a client — every post belongs to one." };
+  const clientId = text(formData, "client_id");
+  if (!clientId) return fail("Pick a client — every post belongs to one.");
 
   const status = String(formData.get("status") ?? "idea") as PostStatus;
 
@@ -106,19 +100,19 @@ export async function createPost(
     .from("marketing_posts")
     .insert({
       client_id: clientId,
-      campaign_id: String(formData.get("campaign_id") ?? "").trim() || null,
-      title: text(formData.get("title"), 200) ?? "Untitled post",
+      campaign_id: textOrNull(formData, "campaign_id"),
+      title: textOrNull(formData, "title", 200) ?? "Untitled post",
       channel: cleanChannel(formData.get("channel"), "instagram"),
       status: POST_STATUSES.includes(status) ? status : "idea",
-      publish_on: String(formData.get("publish_on") ?? "") || null,
+      publish_on: textOrNull(formData, "publish_on"),
       url: cleanUrl(formData.get("url")),
-      owner_id: String(formData.get("owner_id") ?? "").trim() || null,
-      notes: text(formData.get("notes"), 8000),
+      owner_id: textOrNull(formData, "owner_id"),
+      notes: textOrNull(formData, "notes", 8000),
       created_by: ctx.userId,
     })
     .select("id, owner_id, title")
     .single();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (data.owner_id && data.owner_id !== ctx.userId) {
     notifyUser(ctx, data.owner_id, {
@@ -143,12 +137,11 @@ export async function advancePost(
   postId: string,
   expected: PostStatus
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const next = nextPostStatus(expected);
-  if (!next) return { ok: false, message: "That's the last step." };
+  if (!next) return fail("That's the last step.");
 
   const { data, error } = await ctx.supabase
     .from("marketing_posts")
@@ -157,10 +150,10 @@ export async function advancePost(
     .eq("status", expected)
     .select("id, client_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   if (!data) {
     refresh();
-    return { ok: false, message: "Someone else moved this one — refreshing." };
+    return fail("Someone else moved this one — refreshing.");
   }
 
   revalidatePath("/marketing");
@@ -183,15 +176,14 @@ export async function updatePost(
     notes: string | null;
   }>
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   if (patch.status && !POST_STATUSES.includes(patch.status)) {
-    return { ok: false, message: "Unknown status." };
+    return fail("Unknown status.");
   }
   if (patch.channel && !CHANNELS.includes(patch.channel)) {
-    return { ok: false, message: "Unknown channel." };
+    return fail("Unknown channel.");
   }
 
   const { data, error } = await ctx.supabase
@@ -200,8 +192,8 @@ export async function updatePost(
     .eq("id", postId)
     .select("client_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
-  if (!data) return { ok: false, message: "That post no longer exists." };
+  if (error) return fail(error);
+  if (!data) return fail("That post no longer exists.");
 
   revalidatePath("/marketing");
   revalidatePath(`/marketing/posts/${postId}`);
@@ -210,12 +202,11 @@ export async function updatePost(
 }
 
 export async function deletePost(postId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const { error } = await ctx.supabase.from("marketing_posts").delete().eq("id", postId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/marketing");
   return { ok: true, message: "Post deleted." };
@@ -227,36 +218,35 @@ export async function createCampaign(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
-  const clientId = String(formData.get("client_id") ?? "").trim();
-  if (!clientId) return { ok: false, message: "Pick a client." };
+  const clientId = text(formData, "client_id");
+  if (!clientId) return fail("Pick a client.");
 
-  const budgetRaw = String(formData.get("budget") ?? "").trim();
+  const budgetRaw = text(formData, "budget");
   const budget = budgetRaw ? Number(budgetRaw) : null;
   if (budget !== null && (!Number.isFinite(budget) || budget < 0)) {
-    return { ok: false, message: "Budget must be a number." };
+    return fail("Budget must be a number.");
   }
-  const targetRaw = String(formData.get("goal_target") ?? "").trim();
+  const targetRaw = text(formData, "goal_target");
   const goalTarget = targetRaw ? Number(targetRaw) : null;
   if (goalTarget !== null && (!Number.isFinite(goalTarget) || goalTarget < 0)) {
-    return { ok: false, message: "Goal must be a number." };
+    return fail("Goal must be a number.");
   }
   const currency = String(formData.get("currency") ?? "TRY");
   const status = String(formData.get("status") ?? "idea") as CampaignStatus;
-  const platform = String(formData.get("platform") ?? "").trim();
-  const goalMetric = String(formData.get("goal_metric") ?? "").trim();
+  const platform = text(formData, "platform");
+  const goalMetric = text(formData, "goal_metric");
 
   const { error } = await ctx.supabase.from("marketing_campaigns").insert({
     client_id: clientId,
-    name: text(formData.get("name"), 160) ?? "Untitled campaign",
+    name: textOrNull(formData, "name", 160) ?? "Untitled campaign",
     channel: cleanChannel(formData.get("channel"), "other"),
     platform: ["meta", "tiktok", "google", "other"].includes(platform) ? platform : null,
     status: CAMPAIGN_STATUSES.includes(status) ? status : "idea",
-    starts_on: String(formData.get("starts_on") ?? "") || null,
-    ends_on: String(formData.get("ends_on") ?? "") || null,
+    starts_on: textOrNull(formData, "starts_on"),
+    ends_on: textOrNull(formData, "ends_on"),
     budget,
     goal_metric: ["reach", "leads", "sales", "followers"].includes(goalMetric)
       ? goalMetric
@@ -264,10 +254,10 @@ export async function createCampaign(
     goal_target: goalTarget,
     currency: ["TRY", "USD", "EUR"].includes(currency) ? currency : "TRY",
     url: cleanUrl(formData.get("url")),
-    notes: text(formData.get("notes"), 4000),
+    notes: textOrNull(formData, "notes", 4000),
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/marketing/clients/${clientId}`);
   revalidatePath("/marketing");
@@ -278,10 +268,9 @@ export async function setCampaignStatus(
   campaignId: string,
   status: CampaignStatus
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
-  if (!CAMPAIGN_STATUSES.includes(status)) return { ok: false, message: "Invalid status." };
+  if (!CAMPAIGN_STATUSES.includes(status)) return fail("Invalid status.");
 
   const { data, error } = await ctx.supabase
     .from("marketing_campaigns")
@@ -289,7 +278,7 @@ export async function setCampaignStatus(
     .eq("id", campaignId)
     .select("client_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (data?.client_id) revalidatePath(`/marketing/clients/${data.client_id}`);
   revalidatePath("/marketing");
@@ -306,9 +295,8 @@ export async function saveCampaignRetro(
   worked: string,
   avoid: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const { data, error } = await ctx.supabase
     .from("marketing_campaigns")
@@ -319,22 +307,21 @@ export async function saveCampaignRetro(
     .eq("id", campaignId)
     .select("client_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (data?.client_id) revalidatePath(`/marketing/clients/${data.client_id}`);
   return { ok: true, message: "Retro saved." };
 }
 
 export async function deleteCampaign(campaignId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const { error } = await ctx.supabase
     .from("marketing_campaigns")
     .delete()
     .eq("id", campaignId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/marketing");
   return { ok: true, message: "Campaign deleted." };
@@ -352,16 +339,15 @@ export async function logMarketingExpense(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const type = String(formData.get("type") ?? "expense");
   const currency = String(formData.get("currency") ?? "TRY");
-  const amountRaw = String(formData.get("amount") ?? "").trim();
+  const amountRaw = text(formData, "amount");
   const amount = amountRaw ? Number(amountRaw) : NaN;
   if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, message: "Amount must be a positive number." };
+    return fail("Amount must be a positive number.");
   }
 
   const { error } = await ctx.supabase.from("transactions").insert({
@@ -369,15 +355,15 @@ export async function logMarketingExpense(
     amount,
     currency: ["TRY", "USD", "EUR"].includes(currency) ? currency : "TRY",
     status: "paid",
-    occurred_on: String(formData.get("occurred_on") ?? "") || todayInIstanbul(),
+    occurred_on: text(formData, "occurred_on") || todayInIstanbul(),
     client: null,
     category: "marketing",
-    marketing_client_id: String(formData.get("marketing_client_id") ?? "").trim() || null,
-    campaign_id: String(formData.get("campaign_id") ?? "").trim() || null,
-    notes: text(formData.get("notes"), 4000),
+    marketing_client_id: textOrNull(formData, "marketing_client_id"),
+    campaign_id: textOrNull(formData, "campaign_id"),
+    notes: textOrNull(formData, "notes", 4000),
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/marketing");
   // The row also lives on the Finance tab — same ledger, second lens.
@@ -391,23 +377,22 @@ export async function createMarketingLink(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const url = cleanUrl(formData.get("url"));
-  if (!url) return { ok: false, message: "A link needs a URL." };
+  if (!url) return fail("A link needs a URL.");
 
-  const clientId = String(formData.get("client_id") ?? "").trim() || null;
+  const clientId = textOrNull(formData, "client_id");
 
   const { error } = await ctx.supabase.from("marketing_links").insert({
     client_id: clientId,
-    title: text(formData.get("title"), 160) ?? "Untitled link",
+    title: textOrNull(formData, "title", 160) ?? "Untitled link",
     url,
-    note: text(formData.get("note"), 500),
+    note: textOrNull(formData, "note", 500),
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/marketing");
   if (clientId) revalidatePath(`/marketing/clients/${clientId}`);
@@ -415,9 +400,8 @@ export async function createMarketingLink(
 }
 
 export async function deleteMarketingLink(linkId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("marketing");
+  const { stop, ctx } = await sectionWrite("marketing");
   if (stop) return stop;
-  const ctx = await requireSection("marketing");
 
   const { data, error } = await ctx.supabase
     .from("marketing_links")
@@ -425,7 +409,7 @@ export async function deleteMarketingLink(linkId: string): Promise<ActionResult>
     .eq("id", linkId)
     .select("client_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/marketing");
   if (data?.client_id) revalidatePath(`/marketing/clients/${data.client_id}`);

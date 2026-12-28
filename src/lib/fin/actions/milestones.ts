@@ -1,12 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
-import { blockIfNotFinance } from "@/lib/fin/access";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { currencyCode, dateString, uuid } from "@/lib/fin/schemas";
-import { firstIssue, minorOrNull, opt, text } from "@/components/finance/revenue/form-utils";
+import { firstIssue, minorOrNull, opt, text } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
+import { refresh } from "./shared";
 
 /** Milestones are created and edited, never deleted (Finance v2 rule 2). */
 const schema = z.object({
@@ -22,9 +21,8 @@ export async function saveMilestone(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const parsed = schema.safeParse({
     fin_project_id: text(formData, "fin_project_id"),
@@ -34,9 +32,9 @@ export async function saveMilestone(
     due_date: opt(formData, "due_date") ?? null,
     status: text(formData, "status") || "planned",
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   if (parsed.data.amount_minor && !parsed.data.currency) {
-    return { ok: false, message: "Pick a currency for the amount." };
+    return fail("Pick a currency for the amount.");
   }
 
   const id = text(formData, "id");
@@ -45,7 +43,7 @@ export async function saveMilestone(
       .from("fin_milestones")
       .update({ ...parsed.data, source: "ui" })
       .eq("id", id);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   } else {
     const { count } = await ctx.supabase
       .from("fin_milestones")
@@ -54,10 +52,10 @@ export async function saveMilestone(
     const { error } = await ctx.supabase
       .from("fin_milestones")
       .insert({ ...parsed.data, sort_order: count ?? 0, source: "ui" });
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
 
-  revalidatePath("/finance", "layout");
+  refresh();
   return { ok: true, message: id ? "Milestone saved." : "Milestone added." };
 }
 
@@ -65,15 +63,14 @@ export async function setMilestoneStatus(
   id: string,
   status: "planned" | "invoiced" | "paid"
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
-  if (!["planned", "invoiced", "paid"].includes(status)) return { ok: false, message: "Unknown status." };
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
+  if (!["planned", "invoiced", "paid"].includes(status)) return fail("Unknown status.");
   const { error } = await ctx.supabase
     .from("fin_milestones")
     .update({ status, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
-  revalidatePath("/finance", "layout");
+  if (error) return fail(error);
+  refresh();
   return { ok: true, message: "Milestone updated." };
 }

@@ -6,6 +6,7 @@ import {
   isClient,
   type SessionContext,
 } from "@/lib/data/session";
+import { fail } from "@/lib/action-result";
 
 /**
  * The door every write to the client portal goes through, and the small
@@ -37,27 +38,21 @@ export type Guarded =
   | { ctx?: undefined; stop: { ok: false; message: string } };
 
 export async function guard(projectId: string): Promise<Guarded> {
-  if (!projectId) return { stop: { ok: false, message: "Missing project." } };
+  if (!projectId) return { stop: fail("Missing project.") };
 
   const ctx = await getSessionContext();
 
   if (isClient(ctx)) {
-    return { stop: { ok: false, message: "That isn't something your account can do." } };
+    return { stop: fail("That isn't something your account can do.") };
   }
   if (ctx.showcase) {
     return {
-      stop: {
-        ok: false,
-        message: "Showcase mode is read-only — exit showcase to make changes.",
-      },
+      stop: fail("Showcase mode is read-only — exit showcase to make changes."),
     };
   }
   if (!canWrite(ctx, "work") && !canWrite(ctx, "management")) {
     return {
-      stop: {
-        ok: false,
-        message: "You need edit access to Work or Management to publish this.",
-      },
+      stop: fail("You need edit access to Work or Management to publish this."),
     };
   }
   return { ctx };

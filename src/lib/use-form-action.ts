@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 
 /**
  * Run a form's action without React's automatic reset. React empties every

@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { blockIfReadOnly, requireAdmin } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
+import { sectionAdmin } from "@/lib/actions/guards";
 
 /**
  * Set which debug boards are pinned, and in what order. `pinnedIds` land at
@@ -14,14 +14,13 @@ export async function setDebugBoardOrder(
   pinnedIds: string[],
   unpinnedIds: string[]
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("debug");
+  const { stop, ctx } = await sectionAdmin("debug");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const pinned = pinnedIds.filter(Boolean);
   const unpinned = unpinnedIds.filter(Boolean);
   if (pinned.length === 0 && unpinned.length === 0)
-    return { ok: false, message: "Nothing to reorder." };
+    return fail("Nothing to reorder.");
 
   const results = await Promise.all([
     ...pinned.map((id, i) =>
@@ -35,7 +34,7 @@ export async function setDebugBoardOrder(
     ),
   ]);
   const failed = results.find((r) => r.error);
-  if (failed?.error) return { ok: false, message: failed.error.message };
+  if (failed?.error) return fail(failed.error.message);
 
   revalidatePath("/debug");
   return { ok: true, message: "Board order saved." };

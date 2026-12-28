@@ -14,7 +14,7 @@ import {
   updateGoal,
   updateSprint,
 } from "@/lib/actions/learn";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ConfirmButton, SubmitButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";

@@ -6,7 +6,7 @@ import { getProjectMilestones } from "@/lib/data/portal";
 import { selectOrThrow } from "@/lib/data/query";
 import type { SessionContext } from "@/lib/data/session";
 import { guard, text } from "@/lib/actions/portal-write";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { parseLocale } from "@/lib/locale";
 import { hasPack } from "@/lib/intake";
 import { buildClientEmail, type MailableProject } from "@/lib/email/client-mail";
@@ -70,21 +70,15 @@ const MAX_NOTE = 1000;
 /** "Sent to 2 people." — the toast, and the one sentence worth getting right. */
 function report(sent: number, failed: number, skipped: boolean, error: string | null): ActionResult {
   if (skipped) {
-    return {
-      ok: false,
-      message: "Email isn't configured on this environment — set RESEND_API_KEY and EMAIL_FROM.",
-    };
+    return fail("Email isn't configured on this environment — set RESEND_API_KEY and EMAIL_FROM.");
   }
   if (sent === 0) {
-    return { ok: false, message: error ?? "Nothing was sent." };
+    return fail(error ?? "Nothing was sent.");
   }
   if (failed > 0) {
     // Not ok, so the box keeps its note and its send id: pressing Send again
     // then reaches only the people this one missed.
-    return {
-      ok: false,
-      message: `Sent to ${sent}, but ${failed} failed. Press Send again to retry only those. ${error}`,
-    };
+    return fail(`Sent to ${sent}, but ${failed} failed. Press Send again to retry only those. ${error}`);
   }
   return { ok: true, message: `Sent to ${sent} ${sent === 1 ? "person" : "people"}.` };
 }
@@ -167,35 +161,23 @@ export async function sendClientEmail(
   // key would otherwise fall back to and mailing a client a chase for a
   // questionnaire they cannot open.
   if (kind === "inputs" && !hasPack(project.intake_pack)) {
-    return {
-      ok: false,
-      message: "That project has no input pack, so there is nothing to remind them about.",
-    };
+    return fail("That project has no input pack, so there is nothing to remind them about.");
   }
 
   if (kind === "inputs") {
     const pack = await getIntakePack(ctx, project.id, project.intake_pack);
     if (pack.header?.submitted_at) {
-      return {
-        ok: false,
-        message: "They have already sent their input pack, so there is nothing to remind them about.",
-      };
+      return fail("They have already sent their input pack, so there is nothing to remind them about.");
     }
     if (pack.progress.done >= pack.progress.total) {
-      return {
-        ok: false,
-        message: "Everything required in the input pack is filled in, so there is nothing to remind them about.",
-      };
+      return fail("Everything required in the input pack is filled in, so there is nothing to remind them about.");
     }
   }
 
   if (kind === "progress") {
     const milestones = await getProjectMilestones(ctx, [project.id]);
     if (!milestones.some((m) => m.visible_to_client && !m.parent_id)) {
-      return {
-        ok: false,
-        message: "The client can't see any phases yet, so there is no progress to tell them about. Publish one first.",
-      };
+      return fail("The client can't see any phases yet, so there is no progress to tell them about. Publish one first.");
     }
   }
 

@@ -8,7 +8,7 @@ import {
   isValidAudience,
   isValidNoteColor,
 } from "@/lib/pinboard";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 
 /** Matches the length check on `body` in 0065. */
 const MAX_BODY = 280;
@@ -46,10 +46,10 @@ function clean(
   audienceIds: string[]
 ): Cleaned {
   const text = body.trim().slice(0, MAX_BODY);
-  if (!text) return { ok: false, message: "Write the note first." };
+  if (!text) return fail("Write the note first.");
 
   if (!isValidAudience(audience))
-    return { ok: false, message: "Pick who this note is for." };
+    return fail("Pick who this note is for.");
 
   // The ids are kept ONLY for the named-list audience and dropped for every
   // other one, which is what the 0067 check constraint requires in both
@@ -60,7 +60,7 @@ function clean(
     audience === PEOPLE_AUDIENCE ? [...new Set(audienceIds)] : [];
 
   if (audience === PEOPLE_AUDIENCE && ids.length === 0)
-    return { ok: false, message: "Pick at least one person." };
+    return fail("Pick at least one person.");
 
   return {
     ok: true,
@@ -97,7 +97,7 @@ export async function pinNote(
     audience_ids: input.audienceIds,
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/");
   return { ok: true, message: "Note pinned." };
@@ -134,7 +134,7 @@ export async function updateNote(
       audience_ids: input.audienceIds,
     })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/");
   return { ok: true, message: "Note updated." };
@@ -157,7 +157,7 @@ export async function unpinNote(id: string): Promise<ActionResult> {
     .from("pinboard_notes")
     .delete()
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/");
   return { ok: true, message: "Note unpinned." };

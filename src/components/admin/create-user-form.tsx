@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createUser } from "@/lib/actions/admin";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { SubmitButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";

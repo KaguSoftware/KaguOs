@@ -2,11 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { blockIfNotFinance } from "@/lib/fin/access";
 import { allocateWithRetained, WHOLE_BP } from "@/lib/fin/partners";
 import { getPnl } from "@/lib/fin/queries";
 import type { FinPartner, FinPartnerLedgerEntry } from "@/lib/fin/types";
+import { financeWrite } from "@/lib/actions/guards";
+import { minorOrNull, text } from "@/lib/form-data";
+import { todayInIstanbul } from "@/lib/utils";
 
 /*
  * Partner writes: capital in, draws, adjustments, profit-share edits and the
@@ -20,20 +23,8 @@ import type { FinPartner, FinPartnerLedgerEntry } from "@/lib/fin/types";
  * partner more (capital in, profit allocation), - = less (draw).
  */
 
-const text = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-function todayIstanbul(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
-}
-
-/** AmountInput submits integer minor units; anything else is refused. */
-function positiveMinor(raw: string): number | null {
-  if (!/^\d+$/.test(raw)) return null;
-  const n = Number(raw);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
-}
 
 /** "2026-02" → { start: "2026-02-01", end: "2026-02-28" } (calendar-correct). */
 function monthEnd(month: string): string {
@@ -50,39 +41,38 @@ export async function addPartnerEntryAction(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
-  const partnerId = text(formData.get("partner_id"));
-  const kind = text(formData.get("kind"));
-  if (!partnerId) return { ok: false, message: "Choose a partner." };
+  const partnerId = text(formData, "partner_id");
+  const kind = text(formData, "kind");
+  if (!partnerId) return fail("Choose a partner.");
   if (kind !== "capital_in" && kind !== "draw" && kind !== "adjustment") {
-    return { ok: false, message: "Choose what kind of entry this is." };
+    return fail("Choose what kind of entry this is.");
   }
-  const minor = positiveMinor(text(formData.get("amount_minor")));
-  if (minor === null) return { ok: false, message: "Amount must be a positive number." };
+  const minor = minorOrNull(text(formData, "amount_minor"));
+  if (minor === null) return fail("Amount must be a positive number.");
 
   // capital_in raises the balance, a draw lowers it; an adjustment says which way.
   let signed = minor;
   if (kind === "draw") signed = -minor;
-  if (kind === "adjustment" && text(formData.get("direction")) === "decrease") signed = -minor;
+  if (kind === "adjustment" && text(formData, "direction") === "decrease") signed = -minor;
 
-  const date = text(formData.get("entry_date")) || todayIstanbul();
-  if (!DATE.test(date)) return { ok: false, message: "That date isn't valid." };
+  const date = text(formData, "entry_date") || todayInIstanbul();
+  if (!DATE.test(date)) return fail("That date isn't valid.");
 
   const { error } = await ctx.supabase.from("fin_partner_ledger").insert({
     partner_id: partnerId,
     entry_date: date,
     kind,
     amount_minor: signed,
-    note: text(formData.get("note")) || null,
+    note: text(formData, "note") || null,
     status: "posted",
     source: "ui",
     created_by: ctx.userId,
     updated_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/finance/partners");
   revalidatePath("/finance/reports");
@@ -91,24 +81,23 @@ export async function addPartnerEntryAction(
 
 /** Corrects an entry by writing its opposite. The original stays. */
 export async function reversePartnerEntryAction(entryId: string): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const { data, error } = await ctx.supabase
     .from("fin_partner_ledger")
     .select("*")
     .eq("id", entryId)
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   const original = data as FinPartnerLedgerEntry | null;
-  if (!original) return { ok: false, message: "Entry not found." };
-  if (original.status !== "posted") return { ok: false, message: "That entry is void." };
-  if (original.reverses_id) return { ok: false, message: "A reversal can't be reversed." };
+  if (!original) return fail("Entry not found.");
+  if (original.status !== "posted") return fail("That entry is void.");
+  if (original.reverses_id) return fail("A reversal can't be reversed.");
 
   const { error: insertError } = await ctx.supabase.from("fin_partner_ledger").insert({
     partner_id: original.partner_id,
-    entry_date: todayIstanbul(),
+    entry_date: todayInIstanbul(),
     kind: original.kind,
     amount_minor: -original.amount_minor,
     period_start: original.period_start,
@@ -146,23 +135,19 @@ export async function reversePartnerEntryAction(entryId: string): Promise<Action
 export async function savePartnerSharesAction(
   shares: { id: string; share_bp: number }[]
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
-  if (shares.length === 0) return { ok: false, message: "No partners to save." };
+  if (shares.length === 0) return fail("No partners to save.");
   for (const s of shares) {
     if (!Number.isInteger(s.share_bp) || s.share_bp < 0 || s.share_bp > 10000) {
-      return { ok: false, message: "Each share must be between 0% and 100%." };
+      return fail("Each share must be between 0% and 100%.");
     }
   }
   const total = shares.reduce((sum, s) => sum + s.share_bp, 0);
   // Partners hold UP TO 100%; whatever is left is retained by the company.
   if (total > WHOLE_BP) {
-    return {
-      ok: false,
-      message: `Shares can total at most 100%. They total ${(total / 100).toFixed(2)}%.`,
-    };
+    return fail(`Shares can total at most 100%. They total ${(total / 100).toFixed(2)}%.`);
   }
 
   // Only active partners take a share, so the stored set must be the whole active set.
@@ -170,10 +155,10 @@ export async function savePartnerSharesAction(
     .from("fin_partners")
     .select("id, profit_share_bp")
     .eq("active", true);
-  if (activeError) return { ok: false, message: activeError.message };
+  if (activeError) return fail(activeError);
   const activeIds = new Set((active ?? []).map((p: { id: string }) => p.id));
   if (activeIds.size !== shares.length || shares.some((s) => !activeIds.has(s.id))) {
-    return { ok: false, message: "The partner list changed. Reload and try again." };
+    return fail("The partner list changed. Reload and try again.");
   }
 
   // Lower shares first, then raise: the database refuses any moment where the
@@ -185,7 +170,7 @@ export async function savePartnerSharesAction(
       .from("fin_partners")
       .update({ profit_share_bp: s.share_bp, updated_by: ctx.userId, source: "ui" })
       .eq("id", s.id);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
 
   revalidatePath("/finance/partners");
@@ -219,7 +204,7 @@ async function computeAllocation(
   toMonth: string
 ): Promise<AllocationPreview> {
   if (!MONTH.test(fromMonth) || !MONTH.test(toMonth) || fromMonth > toMonth) {
-    return { ok: false, message: "Choose a valid period." };
+    return fail("Choose a valid period.");
   }
   const periodStart = `${fromMonth}-01`;
   const periodEnd = monthEnd(toMonth);
@@ -238,19 +223,16 @@ async function computeAllocation(
       .eq("period_start", periodStart)
       .eq("period_end", periodEnd),
   ]);
-  if (!pnl.ok) return { ok: false, message: pnl.message };
+  if (!pnl.ok) return fail(pnl.message);
   for (const r of [partners, existing]) {
-    if (r.error) return { ok: false, message: r.error.message };
+    if (r.error) return fail(r.error.message);
   }
 
   const people = (partners.data ?? []) as FinPartner[];
-  if (people.length === 0) return { ok: false, message: "There are no active partners." };
+  if (people.length === 0) return fail("There are no active partners.");
   const shareTotal = people.reduce((s, p) => s + p.profit_share_bp, 0);
   if (shareTotal > WHOLE_BP) {
-    return {
-      ok: false,
-      message: `Profit shares total ${(shareTotal / 100).toFixed(2)}%, more than 100%. Fix them first.`,
-    };
+    return fail(`Profit shares total ${(shareTotal / 100).toFixed(2)}%, more than 100%. Fix them first.`);
   }
 
   const ledger = (existing.data ?? []) as FinPartnerLedgerEntry[];
@@ -309,7 +291,7 @@ export async function previewAllocationAction(
   toMonth: string
 ): Promise<AllocationPreview> {
   const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
+  if (stop) return fail(stop.error);
   return computeAllocation(await getSessionContext(), fromMonth, toMonth);
 }
 
@@ -322,26 +304,22 @@ export async function allocateProfitAction(
   fromMonth: string,
   toMonth: string
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const plan = await computeAllocation(ctx, fromMonth, toMonth);
-  if (!plan.ok) return { ok: false, message: plan.message };
+  if (!plan.ok) return fail(plan.message);
   if (plan.alreadyAllocated) {
-    return {
-      ok: false,
-      message: "This period was already allocated. Reverse those entries first if it needs redoing.",
-    };
+    return fail("This period was already allocated. Reverse those entries first if it needs redoing.");
   }
-  if (plan.blocked) return { ok: false, message: plan.blocked };
+  if (plan.blocked) return fail(plan.blocked);
 
   const { error } = await ctx.supabase.from("fin_partner_ledger").insert(
     plan.split
       .filter((s) => s.amountMinor !== 0)
       .map((s) => ({
         partner_id: s.id,
-        entry_date: todayIstanbul(),
+        entry_date: todayInIstanbul(),
         kind: "profit_allocation",
         amount_minor: s.amountMinor,
         period_start: plan.periodStart,
@@ -353,7 +331,7 @@ export async function allocateProfitAction(
         updated_by: ctx.userId,
       }))
   );
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/finance/partners");
   revalidatePath("/finance/reports");

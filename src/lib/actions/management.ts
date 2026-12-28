@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { blockIfReadOnly, requireSection } from "@/lib/data/session";
 import { todayInIstanbul } from "@/lib/utils";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import type {
   ContractStatus,
   Currency,
@@ -12,6 +11,8 @@ import type {
   TransactionStatus,
   TransactionType,
 } from "@/lib/types";
+import { sectionWrite } from "@/lib/actions/guards";
+import { oneOf, text, textOrNull } from "@/lib/form-data";
 
 const CURRENCIES: Currency[] = ["TRY", "USD", "EUR"];
 const TYPES: TransactionType[] = ["income", "expense"];
@@ -19,12 +20,14 @@ const TRANSACTION_STATUSES: TransactionStatus[] = ["pending", "paid"];
 const CADENCES: RecurringCadence[] = ["monthly", "yearly"];
 const CONTRACT_STATUSES: ContractStatus[] = ["draft", "active", "expired", "terminated"];
 
-function today() {
-  return todayInIstanbul();
+const BAD_AMOUNT = "Amount must be a positive number.";
+
+/** Every write here changes the one finance page the section has. */
+function refreshFinance() {
+  revalidatePath("/management/finance");
 }
 
-function parseAmount(value: FormDataEntryValue | null): number | null {
-  const raw = String(value ?? "").trim();
+function parseAmount(raw: string): number | null {
   if (!raw) return null;
   const amount = Number(raw);
   return Number.isFinite(amount) && amount > 0 ? amount : null;
@@ -36,11 +39,43 @@ function parseAmount(value: FormDataEntryValue | null): number | null {
  * form can only submit valid days, so a bad value means a hand-built request,
  * and inventing a schedule for it would be worse than leaving it unset.
  */
-function parseBillingDay(value: FormDataEntryValue | null): number | null {
-  const raw = String(value ?? "").trim();
+function parseBillingDay(raw: string): number | null {
   if (!raw) return null;
   const day = Number(raw);
   return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+}
+
+/** What the transaction form edits. Null when the amount isn't usable. */
+function transactionFields(formData: FormData) {
+  const amount = parseAmount(text(formData, "amount"));
+  if (amount === null) return null;
+  return {
+    type: oneOf(formData.get("type"), TYPES, "expense"),
+    amount,
+    currency: oneOf(formData.get("currency"), CURRENCIES, "TRY"),
+    status: oneOf(formData.get("status"), TRANSACTION_STATUSES, "paid"),
+    occurred_on: text(formData, "occurred_on") || todayInIstanbul(),
+    client: textOrNull(formData, "client"),
+    project_id: textOrNull(formData, "project_id"),
+    notes: textOrNull(formData, "notes"),
+  };
+}
+
+/** What the recurring-item form edits. Null when the amount isn't usable. */
+function recurringFields(formData: FormData) {
+  const amount = parseAmount(text(formData, "amount"));
+  if (amount === null) return null;
+  return {
+    type: oneOf(formData.get("type"), TYPES, "expense"),
+    name: textOrNull(formData, "name", 160) ?? "Untitled item",
+    counterparty: textOrNull(formData, "counterparty"),
+    amount,
+    currency: oneOf(formData.get("currency"), CURRENCIES, "TRY"),
+    cadence: oneOf(formData.get("cadence"), CADENCES, "monthly"),
+    billing_day: parseBillingDay(text(formData, "billing_day")),
+    started_on: text(formData, "started_on") || todayInIstanbul(),
+    notes: textOrNull(formData, "notes"),
+  };
 }
 
 // ---------- FX rates ----------
@@ -49,12 +84,11 @@ export async function setFxRate(
   currency: "USD" | "EUR",
   rate: number
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
-  if (!["USD", "EUR"].includes(currency)) return { ok: false, message: "Invalid currency." };
+  if (!["USD", "EUR"].includes(currency)) return fail("Invalid currency.");
   if (!Number.isFinite(rate) || rate <= 0) {
-    return { ok: false, message: "Rate must be a positive number." };
+    return fail("Rate must be a positive number.");
   }
 
   const { error } = await ctx.supabase.from("fx_rates").upsert({
@@ -62,9 +96,9 @@ export async function setFxRate(
     rate_to_try: rate,
     updated_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: `1 ${currency} = ${rate} TL saved.` };
 }
 
@@ -74,30 +108,18 @@ export async function createTransaction(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
-  const type = String(formData.get("type") ?? "expense") as TransactionType;
-  const currency = String(formData.get("currency") ?? "TRY") as Currency;
-  const status = String(formData.get("status") ?? "paid") as TransactionStatus;
-  const amount = parseAmount(formData.get("amount"));
-  if (amount === null) return { ok: false, message: "Amount must be a positive number." };
+  const fields = transactionFields(formData);
+  if (!fields) return fail(BAD_AMOUNT);
 
-  const { error } = await ctx.supabase.from("transactions").insert({
-    type: TYPES.includes(type) ? type : "expense",
-    amount,
-    currency: CURRENCIES.includes(currency) ? currency : "TRY",
-    status: TRANSACTION_STATUSES.includes(status) ? status : "paid",
-    occurred_on: String(formData.get("occurred_on") ?? "") || today(),
-    client: String(formData.get("client") ?? "").trim() || null,
-    project_id: String(formData.get("project_id") ?? "").trim() || null,
-    notes: String(formData.get("notes") ?? "").trim() || null,
-    created_by: ctx.userId,
-  });
-  if (error) return { ok: false, message: error.message };
+  const { error } = await ctx.supabase
+    .from("transactions")
+    .insert({ ...fields, created_by: ctx.userId });
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: "Transaction recorded." };
 }
 
@@ -105,34 +127,18 @@ export async function updateTransaction(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
-  const id = String(formData.get("id") ?? "");
-  if (!id) return { ok: false, message: "Missing transaction id." };
+  const id = text(formData, "id");
+  if (!id) return fail("Missing transaction id.");
 
-  const type = String(formData.get("type") ?? "expense") as TransactionType;
-  const currency = String(formData.get("currency") ?? "TRY") as Currency;
-  const status = String(formData.get("status") ?? "paid") as TransactionStatus;
-  const amount = parseAmount(formData.get("amount"));
-  if (amount === null) return { ok: false, message: "Amount must be a positive number." };
+  const fields = transactionFields(formData);
+  if (!fields) return fail(BAD_AMOUNT);
 
-  const { error } = await ctx.supabase
-    .from("transactions")
-    .update({
-      type: TYPES.includes(type) ? type : "expense",
-      amount,
-      currency: CURRENCIES.includes(currency) ? currency : "TRY",
-      status: TRANSACTION_STATUSES.includes(status) ? status : "paid",
-      occurred_on: String(formData.get("occurred_on") ?? "") || today(),
-      client: String(formData.get("client") ?? "").trim() || null,
-      project_id: String(formData.get("project_id") ?? "").trim() || null,
-      notes: String(formData.get("notes") ?? "").trim() || null,
-    })
-    .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  const { error } = await ctx.supabase.from("transactions").update(fields).eq("id", id);
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: "Transaction saved." };
 }
 
@@ -145,17 +151,16 @@ export async function setTransactionPaid(
   transactionId: string,
   paid: boolean
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { error } = await ctx.supabase
     .from("transactions")
     .update({ status: paid ? "paid" : "pending" })
     .eq("id", transactionId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: paid ? "Marked paid." : "Marked pending." };
 }
 
@@ -163,50 +168,32 @@ export async function updateRecurring(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
-  const id = String(formData.get("id") ?? "");
-  if (!id) return { ok: false, message: "Missing item id." };
+  const id = text(formData, "id");
+  if (!id) return fail("Missing item id.");
 
-  const type = String(formData.get("type") ?? "expense") as TransactionType;
-  const currency = String(formData.get("currency") ?? "TRY") as Currency;
-  const cadence = String(formData.get("cadence") ?? "monthly") as RecurringCadence;
-  const amount = parseAmount(formData.get("amount"));
-  if (amount === null) return { ok: false, message: "Amount must be a positive number." };
+  const fields = recurringFields(formData);
+  if (!fields) return fail(BAD_AMOUNT);
 
-  const { error } = await ctx.supabase
-    .from("recurring_items")
-    .update({
-      type: TYPES.includes(type) ? type : "expense",
-      name: String(formData.get("name") ?? "").trim().slice(0, 160) || "Untitled item",
-      counterparty: String(formData.get("counterparty") ?? "").trim() || null,
-      amount,
-      currency: CURRENCIES.includes(currency) ? currency : "TRY",
-      cadence: CADENCES.includes(cadence) ? cadence : "monthly",
-      billing_day: parseBillingDay(formData.get("billing_day")),
-      started_on: String(formData.get("started_on") ?? "") || today(),
-      notes: String(formData.get("notes") ?? "").trim() || null,
-    })
-    .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  const { error } = await ctx.supabase.from("recurring_items").update(fields).eq("id", id);
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: "Recurring item saved." };
 }
 
 export async function deleteTransaction(transactionId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { error } = await ctx.supabase
     .from("transactions")
     .delete()
     .eq("id", transactionId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: "Transaction deleted." };
 }
 
@@ -216,31 +203,18 @@ export async function createRecurring(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
-  const type = String(formData.get("type") ?? "expense") as TransactionType;
-  const currency = String(formData.get("currency") ?? "TRY") as Currency;
-  const cadence = String(formData.get("cadence") ?? "monthly") as RecurringCadence;
-  const amount = parseAmount(formData.get("amount"));
-  if (amount === null) return { ok: false, message: "Amount must be a positive number." };
+  const fields = recurringFields(formData);
+  if (!fields) return fail(BAD_AMOUNT);
 
-  const { error } = await ctx.supabase.from("recurring_items").insert({
-    type: TYPES.includes(type) ? type : "expense",
-    name: String(formData.get("name") ?? "").trim().slice(0, 160) || "Untitled item",
-    counterparty: String(formData.get("counterparty") ?? "").trim() || null,
-    amount,
-    currency: CURRENCIES.includes(currency) ? currency : "TRY",
-    cadence: CADENCES.includes(cadence) ? cadence : "monthly",
-    billing_day: parseBillingDay(formData.get("billing_day")),
-    started_on: String(formData.get("started_on") ?? "") || today(),
-    notes: String(formData.get("notes") ?? "").trim() || null,
-    created_by: ctx.userId,
-  });
-  if (error) return { ok: false, message: error.message };
+  const { error } = await ctx.supabase
+    .from("recurring_items")
+    .insert({ ...fields, created_by: ctx.userId });
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: "Recurring item added." };
 }
 
@@ -248,46 +222,43 @@ export async function setRecurringCanceled(
   itemId: string,
   canceled: boolean
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { error } = await ctx.supabase
     .from("recurring_items")
-    .update({ canceled_on: canceled ? today() : null })
+    .update({ canceled_on: canceled ? todayInIstanbul() : null })
     .eq("id", itemId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: canceled ? "Marked canceled." : "Reactivated." };
 }
 
 export async function deleteRecurring(itemId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { error } = await ctx.supabase
     .from("recurring_items")
     .delete()
     .eq("id", itemId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/management/finance");
+  refreshFinance();
   return { ok: true, message: "Recurring item deleted." };
 }
 
 // ---------- Contracts ----------
 
 function contractFields(formData: FormData) {
-  const status = String(formData.get("status") ?? "draft") as ContractStatus;
   return {
-    title: String(formData.get("title") ?? "").trim().slice(0, 200) || "Untitled contract",
-    client: String(formData.get("client") ?? "").trim().slice(0, 160) || "Unknown client",
-    starts_on: String(formData.get("starts_on") ?? "") || null,
-    ends_on: String(formData.get("ends_on") ?? "") || null,
-    status: CONTRACT_STATUSES.includes(status) ? status : "draft",
-    notes: String(formData.get("notes") ?? "").trim() || null,
+    title: text(formData, "title").slice(0, 200) || "Untitled contract",
+    client: text(formData, "client").slice(0, 160) || "Unknown client",
+    starts_on: textOrNull(formData, "starts_on"),
+    ends_on: textOrNull(formData, "ends_on"),
+    status: oneOf(formData.get("status"), CONTRACT_STATUSES, "draft"),
+    notes: textOrNull(formData, "notes"),
   };
 }
 
@@ -295,16 +266,15 @@ export async function createContract(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { data: contract, error } = await ctx.supabase
     .from("contracts")
     .insert({ ...contractFields(formData), created_by: ctx.userId })
     .select("id")
     .single();
-  if (error || !contract) return { ok: false, message: error?.message ?? "Failed." };
+  if (error || !contract) return fail(error?.message ?? "Failed.");
 
   revalidatePath("/management/finance");
   revalidatePath("/finance/contracts");
@@ -315,17 +285,16 @@ export async function updateContract(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
-  const id = String(formData.get("id") ?? "");
-  if (!id) return { ok: false, message: "Missing contract id." };
+  const id = text(formData, "id");
+  if (!id) return fail("Missing contract id.");
 
   const { error } = await ctx.supabase
     .from("contracts")
     .update(contractFields(formData))
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/management/finance");
   revalidatePath("/finance/contracts");
@@ -338,24 +307,23 @@ export async function attachContractFile(
   contractId: string,
   filePath: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { data: existing, error: readError } = await ctx.supabase
     .from("contracts")
     .select("file_path")
     .eq("id", contractId)
     .maybeSingle();
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
 
   const { data: updated, error } = await ctx.supabase
     .from("contracts")
     .update({ file_path: filePath })
     .eq("id", contractId)
     .select("id");
-  if (error) return { ok: false, message: error.message };
-  if (!updated?.length) return { ok: false, message: "This contract no longer exists." };
+  if (error) return fail(error);
+  if (!updated?.length) return fail("This contract no longer exists.");
 
   let message = "File attached.";
   if (existing?.file_path && existing.file_path !== filePath) {
@@ -368,49 +336,47 @@ export async function attachContractFile(
 }
 
 export async function removeContractFile(contractId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { data: contract, error: readError } = await ctx.supabase
     .from("contracts")
     .select("file_path")
     .eq("id", contractId)
     .maybeSingle();
-  if (readError) return { ok: false, message: readError.message };
-  if (!contract?.file_path) return { ok: false, message: "No file attached." };
+  if (readError) return fail(readError);
+  if (!contract?.file_path) return fail("No file attached.");
 
   // The file goes first: if that fails the row still points at it and Remove can be retried.
   const { error: removeError } = await ctx.supabase.storage.from("contracts").remove([contract.file_path]);
-  if (removeError) return { ok: false, message: `The file could not be deleted: ${removeError.message}` };
+  if (removeError) return fail(`The file could not be deleted: ${removeError.message}`);
 
   const { error } = await ctx.supabase
     .from("contracts")
     .update({ file_path: null })
     .eq("id", contractId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/finance/contracts/${contractId}`);
   return { ok: true, message: "File removed." };
 }
 
 export async function deleteContract(contractId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("management");
+  const { stop, ctx } = await sectionWrite("management");
   if (stop) return stop;
-  const ctx = await requireSection("management");
 
   const { data: contract, error: readError } = await ctx.supabase
     .from("contracts")
     .select("file_path")
     .eq("id", contractId)
     .maybeSingle();
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
 
   // The file goes first: if that fails the contract is still there and Delete can be retried.
   if (contract?.file_path) {
     const { error: removeError } = await ctx.supabase.storage.from("contracts").remove([contract.file_path]);
     if (removeError) {
-      return { ok: false, message: `Not deleted. The attached file could not be removed: ${removeError.message}` };
+      return fail(`Not deleted. The attached file could not be removed: ${removeError.message}`);
     }
   }
 
@@ -418,7 +384,7 @@ export async function deleteContract(contractId: string): Promise<ActionResult> 
     .from("contracts")
     .delete()
     .eq("id", contractId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/management/finance");
   revalidatePath("/finance/contracts");

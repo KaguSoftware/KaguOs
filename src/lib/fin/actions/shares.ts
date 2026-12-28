@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
-import { blockIfNotFinance } from "@/lib/fin/access";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { dateString, uuid } from "@/lib/fin/schemas";
-import { firstIssue, minorOrNull, opt, text } from "@/components/finance/revenue/form-utils";
+import { firstIssue, minorOrNull, opt, text } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
+import { todayInIstanbul } from "@/lib/utils";
 
 /*
  * Per-project shares and payouts (0096).
@@ -20,10 +20,6 @@ import { firstIssue, minorOrNull, opt, text } from "@/components/finance/revenue
  *  - A person is a fin_partners row. Someone who is paid per project but holds
  *    no company-wide share is added with a 0% profit share.
  */
-
-function todayIstanbul(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
-}
 
 /** "12.5" -> 1250. Two decimals at most; anything else is null. */
 function percentToBp(raw: string): number | null {
@@ -51,12 +47,11 @@ const shareSchema = z.object({
 
 /** Set a person's share of a project (one row per person per project). */
 export async function saveProjectShareAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const bp = percentToBp(text(formData, "share_percent"));
-  if (bp === null) return { ok: false, message: "Share must be a percentage from 0 to 100." };
+  if (bp === null) return fail("Share must be a percentage from 0 to 100.");
   const parsed = shareSchema.safeParse({
     fin_project_id: text(formData, "fin_project_id"),
     partner_id: text(formData, "partner_id"),
@@ -64,7 +59,7 @@ export async function saveProjectShareAction(_prev: ActionResult, formData: Form
     active: text(formData, "active") !== "off",
     notes: opt(formData, "notes") ?? null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const v = parsed.data;
 
   const { data: existing, error: readError } = await ctx.supabase
@@ -73,7 +68,7 @@ export async function saveProjectShareAction(_prev: ActionResult, formData: Form
     .eq("fin_project_id", v.fin_project_id)
     .eq("partner_id", v.partner_id)
     .maybeSingle();
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
 
   const write = existing
     ? ctx.supabase
@@ -94,16 +89,15 @@ export async function saveProjectShareAction(_prev: ActionResult, formData: Form
 
 /** What the project's shares are a cut of: its income, or income less direct costs. */
 export async function setPayoutBasisAction(projectId: string, basis: string): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  if (!uuid.safeParse(projectId).success) return { ok: false, message: "Unknown project." };
-  if (basis !== "revenue" && basis !== "profit") return { ok: false, message: "Choose income or profit." };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
+  if (!uuid.safeParse(projectId).success) return fail("Unknown project.");
+  if (basis !== "revenue" && basis !== "profit") return fail("Choose income or profit.");
   const { error } = await ctx.supabase
     .from("fin_projects")
     .update({ payout_basis: basis, source: "ui", updated_by: ctx.userId })
     .eq("id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   refreshPayouts(projectId);
   return { ok: true, message: basis === "profit" ? "Shares now come out of profit." : "Shares now come out of income." };
 }
@@ -118,18 +112,17 @@ const payoutSchema = z.object({
 
 /** Record money paid to a person for their share of a project (TRY). */
 export async function recordProjectPayoutAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const parsed = payoutSchema.safeParse({
     fin_project_id: text(formData, "fin_project_id"),
     partner_id: text(formData, "partner_id"),
     amount_minor: minorOrNull(text(formData, "amount")),
-    entry_date: opt(formData, "entry_date") ?? todayIstanbul(),
+    entry_date: opt(formData, "entry_date") ?? todayInIstanbul(),
     note: opt(formData, "note") ?? null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const v = parsed.data;
 
   const { error } = await ctx.supabase.from("fin_partner_ledger").insert({
@@ -144,7 +137,7 @@ export async function recordProjectPayoutAction(_prev: ActionResult, formData: F
     created_by: ctx.userId,
     updated_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   refreshPayouts(v.fin_project_id);
   return { ok: true, message: "Payout recorded." };
 }
@@ -156,17 +149,16 @@ const personSchema = z.object({
 
 /** Someone paid per project who holds no company-wide share: a 0% partner row. */
 export async function addPayeeAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
   const parsed = personSchema.safeParse({ name: text(formData, "name"), notes: opt(formData, "notes") ?? null });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const { data, error } = await ctx.supabase
     .from("fin_partners")
     .insert({ ...parsed.data, profit_share_bp: 0, active: true, source: "ui", created_by: ctx.userId, updated_by: ctx.userId })
     .select("id")
     .single();
-  if (error || !data) return { ok: false, message: error?.message ?? "Could not add the person." };
+  if (error || !data) return fail(error?.message ?? "Could not add the person.");
   refreshPayouts();
   revalidatePath("/finance/partners");
   return { ok: true, message: "Person added.", id: (data as { id: string }).id };

@@ -18,7 +18,7 @@ import {
 } from "@/lib/intake";
 import { dict } from "@/lib/i18n";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 
 /**
  * The input pack's write path — the one set of actions in KaguOs a CLIENT
@@ -65,7 +65,7 @@ type Guarded =
  */
 async function guard(projectId: string): Promise<Guarded> {
   const t = dict(parseLocale((await cookies()).get(LOCALE_COOKIE)?.value));
-  if (!projectId) return { stop: { ok: false, message: t.actionMissingProject } };
+  if (!projectId) return { stop: fail(t.actionMissingProject) };
 
   const ctx = await getSessionContext();
 
@@ -124,7 +124,7 @@ export async function saveIntakeAnswer(
   // The catalogue decides what a legal key is. Server actions are reachable by
   // direct POST, so without this the answers table is an open key-value store.
   if (!isKnownAnswerKey(key)) {
-    return { ok: false, message: t.actionUnknownQuestion };
+    return fail(t.actionUnknownQuestion);
   }
 
   const clean = String(value ?? "").slice(0, 8000);
@@ -141,7 +141,7 @@ export async function saveIntakeAnswer(
   );
   if (error) {
     console.error("saveIntakeAnswer", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
 
   revalidatePack(projectId);
@@ -158,7 +158,7 @@ export async function addIntakeRow(
   if (stop) return stop;
 
   const card = findTable(tableKey);
-  if (!card) return { ok: false, message: t.actionUnknownTable };
+  if (!card) return fail(t.actionUnknownTable);
 
   // Append: read the current tail rather than counting rows, so a deleted line
   // in the middle doesn't put the new one on top of an existing sort value.
@@ -195,7 +195,7 @@ export async function addIntakeRow(
     .maybeSingle();
   if (error) {
     console.error("addIntakeRow", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
 
   revalidatePack(projectId);
@@ -218,7 +218,7 @@ export async function saveIntakeRow(
   if (stop) return stop;
 
   const card = findTable(tableKey);
-  if (!card) return { ok: false, message: t.actionUnknownTable };
+  if (!card) return fail(t.actionUnknownTable);
 
   const { data: saved, error } = await ctx.supabase
     .from("project_intake_rows")
@@ -234,11 +234,11 @@ export async function saveIntakeRow(
     .maybeSingle();
   if (error) {
     console.error("saveIntakeRow", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
   // An update that matches nothing is not an error: someone else on the
   // project, or another tab, removed this line while it was still open here.
-  if (!saved) return { ok: false, message: t.actionLineGone };
+  if (!saved) return fail(t.actionLineGone);
 
   revalidatePack(projectId);
   return { ok: true, message: t.actionSaved };
@@ -259,7 +259,7 @@ export async function deleteIntakeRow(
     .eq("project_id", projectId);
   if (error) {
     console.error("deleteIntakeRow", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
 
   revalidatePack(projectId);
@@ -294,7 +294,7 @@ export async function submitIntake(projectId: string): Promise<ActionResult> {
   );
   if (error) {
     console.error("submitIntake", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
 
   notifyTeamOfIntake(ctx, projectId);
@@ -315,7 +315,7 @@ export async function reopenIntake(projectId: string): Promise<ActionResult> {
     .eq("project_id", projectId);
   if (error) {
     console.error("reopenIntake", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
 
   revalidatePack(projectId);

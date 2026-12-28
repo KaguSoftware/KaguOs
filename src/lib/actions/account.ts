@@ -20,6 +20,7 @@ import { dict } from "@/lib/i18n";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/locale";
 import { INTRO_COOKIE } from "@/lib/intro-pref";
 import { STATUS_KINDS, STATUS_PRESETS, type StatusKind } from "@/lib/types";
+import { fail, type ActionResult } from "@/lib/action-result";
 
 /**
  * Bounds for a status expiry, in ms. The picker offers chips (30m/1h/2h/12h)
@@ -43,17 +44,6 @@ function isValidDurationMs(ms: number): boolean {
   );
 }
 
-export type ActionResult = {
-  ok: boolean;
-  message: string;
-  /**
-   * Id of the row a create action just inserted. Optional, and only set by the
-   * actions whose forms need to do something with the new row before
-   * navigating away — the debug create form attaches staged screenshots, which
-   * can't be uploaded earlier because they need a task_id to belong to.
-   */
-  id?: string;
-} | null;
 
 export async function signOut() {
   // Native app: stop pushing this user's notifications to this device. Runs
@@ -80,12 +70,12 @@ export async function updateName(
   const t = dict(parseLocale((await cookies()).get(LOCALE_COOKIE)?.value));
   const fullName = String(formData.get("full_name") ?? "").trim();
   if (fullName.length < 1 || fullName.length > 80) {
-    return { ok: false, message: t.accountNameLength };
+    return fail(t.accountNameLength);
   }
 
   const supabase = await createClient();
   const userId = await getUserId(supabase);
-  if (!userId) return { ok: false, message: t.accountNotSignedIn };
+  if (!userId) return fail(t.accountNotSignedIn);
 
   const { error } = await supabase
     .from("profiles")
@@ -96,7 +86,7 @@ export async function updateName(
   // shown. The real message stays in the server log; the caller gets a sentence.
   if (error) {
     console.error("updateName", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
 
   revalidatePath("/", "layout");
@@ -104,17 +94,17 @@ export async function updateName(
 }
 
 export async function updateMyColor(colorKey: string): Promise<ActionResult> {
-  if (!isValidColorKey(colorKey)) return { ok: false, message: "Pick a color from the set." };
+  if (!isValidColorKey(colorKey)) return fail("Pick a color from the set.");
 
   const supabase = await createClient();
   const userId = await getUserId(supabase);
-  if (!userId) return { ok: false, message: "Not signed in." };
+  if (!userId) return fail("Not signed in.");
 
   const { error } = await supabase
     .from("profiles")
     .update({ color: colorKey })
     .eq("id", userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/", "layout");
   return { ok: true, message: "Color updated." };
@@ -161,7 +151,7 @@ export async function updateMyStatus(fields: {
   // profiles, which every signed-in user can update for their own row, so RLS
   // can't express this — the gate has to live here, on the only write path.
   if (!canAccess(ctx, "status"))
-    return { ok: false, message: "You don't have access to team status." };
+    return fail("You don't have access to team status.");
 
   const prev = ctx.profile;
 
@@ -176,7 +166,7 @@ export async function updateMyStatus(fields: {
       status_until: until,
     })
     .eq("id", ctx.userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // Notify the work team only on a MEANINGFUL change — a different status kind,
   // or newly opening up to calls. Editing the note, clearing a status, or just
@@ -246,13 +236,13 @@ export async function updatePassword(
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
   if (password.length < 8) {
-    return { ok: false, message: t.accountPasswordShort };
+    return fail(t.accountPasswordShort);
   }
   if (password !== confirm) {
-    return { ok: false, message: t.accountPasswordMismatch };
+    return fail(t.accountPasswordMismatch);
   }
   if (!current || !(await isMyPassword(await getSessionContext(), current))) {
-    return { ok: false, message: t.accountCurrentPasswordWrong };
+    return fail(t.accountCurrentPasswordWrong);
   }
 
   const supabase = await createClient();
@@ -264,7 +254,7 @@ export async function updatePassword(
   // reused password, rejected as too weak — are no longer distinguishable.
   if (error) {
     console.error("updatePassword", error);
-    return { ok: false, message: t.actionSaveFailed };
+    return fail(t.actionSaveFailed);
   }
 
   return { ok: true, message: t.accountPasswordSaved };
@@ -290,13 +280,13 @@ export async function updatePassword(
  */
 export async function deleteMyAccount(password: string): Promise<ActionResult> {
   const t = dict(parseLocale((await cookies()).get(LOCALE_COOKIE)?.value));
-  if (!password) return { ok: false, message: t.accountDeletePasswordRequired };
+  if (!password) return fail(t.accountDeletePasswordRequired);
 
   const ctx = await getSessionContext();
   const uid = ctx.userId;
 
   if (!(await isMyPassword(ctx, password))) {
-    return { ok: false, message: t.accountDeleteWrongPassword };
+    return fail(t.accountDeleteWrongPassword);
   }
 
   const service = createServiceClient();
@@ -312,9 +302,9 @@ export async function deleteMyAccount(password: string): Promise<ActionResult> {
       .neq("id", uid);
     if (error) {
       console.error("deleteMyAccount: admin count", error);
-      return { ok: false, message: t.accountDeleteFailed };
+      return fail(t.accountDeleteFailed);
     }
-    if (!count) return { ok: false, message: t.accountDeleteLastAdmin };
+    if (!count) return fail(t.accountDeleteLastAdmin);
   }
 
   await removeOwnedFiles(service, uid);
@@ -327,7 +317,7 @@ export async function deleteMyAccount(password: string): Promise<ActionResult> {
   const { error: deleteError } = await service.auth.admin.deleteUser(uid);
   if (deleteError) {
     console.error("deleteMyAccount: deleteUser", deleteError);
-    return { ok: false, message: t.accountDeleteFailed };
+    return fail(t.accountDeleteFailed);
   }
 
   // The user no longer exists, so the server-side sign-out call may fail; the

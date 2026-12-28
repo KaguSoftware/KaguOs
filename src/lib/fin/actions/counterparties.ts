@@ -1,12 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
-import { blockIfNotFinance } from "@/lib/fin/access";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { currencyCode, uuid } from "@/lib/fin/schemas";
-import { firstIssue, opt, text } from "@/components/finance/revenue/form-utils";
+import { firstIssue, opt, text } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
+import { refresh } from "./shared";
 
 const schema = z.object({
   id: uuid,
@@ -23,9 +22,8 @@ export async function updateCounterparty(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const parsed = schema.safeParse({
     id: text(formData, "id"),
@@ -37,16 +35,16 @@ export async function updateCounterparty(
     notes: opt(formData, "notes") ?? null,
     client_id: opt(formData, "client_id") ?? null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
 
   const { id, ...fields } = parsed.data;
   const { error } = await ctx.supabase
     .from("fin_counterparties")
     .update({ ...fields, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/finance", "layout");
+  refresh();
   return { ok: true, message: "Client saved." };
 }
 
@@ -54,16 +52,15 @@ export async function setCounterpartyArchived(
   id: string,
   archived: boolean
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const { error } = await ctx.supabase
     .from("fin_counterparties")
     .update({ archived_at: archived ? new Date().toISOString() : null, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/finance", "layout");
+  refresh();
   return { ok: true, message: archived ? "Archived." : "Restored." };
 }

@@ -3,16 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { selectOrThrow } from "@/lib/data/query";
-import {
-  blockIfReadOnly,
-  requireAdmin,
-  requireSection,
-  type SessionContext,
-} from "@/lib/data/session";
+import { type SessionContext } from "@/lib/data/session";
 import { notifyAdmins, notifySection, notifyUser } from "@/lib/actions/notify";
 import { createServiceClient } from "@/lib/supabase/service";
 import { addDays, todayInIstanbul } from "@/lib/utils";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
+import { sectionWrite, sectionAdmin } from "@/lib/actions/guards";
+import { text, textOrNull } from "@/lib/form-data";
 
 function normalizeSprintFields(raw: {
   title?: string | null;
@@ -39,10 +36,10 @@ function normalizeSprintFields(raw: {
 
 function sprintFields(formData: FormData) {
   return normalizeSprintFields({
-    title: String(formData.get("title") ?? ""),
-    description: String(formData.get("description") ?? ""),
-    starts_on: String(formData.get("starts_on") ?? ""),
-    ends_on: String(formData.get("ends_on") ?? ""),
+    title: text(formData, "title"),
+    description: text(formData, "description"),
+    starts_on: text(formData, "starts_on"),
+    ends_on: text(formData, "ends_on"),
     // The checkbox rides alongside a hidden 'assigned' input (an unchecked box
     // submits nothing), so the field arrives twice when it's ticked. `get`
     // would only ever see the hidden one — the tick has to win on presence,
@@ -93,9 +90,8 @@ export type SprintResult = ActionResult & { id?: string };
  * two-step createSprint → configure-on-the-detail-page flow.
  */
 export async function createSprintFull(draft: SprintDraft): Promise<SprintResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
   const fields = normalizeSprintFields(draft);
 
   const { data: sprint, error } = await ctx.supabase
@@ -103,7 +99,7 @@ export async function createSprintFull(draft: SprintDraft): Promise<SprintResult
     .insert({ ...fields, created_by: ctx.userId })
     .select("id")
     .single();
-  if (error || !sprint) return { ok: false, message: error?.message ?? "Failed." };
+  if (error || !sprint) return fail(error?.message ?? "Failed.");
 
   const goalRows = draft.goalTitles
     .map((t) => t.trim().slice(0, 200))
@@ -156,16 +152,15 @@ export async function updateSprint(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
-  const id = String(formData.get("id") ?? "");
+  const id = text(formData, "id");
   const fields = sprintFields(formData);
 
-  if (!id) return { ok: false, message: "Missing sprint id." };
+  if (!id) return fail("Missing sprint id.");
 
   const { error } = await ctx.supabase.from("sprints").update(fields).eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/learn");
   revalidatePath(`/learn/${id}`);
@@ -173,12 +168,11 @@ export async function updateSprint(
 }
 
 export async function deleteSprint(sprintId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const { error } = await ctx.supabase.from("sprints").delete().eq("id", sprintId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // Best effort: sweep what the row cascade can't reach — the sprint's uploads
   // in storage, and everyone's notifications that deep-link to this sprint
@@ -227,9 +221,8 @@ export async function deleteSprint(sprintId: string): Promise<ActionResult> {
  * would lose it for both when either is removed.
  */
 export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const reads = await Promise.all([
     ctx.supabase.from("sprints").select("*").eq("id", sprintId).maybeSingle(),
@@ -261,7 +254,7 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
       .order("created_at"),
   ]);
   const unread = reads.find((r) => r.error);
-  if (unread?.error) return { ok: false, message: unread.error.message };
+  if (unread?.error) return fail(unread.error.message);
   const [
     { data: sprint },
     { data: goals },
@@ -270,7 +263,7 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
     { data: practices },
     { data: resources },
   ] = reads;
-  if (!sprint) return { ok: false, message: "Sprint not found." };
+  if (!sprint) return fail("Sprint not found.");
 
   const dayMs = 24 * 60 * 60 * 1000;
   const durationDays = Math.max(
@@ -296,7 +289,7 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
     })
     .select("id")
     .single();
-  if (error || !copy) return { ok: false, message: error?.message ?? "Failed." };
+  if (error || !copy) return fail(error?.message ?? "Failed.");
 
   // Stages first: the goals carry stage_id, so the copy needs old id → new id
   // before it can be written.
@@ -422,15 +415,14 @@ export async function setParticipants(
   sprintId: string,
   userIds: string[]
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const { data: current, error: readError } = await ctx.supabase
     .from("sprint_participants")
     .select("user_id")
     .eq("sprint_id", sprintId);
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
 
   const have = new Set((current ?? []).map((r) => r.user_id));
   const want = new Set(userIds);
@@ -443,13 +435,13 @@ export async function setParticipants(
       .delete()
       .eq("sprint_id", sprintId)
       .in("user_id", toRemove);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
   if (toAdd.length > 0) {
     const { error } = await ctx.supabase
       .from("sprint_participants")
       .upsert(toAdd.map((user_id) => ({ sprint_id: sprintId, user_id })));
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
 
   revalidatePath(`/learn/${sprintId}`);
@@ -461,10 +453,9 @@ export async function setParticipants(
  * your own row); this only translates its refusal into a sentence.
  */
 export async function joinSprint(sprintId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
-  if (!sprintId) return { ok: false, message: "Missing sprint id." };
+  if (!sprintId) return fail("Missing sprint id.");
 
   // DO NOTHING on conflict: joining a sprint you're already in is a no-op, and
   // the merge form is an UPDATE only admins have a policy for.
@@ -491,20 +482,19 @@ export async function joinSprint(sprintId: string): Promise<ActionResult> {
 
 /** Leaving is only possible before the sprint starts — RLS enforces the window. */
 export async function leaveSprint(sprintId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   const { error, count } = await ctx.supabase
     .from("sprint_participants")
     .delete({ count: "exact" })
     .eq("sprint_id", sprintId)
     .eq("user_id", ctx.userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   // RLS filters the row out rather than erroring, so a no-op delete is the
   // "sprint already started" case.
   if (count === 0) {
-    return { ok: false, message: "The sprint has started — you can't leave now." };
+    return fail("The sprint has started — you can't leave now.");
   }
 
   revalidatePath("/learn");
@@ -517,13 +507,12 @@ export async function addGoals(
   sprintId: string,
   titles: string[]
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
-  if (!sprintId) return { ok: false, message: "Missing sprint id." };
+  if (!sprintId) return fail("Missing sprint id.");
 
   const clean = titles.map((t) => t.trim().slice(0, 200)).filter(Boolean);
-  if (clean.length === 0) return { ok: false, message: "Write at least one goal." };
+  if (clean.length === 0) return fail("Write at least one goal.");
 
   const start = await nextSortOrder(ctx.supabase, "sprint_goals", sprintId);
   const rows = clean.map((title, i) => ({
@@ -533,7 +522,7 @@ export async function addGoals(
   }));
 
   const { error } = await ctx.supabase.from("sprint_goals").insert(rows);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return {
@@ -553,9 +542,8 @@ export async function updateGoal(
   title: string,
   detail?: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const next = title.trim().slice(0, 200);
   const fields: { title?: string; detail?: string | null } = {};
@@ -567,7 +555,7 @@ export async function updateGoal(
     .from("sprint_goals")
     .update(fields)
     .eq("id", goalId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: fields.title ? "Goal renamed." : "Goal saved." };
@@ -578,9 +566,8 @@ export async function reorderGoals(
   sprintId: string,
   orderedIds: string[]
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
   if (orderedIds.length === 0) return { ok: true, message: "Nothing to order." };
 
   const results = await Promise.all(
@@ -593,19 +580,18 @@ export async function reorderGoals(
     )
   );
   const failed = results.find((r) => r.error);
-  if (failed?.error) return { ok: false, message: failed.error.message };
+  if (failed?.error) return fail(failed.error.message);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Order saved." };
 }
 
 export async function removeGoal(goalId: string, sprintId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const { error } = await ctx.supabase.from("sprint_goals").delete().eq("id", goalId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Goal removed." };
@@ -665,10 +651,9 @@ export async function addStage(
   sprintId: string,
   draft: Partial<StageDraft>
 ): Promise<SprintResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
-  if (!sprintId) return { ok: false, message: "Missing sprint id." };
+  if (!sprintId) return fail("Missing sprint id.");
 
   const sortOrder = await nextSortOrder(ctx.supabase, "sprint_stages", sprintId);
   const { data, error } = await ctx.supabase
@@ -676,7 +661,7 @@ export async function addStage(
     .insert({ sprint_id: sprintId, ...stageFields(draft), sort_order: sortOrder })
     .select("id")
     .single();
-  if (error || !data) return { ok: false, message: error?.message ?? "Failed." };
+  if (error || !data) return fail(error?.message ?? "Failed.");
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, id: data.id, message: "Stage added." };
@@ -687,16 +672,15 @@ export async function updateStage(
   sprintId: string,
   draft: Partial<StageDraft>
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const { error } = await ctx.supabase
     .from("sprint_stages")
     .update(stageFields(draft))
     .eq("id", stageId)
     .eq("sprint_id", sprintId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Stage saved." };
@@ -707,16 +691,15 @@ export async function removeStage(
   stageId: string,
   sprintId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const { error } = await ctx.supabase
     .from("sprint_stages")
     .delete()
     .eq("id", stageId)
     .eq("sprint_id", sprintId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Stage removed." };
@@ -726,9 +709,8 @@ export async function reorderStages(
   sprintId: string,
   orderedIds: string[]
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
   if (orderedIds.length === 0) return { ok: true, message: "Nothing to order." };
 
   const results = await Promise.all(
@@ -741,7 +723,7 @@ export async function reorderStages(
     )
   );
   const failed = results.find((r) => r.error);
-  if (failed?.error) return { ok: false, message: failed.error.message };
+  if (failed?.error) return fail(failed.error.message);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Order saved." };
@@ -754,9 +736,8 @@ export async function setGoalStage(
   stageId: string | null,
   isProof = false
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   // One proof per stage is a unique index — clear the incumbent first so
   // promoting a different goal reads as a move, not an error.
@@ -767,7 +748,7 @@ export async function setGoalStage(
       .eq("stage_id", stageId)
       .eq("is_proof", true)
       .neq("id", goalId);
-    if (clearError) return { ok: false, message: clearError.message };
+    if (clearError) return fail(clearError);
   }
 
   const { error } = await ctx.supabase
@@ -775,7 +756,7 @@ export async function setGoalStage(
     .update({ stage_id: stageId, is_proof: isProof && stageId !== null })
     .eq("id", goalId)
     .eq("sprint_id", sprintId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Goal moved." };
@@ -786,22 +767,21 @@ export async function addResource(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
-  const sprintId = String(formData.get("sprint_id") ?? "");
+  const sprintId = text(formData, "sprint_id");
   const title =
-    String(formData.get("title") ?? "").trim().slice(0, 200) || "Untitled resource";
-  let url = String(formData.get("url") ?? "").trim();
-  const filePath = String(formData.get("file_path") ?? "").trim() || null;
+    text(formData, "title").slice(0, 200) || "Untitled resource";
+  let url = text(formData, "url");
+  const filePath = textOrNull(formData, "file_path");
 
-  if (!sprintId) return { ok: false, message: "Missing sprint id." };
+  if (!sprintId) return fail("Missing sprint id.");
   if (url && !/^https?:\/\//.test(url)) url = `https://${url}`;
 
   const { error } = await ctx.supabase
     .from("sprint_resources")
     .insert({ sprint_id: sprintId, title, url: url || null, file_path: filePath });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Resource added." };
@@ -811,9 +791,8 @@ export async function removeResource(
   resourceId: string,
   sprintId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const { data: resource } = await ctx.supabase
     .from("sprint_resources")
@@ -825,7 +804,7 @@ export async function removeResource(
     .from("sprint_resources")
     .delete()
     .eq("id", resourceId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (resource?.file_path) {
     await ctx.supabase.storage.from("learn").remove([resource.file_path]);
@@ -844,13 +823,12 @@ export async function askQuestion(
   body: string,
   audience: "everyone" | "admins"
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   const text = body.trim().slice(0, 2000);
-  if (!text) return { ok: false, message: "Write a question first." };
-  if (!sprintId) return { ok: false, message: "Missing sprint id." };
+  if (!text) return fail("Write a question first.");
+  if (!sprintId) return fail("Missing sprint id.");
 
   const { error } = await ctx.supabase.from("sprint_questions").insert({
     sprint_id: sprintId,
@@ -858,7 +836,7 @@ export async function askQuestion(
     body: text,
     audience: audience === "admins" ? "admins" : "everyone",
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   const preview = text.length > 60 ? `${text.slice(0, 60)}…` : text;
   if (audience === "admins") {
@@ -884,12 +862,11 @@ export async function replyToQuestion(
   sprintId: string,
   body: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   const text = body.trim().slice(0, 2000);
-  if (!text) return { ok: false, message: "Write a reply first." };
+  if (!text) return fail("Write a reply first.");
 
   // The asker is looked up before the insert (same wave as nothing — it's the
   // only read) so the notification can target them; RLS hides questions this
@@ -899,14 +876,14 @@ export async function replyToQuestion(
     .select("created_by, body")
     .eq("id", questionId)
     .maybeSingle();
-  if (!question) return { ok: false, message: "Question not found." };
+  if (!question) return fail("Question not found.");
 
   const { error } = await ctx.supabase.from("sprint_question_replies").insert({
     question_id: questionId,
     created_by: ctx.userId,
     body: text,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (question.created_by) {
     const preview =
@@ -926,16 +903,15 @@ export async function deleteQuestion(
   questionId: string,
   sprintId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   // RLS: only the asker or an admin may delete (replies cascade).
   const { error } = await ctx.supabase
     .from("sprint_questions")
     .delete()
     .eq("id", questionId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Question removed." };
@@ -945,15 +921,14 @@ export async function deleteReply(
   replyId: string,
   sprintId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   const { error } = await ctx.supabase
     .from("sprint_question_replies")
     .delete()
     .eq("id", replyId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/learn/${sprintId}`);
   return { ok: true, message: "Reply removed." };
@@ -965,9 +940,8 @@ export async function toggleGoalProgress(
   sprintId: string,
   done: boolean
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   // ON CONFLICT DO NOTHING, not merge: ticking an already-ticked goal (a stale
   // tab, a double click) has nothing to write, and the merge form is an UPDATE
@@ -1006,9 +980,8 @@ export async function toggleResourceWatched(
   sprintId: string,
   watched: boolean
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   const { error } = watched
     ? await ctx.supabase
@@ -1049,9 +1022,8 @@ export async function setStageCriteria(
   sprintId: string,
   lines: string[]
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const rows = lines
     .map((line) => line.trim().slice(0, 300))
@@ -1063,11 +1035,11 @@ export async function setStageCriteria(
     .from("sprint_proof_criteria")
     .delete()
     .eq("stage_id", stageId);
-  if (wipeError) return { ok: false, message: wipeError.message };
+  if (wipeError) return fail(wipeError);
 
   if (rows.length > 0) {
     const { error } = await ctx.supabase.from("sprint_proof_criteria").insert(rows);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
 
   revalidatePath(`/learn/${sprintId}`);
@@ -1101,16 +1073,15 @@ export async function submitProof(
   stageId: string,
   draft: ProofDraft
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   const body = draft.body.trim().slice(0, 8000);
   const filePath = draft.filePath?.trim() || null;
   if (!body && !filePath) {
-    return { ok: false, message: "Write your proof or attach a file first." };
+    return fail("Write your proof or attach a file first.");
   }
-  if (!sprintId || !stageId) return { ok: false, message: "Missing stage id." };
+  if (!sprintId || !stageId) return fail("Missing stage id.");
 
   // Both reads in one wave: the file being replaced (to delete after), and the
   // stage's proof goal (to tick). The goal is looked up here rather than passed
@@ -1172,7 +1143,7 @@ export async function submitProof(
         { goal_id: proofGoal.id, user_id: ctx.userId },
         { onConflict: "goal_id,user_id", ignoreDuplicates: true }
       );
-    if (tickError) return { ok: false, message: tickError.message };
+    if (tickError) return fail(tickError);
   }
 
   // The replaced file, now that the row no longer points at it.
@@ -1204,9 +1175,8 @@ export async function withdrawProof(
   sprintId: string,
   stageId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionWrite("learn");
   if (stop) return stop;
-  const ctx = await requireSection("learn");
 
   const [{ data: existing }, { data: proofGoal }] = await Promise.all([
     ctx.supabase
@@ -1228,7 +1198,7 @@ export async function withdrawProof(
     .delete()
     .eq("stage_id", stageId)
     .eq("user_id", ctx.userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (proofGoal) {
     await ctx.supabase
@@ -1257,13 +1227,12 @@ export async function reviewProof(
   decision: "accepted" | "changes_requested",
   note: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("learn");
+  const { stop, ctx } = await sectionAdmin("learn");
   if (stop) return stop;
-  const ctx = await requireAdmin();
 
   const text = note.trim().slice(0, 2000);
   if (decision === "changes_requested" && !text) {
-    return { ok: false, message: "Say what's missing — a bare rejection helps nobody." };
+    return fail("Say what's missing — a bare rejection helps nobody.");
   }
 
   const { data: updated, error } = await ctx.supabase
@@ -1279,8 +1248,8 @@ export async function reviewProof(
     .eq("sprint_id", sprintId)
     .select("user_id, stage_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
-  if (!updated) return { ok: false, message: "That hand-in is gone." };
+  if (error) return fail(error);
+  if (!updated) return fail("That hand-in is gone.");
 
   const { data: stage } = await ctx.supabase
     .from("sprint_stages")

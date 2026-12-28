@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { blockIfReadOnly, requireSection, type SessionContext } from "@/lib/data/session";
+import { type SessionContext } from "@/lib/data/session";
 import { notifySection, notifyUser } from "@/lib/actions/notify";
 import { DEFAULT_PACK, INTAKE_PACKS, NO_PACK } from "@/lib/intake";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import type { ProjectStatus } from "@/lib/types";
+import { sectionWrite } from "@/lib/actions/guards";
+import { text, textOrNull } from "@/lib/form-data";
 
 /**
  * After the response, look up an idea's author and notify them a comment
@@ -41,18 +43,18 @@ function cleanUrl(value: FormDataEntryValue | null): string | null {
 function projectFields(formData: FormData) {
   // No required fields (create-flow rule) — fallbacks keep NOT NULL columns valid.
   const name =
-    String(formData.get("name") ?? "").trim().slice(0, 120) || "Untitled project";
+    text(formData, "name").slice(0, 120) || "Untitled project";
   const status = String(formData.get("status") ?? "planning") as ProjectStatus;
   return {
     name,
-    client: String(formData.get("client") ?? "").trim() || null,
+    client: textOrNull(formData, "client"),
     status: PROJECT_STATUSES.includes(status) ? status : "planning",
-    sector: String(formData.get("sector") ?? "").trim() || null,
-    type: String(formData.get("type") ?? "").trim() || null,
+    sector: textOrNull(formData, "sector"),
+    type: textOrNull(formData, "type"),
     repo_url: cleanUrl(formData.get("repo_url")),
     prod_url: cleanUrl(formData.get("prod_url")),
-    notes: String(formData.get("notes") ?? "").trim() || null,
-    due_on: String(formData.get("due_on") ?? "").trim() || null,
+    notes: textOrNull(formData, "notes"),
+    due_on: textOrNull(formData, "due_on"),
     // Which questions this project's client is asked (0073). Validated against
     // the registry rather than stored raw: the column is free text by design,
     // but there is no reason to let a hand-crafted POST write a key that
@@ -77,15 +79,14 @@ export async function createProject(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const fields = projectFields(formData);
 
   const { error } = await ctx.supabase
     .from("projects")
     .insert({ ...fields, created_by: ctx.userId });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/work");
   return { ok: true, message: "Project created." };
@@ -95,15 +96,14 @@ export async function updateProject(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
-  const id = String(formData.get("id") ?? "");
+  const id = text(formData, "id");
   const fields = projectFields(formData);
-  if (!id) return { ok: false, message: "Missing project id." };
+  if (!id) return fail("Missing project id.");
 
   const { error } = await ctx.supabase.from("projects").update(fields).eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/work");
   revalidatePath(`/work/projects/${id}`);
@@ -123,18 +123,17 @@ export async function setProjectStatus(
   projectId: string,
   status: ProjectStatus
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   if (!PROJECT_STATUSES.includes(status)) {
-    return { ok: false, message: "Unknown status." };
+    return fail("Unknown status.");
   }
 
   const { error } = await ctx.supabase
     .from("projects")
     .update({ status })
     .eq("id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/work");
   revalidatePath(`/work/projects/${projectId}`);
@@ -142,9 +141,8 @@ export async function setProjectStatus(
 }
 
 export async function deleteProject(projectId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   // The row cascade drops test-account screenshot ROWS but knows nothing about
   // storage, so read their paths first and remove the objects after.
@@ -160,12 +158,9 @@ export async function deleteProject(projectId: string): Promise<ActionResult> {
     .delete()
     .eq("id", projectId)
     .select("id");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   if (deleted.length === 0) {
-    return {
-      ok: false,
-      message: "Only whoever created it, or an admin, can delete it.",
-    };
+    return fail("Only whoever created it, or an admin, can delete it.");
   }
 
   // Best-effort: a storage hiccup must not undo or block a finished delete.
@@ -182,16 +177,15 @@ export async function createIdea(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const title =
-    String(formData.get("title") ?? "").trim().slice(0, 200) || "Untitled idea";
-  const body = String(formData.get("body") ?? "").trim();
-  const sector = String(formData.get("sector") ?? "").trim() || null;
-  const type = String(formData.get("type") ?? "").trim() || null;
+    text(formData, "title").slice(0, 200) || "Untitled idea";
+  const body = text(formData, "body");
+  const sector = textOrNull(formData, "sector");
+  const type = textOrNull(formData, "type");
   // A suggestion for an existing project rather than a proposal for a new one.
-  const projectId = String(formData.get("project_id") ?? "").trim() || null;
+  const projectId = textOrNull(formData, "project_id");
 
   // Snapshot how many people must unanimously upvote this to auto-promote, at
   // the moment it's posted. Freezing it here means a teammate who joins Work
@@ -211,7 +205,7 @@ export async function createIdea(
     created_by: ctx.userId,
     required_count: requiredCount ?? null,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   const href = projectId ? `/work/projects/${projectId}/ideas` : "/work?tab=ideas";
   notifySection(ctx, "work", {
@@ -229,17 +223,16 @@ export async function updateIdea(
   ideaId: string,
   fields: { title: string; body: string }
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const title = fields.title.trim().slice(0, 200);
-  if (!title) return { ok: false, message: "An idea needs a title." };
+  if (!title) return fail("An idea needs a title.");
 
   const { error } = await ctx.supabase
     .from("ideas")
     .update({ title, body: fields.body.trim() || null })
     .eq("id", ideaId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/work");
   revalidatePath(`/work/ideas/${ideaId}`);
@@ -258,9 +251,8 @@ export async function setVote(
   ideaId: string,
   value: -1 | 0 | 1
 ): Promise<ActionResult & { promotedProjectId?: string; promoteError?: string }> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   const { error } =
     value === 0
@@ -272,7 +264,7 @@ export async function setVote(
       : await ctx.supabase
           .from("idea_votes")
           .upsert({ idea_id: ideaId, user_id: ctx.userId, value });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // A fresh upvote is the only thing that can push an idea over the unanimous
   // line — a downvote or a removal never promotes, so only check on value === 1.
@@ -294,18 +286,17 @@ export async function addComment(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
-  const ideaId = String(formData.get("idea_id") ?? "");
-  const body = String(formData.get("body") ?? "").trim();
-  if (!ideaId) return { ok: false, message: "Missing idea id." };
-  if (body.length < 1) return { ok: false, message: "Write something first." };
+  const ideaId = text(formData, "idea_id");
+  const body = text(formData, "body");
+  if (!ideaId) return fail("Missing idea id.");
+  if (body.length < 1) return fail("Write something first.");
 
   const { error } = await ctx.supabase
     .from("idea_comments")
     .insert({ idea_id: ideaId, body, created_by: ctx.userId });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // Let the idea's author know someone weighed in — off the critical path.
   // The author lookup + notify run after the response (inside notifyIdeaAuthor).
@@ -319,15 +310,14 @@ export async function deleteComment(
   commentId: string,
   ideaId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   const { error } = await ctx.supabase
     .from("idea_comments")
     .delete()
     .eq("id", commentId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/work/ideas/${ideaId}`);
   return { ok: true, message: "Comment deleted." };
@@ -375,7 +365,7 @@ async function promoteIdeaCore(
     .select("id")
     .single();
   if (createError || !project) {
-    return { ok: false, message: createError?.message ?? "Could not create project." };
+    return fail(createError?.message ?? "Could not create project.");
   }
 
   // The status filter decides a race between two promoters: only one of them
@@ -394,7 +384,7 @@ async function promoteIdeaCore(
     // Roll the orphan project back, best effort.
     await ctx.supabase.from("projects").delete().eq("id", project.id);
     return updateError
-      ? { ok: false, message: updateError.message }
+      ? fail(updateError)
       : { ok: false, message: "Already promoted.", raced: true };
   }
 
@@ -468,30 +458,26 @@ async function maybeAutoPromote(
 
 /** Idea → project (manual button). Creates the project, then redirects to it. */
 export async function promoteIdea(ideaId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   const { data: idea, error: readError } = await ctx.supabase
     .from("ideas")
     .select("id, title, body, sector, type, status, created_by, project_id")
     .eq("id", ideaId)
     .single();
-  if (readError || !idea) return { ok: false, message: "Idea not found." };
+  if (readError || !idea) return fail("Idea not found.");
   if (idea.status === "promoted") {
-    return { ok: false, message: "Already promoted." };
+    return fail("Already promoted.");
   }
   // Same rule as auto-promote, enforced on the manual button too — a suggestion
   // filed inside a project is not a candidate to become its own project.
   if (idea.project_id) {
-    return {
-      ok: false,
-      message: "This idea belongs to a project, so it can't become one.",
-    };
+    return fail("This idea belongs to a project, so it can't become one.");
   }
 
   const result = await promoteIdeaCore(ctx, idea, false);
-  if (!result.ok) return { ok: false, message: result.message };
+  if (!result.ok) return fail(result.message);
 
   revalidatePath("/work");
   redirect(`/work/projects/${result.projectId}`);
@@ -501,9 +487,8 @@ export async function setIdeaStatus(
   ideaId: string,
   status: "open" | "archived"
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   const { data: idea, error } = await ctx.supabase
     .from("ideas")
@@ -511,7 +496,7 @@ export async function setIdeaStatus(
     .eq("id", ideaId)
     .select("project_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/work");
   revalidatePath(`/work/ideas/${ideaId}`);
@@ -520,9 +505,8 @@ export async function setIdeaStatus(
 }
 
 export async function deleteIdea(ideaId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   const { data: idea, error } = await ctx.supabase
     .from("ideas")
@@ -530,9 +514,9 @@ export async function deleteIdea(ideaId: string): Promise<ActionResult> {
     .eq("id", ideaId)
     .select("project_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   if (!idea) {
-    return { ok: false, message: "Only whoever posted it, or an admin, can delete it." };
+    return fail("Only whoever posted it, or an admin, can delete it.");
   }
 
   // Back to the list it was in: a project's ideas never show on the Work page.

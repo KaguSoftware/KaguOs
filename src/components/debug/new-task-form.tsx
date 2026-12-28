@@ -18,7 +18,7 @@ import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useToast } from "@/components/ui/toast";
 import { isTouchDevice } from "@/lib/use-touch";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { usePendingPush } from "@/components/shell/route-progress";
 
 const PRIORITY_OPTIONS = [

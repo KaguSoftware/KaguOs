@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { blockIfReadOnly, requireSection } from "@/lib/data/session";
+import { requireSection } from "@/lib/data/session";
 import { allRowsOrThrow } from "@/lib/data/query";
 import { notifySection } from "@/lib/actions/notify";
 import {
@@ -14,13 +14,14 @@ import {
   normalizeGroup,
   parseQuickAdd,
 } from "@/lib/testing";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import type {
   DebugPriority,
   TestCase,
   TestEnvironment,
   TestOutcome,
 } from "@/lib/types";
+import { sectionWrite } from "@/lib/actions/guards";
 
 /*
  * The actions on ONE check don't revalidate /testing: the board patches its own
@@ -50,17 +51,16 @@ export async function quickAddCases(
   text: string,
   base: string | null = null
 ): Promise<{ ok: boolean; message: string; cases?: TestCase[] }> {
-  const stop = await blockIfReadOnly("testing");
+  const { stop, ctx } = await sectionWrite("testing");
   if (stop) return stop;
-  const ctx = await requireSection("testing");
-  if (!projectId) return { ok: false, message: "Pick a project first." };
+  if (!projectId) return fail("Pick a project first.");
 
   const parsed = parseQuickAdd(text, base);
   const clean = parsed.slice(0, MAX_CASES_PER_BATCH);
   const dropped = parsed.length - clean.length;
-  if (clean.length === 0) return { ok: false, message: "Nothing to add." };
+  if (clean.length === 0) return fail("Nothing to add.");
   const long = clean.find((c) => (c.area?.length ?? 0) > MAX_GROUP_LENGTH);
-  if (long) return { ok: false, message: `${GROUP_TOO_LONG} "${long.title}" is too deep.` };
+  if (long) return fail(`${GROUP_TOO_LONG} "${long.title}" is too deep.`);
 
   const { data: last } = await ctx.supabase
     .from("test_cases")
@@ -100,14 +100,13 @@ export async function updateCase(
   caseId: string,
   fields: { area: string; title: string; steps: string; expected: string }
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("testing");
+  const { stop, ctx } = await sectionWrite("testing");
   if (stop) return stop;
-  const ctx = await requireSection("testing");
 
   const title = fields.title.trim().slice(0, 200);
-  if (!title) return { ok: false, message: "A check needs a title." };
+  if (!title) return fail("A check needs a title.");
   const area = normalizeGroup(fields.area);
-  if ((area?.length ?? 0) > MAX_GROUP_LENGTH) return { ok: false, message: GROUP_TOO_LONG };
+  if ((area?.length ?? 0) > MAX_GROUP_LENGTH) return fail(GROUP_TOO_LONG);
 
   const { error } = await ctx.supabase
     .from("test_cases")
@@ -128,15 +127,14 @@ export async function updateCase(
  * old result stopped meaning anything. History stays; only the status resets.
  */
 export async function resetCase(caseId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("testing");
+  const { stop, ctx } = await sectionWrite("testing");
   if (stop) return stop;
-  const ctx = await requireSection("testing");
 
   const { error } = await ctx.supabase
     .from("test_cases")
     .update({ status: "untested" })
     .eq("id", caseId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   return { ok: true, message: "Back to untested." };
 }
@@ -179,28 +177,27 @@ export async function renameGroup(
   from: string,
   to: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("testing");
+  const { stop, ctx } = await sectionWrite("testing");
   if (stop) return stop;
-  const ctx = await requireSection("testing");
 
   const fromParts = groupSegments(from);
   const toParts = groupSegments(to);
-  if (fromParts.length === 0) return { ok: false, message: "Pick a group." };
-  if (toParts.length === 0) return { ok: false, message: "A group needs a name." };
+  if (fromParts.length === 0) return fail("Pick a group.");
+  if (toParts.length === 0) return fail("A group needs a name.");
   if (fromParts.join(GROUP_SEP) === toParts.join(GROUP_SEP)) {
     return { ok: true, message: "Nothing changed." };
   }
 
   const { rows, error } = await casesInGroup(ctx, projectId, from);
-  if (error) return { ok: false, message: error };
-  if (rows.length === 0) return { ok: false, message: "That group is empty now." };
+  if (error) return fail(error);
+  if (rows.length === 0) return fail("That group is empty now.");
 
   // One update per distinct path, not per case: a page with forty checks
   // across five components is five writes.
   const moves = new Map<string, string>();
   for (const c of rows) {
     const next = [...toParts, ...groupSegments(c.area).slice(fromParts.length)].join(GROUP_SEP);
-    if (next.length > MAX_GROUP_LENGTH) return { ok: false, message: GROUP_TOO_LONG };
+    if (next.length > MAX_GROUP_LENGTH) return fail(GROUP_TOO_LONG);
     moves.set(c.area, next);
   }
   const results = await Promise.all(
@@ -224,12 +221,11 @@ export async function renameGroup(
  * under it stopped meaning anything. History stays, as with resetCase.
  */
 export async function resetGroup(projectId: string, group: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("testing");
+  const { stop, ctx } = await sectionWrite("testing");
   if (stop) return stop;
-  const ctx = await requireSection("testing");
 
   const { rows, error } = await casesInGroup(ctx, projectId, group);
-  if (error) return { ok: false, message: error };
+  if (error) return fail(error);
   const tested = rows.filter((c) => c.status !== "untested");
   if (tested.length === 0) return { ok: true, message: "Already all untested." };
 
@@ -246,7 +242,7 @@ export async function resetGroup(projectId: string, group: string): Promise<Acti
     )
   );
   const failed = results.find((r) => r.error);
-  if (failed?.error) return { ok: false, message: failed.error.message };
+  if (failed?.error) return fail(failed.error.message);
 
   revalidatePath("/testing");
   return {
@@ -264,18 +260,17 @@ export async function resetGroup(projectId: string, group: string): Promise<Acti
  * them here would blank the pictures on a task someone is still fixing.
  */
 export async function deleteCase(caseId: string): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("testing");
+  const { stop, ctx } = await sectionWrite("testing");
   if (stop) return stop;
-  const ctx = await requireSection("testing");
 
   const { data, error } = await ctx.supabase
     .from("test_cases")
     .delete()
     .eq("id", caseId)
     .select("id");
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   if (!data || data.length === 0) {
-    return { ok: false, message: "Only whoever added it (or an admin) can delete it." };
+    return fail("Only whoever added it (or an admin) can delete it.");
   }
 
   return { ok: true, message: "Check deleted." };
@@ -306,13 +301,12 @@ export async function recordResult(
   caseId: string,
   input: RecordResultInput
 ): Promise<RecordResultOutcome> {
-  const stop = await blockIfReadOnly("testing");
+  const { stop, ctx } = await sectionWrite("testing");
   if (stop) return stop;
-  const ctx = await requireSection("testing");
 
-  if (!OUTCOMES.includes(input.status)) return { ok: false, message: "Invalid result." };
+  if (!OUTCOMES.includes(input.status)) return fail("Invalid result.");
   if (!ENVS.includes(input.environment)) {
-    return { ok: false, message: "Invalid environment." };
+    return fail("Invalid environment.");
   }
   const priority =
     input.priority && PRIORITIES.includes(input.priority) ? input.priority : "medium";
@@ -333,7 +327,7 @@ export async function recordResult(
     if (images.length > 0) {
       await ctx.supabase.storage.from("debug").remove(images.map((i) => i.path));
     }
-    return { ok: false, message: error.message };
+    return fail(error);
   }
 
   const result = (data ?? {}) as {

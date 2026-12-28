@@ -1,9 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { closesLoop } from "@/lib/fin/groups";
-import { firstIssue, guard, intField, opt, refresh, text } from "./shared";
+import { refresh } from "./shared";
+import { firstIssue, intField, opt, text } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
 
 /* Categories: a tree. Create / edit / archive, never delete. */
 
@@ -17,7 +19,7 @@ const categorySchema = z.object({
 });
 
 export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
   const id = opt(fd, "id");
   const parsed = categorySchema.safeParse({
@@ -27,7 +29,7 @@ export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<A
     sort_order: intField(fd, "sort_order") ?? 0,
     expense_group: opt(fd, "expense_group") ?? null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   if (parsed.data.kind !== "expense") parsed.data.expense_group = null;
   const stamp = { updated_by: ctx.userId, source: "ui" as const };
   if (id) {
@@ -37,18 +39,18 @@ export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<A
       ctx.supabase.from("fin_recurring_rules").select("id", { count: "exact", head: true }).eq("category_id", id),
     ]);
     const readError = all.error ?? txs.error ?? rules.error;
-    if (readError) return { ok: false, message: `Could not save: ${readError.message}` };
+    if (readError) return fail(`Could not save: ${readError.message}`);
     const current = (all.data ?? []).find((c) => c.id === id);
-    if (!current) return { ok: false, message: "Unknown category." };
+    if (!current) return fail("Unknown category.");
     // Reports read a row's kind from its category, so a new kind would rewrite past profit.
     if (current.kind !== parsed.data.kind && ((txs.count ?? 0) > 0 || (rules.count ?? 0) > 0)) {
-      return { ok: false, message: "This category is in use, so its kind is locked. Create a new category for the other kind." };
+      return fail("This category is in use, so its kind is locked. Create a new category for the other kind.");
     }
     if (closesLoop(all.data ?? [], id, parsed.data.parent_id)) {
-      return { ok: false, message: "A category can't sit under itself or one of its own subcategories." };
+      return fail("A category can't sit under itself or one of its own subcategories.");
     }
     const { error } = await ctx.supabase.from("fin_categories").update({ ...parsed.data, ...stamp }).eq("id", id);
-    if (error) return { ok: false, message: `Could not save: ${error.message}` };
+    if (error) return fail(`Could not save: ${error.message}`);
     refresh();
     return { ok: true, message: "Category saved.", id };
   }
@@ -57,20 +59,20 @@ export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<A
     .insert({ ...parsed.data, ...stamp, created_by: ctx.userId })
     .select("id")
     .single();
-  if (error || !data) return { ok: false, message: `Could not create the category: ${error?.message ?? "unknown error"}` };
+  if (error || !data) return fail(`Could not create the category: ${error?.message ?? "unknown error"}`);
   refresh();
   return { ok: true, message: "Category created.", id: data.id as string };
 }
 
 export async function setCategoryArchived(id: string, archived: boolean): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
-  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: "Unknown category." };
+  if (!z.string().uuid().safeParse(id).success) return fail("Unknown category.");
   const { error } = await ctx.supabase
     .from("fin_categories")
     .update({ archived_at: archived ? new Date().toISOString() : null, updated_by: ctx.userId, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   refresh();
   return { ok: true, message: archived ? "Archived. Past entries keep it." : "Restored." };
 }

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 
 /** Archive / restore. Optimistic by way of refresh: the row's chip flips when the server answers. */
 export function ArchiveButton({

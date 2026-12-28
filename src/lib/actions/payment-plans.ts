@@ -12,7 +12,7 @@ import {
   type PaymentPlanKind,
   type PaymentPlanStatus,
 } from "@/lib/types";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import {
   amountOf,
   countOf,
@@ -150,12 +150,12 @@ export async function createPaymentPlan(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const projectId = String(formData.get("project_id") ?? "");
+  const projectId = String(formData.get("project_id") ?? "").trim();
   const { ctx, stop } = await guard(projectId);
   if (stop) return stop;
 
   const title = text(formData.get("title"), 160);
-  if (!title) return { ok: false, message: "A payment plan needs a name." };
+  if (!title) return fail("A payment plan needs a name.");
 
   const kind = asKind(formData.get("kind")) ?? "installments";
   const cadence = asCadence(formData.get("cadence")) ?? "monthly";
@@ -165,7 +165,7 @@ export async function createPaymentPlan(
   const status = asPlanStatus(formData.get("status")) ?? "active";
 
   if (endsOn && endsOn < startsOn) {
-    return { ok: false, message: "The end date is before the start date." };
+    return fail("The end date is before the start date.");
   }
 
   const each = amountOf(formData.get("amount_each"));
@@ -194,10 +194,7 @@ export async function createPaymentPlan(
         });
 
   if (kind === "custom" && schedule.length === 0) {
-    return {
-      ok: false,
-      message: "Add at least one payment — a date and an amount.",
-    };
+    return fail("Add at least one payment — a date and an amount.");
   }
 
   const amounts = schedule.map((row) => row.amount);
@@ -237,8 +234,8 @@ export async function createPaymentPlan(
     })
     .select("id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
-  if (!plan) return { ok: false, message: "The plan could not be saved." };
+  if (error) return fail(error);
+  if (!plan) return fail("The plan could not be saved.");
 
   if (schedule.length > 0) {
     const { error: rowsError } = await ctx.supabase
@@ -262,10 +259,7 @@ export async function createPaymentPlan(
     // not what they want to happen next.
     if (rowsError) {
       revalidateBoth(projectId);
-      return {
-        ok: false,
-        message: `Plan saved, but its payments could not be laid out: ${rowsError.message}`,
-      };
+      return fail(`Plan saved, but its payments could not be laid out: ${rowsError.message}`);
     }
   }
 
@@ -313,12 +307,12 @@ export async function updatePaymentPlan(
   if (stop) return stop;
 
   const title = text(input.title, 160);
-  if (!title) return { ok: false, message: "A payment plan needs a name." };
+  if (!title) return fail("A payment plan needs a name.");
 
   const startsOn = date(input.starts_on) ?? todayInIstanbul();
   const endsOn = date(input.ends_on);
   if (endsOn && endsOn < startsOn) {
-    return { ok: false, message: "The end date is before the start date." };
+    return fail("The end date is before the start date.");
   }
 
   // The client reads this figure above the payments, so it has to be true of
@@ -333,13 +327,9 @@ export async function updatePaymentPlan(
       .neq("status", "waived")
       .neq("amount", amountEach)
       .limit(1);
-    if (rowsError) return { ok: false, message: rowsError.message };
+    if (rowsError) return fail(rowsError);
     if (different.length > 0) {
-      return {
-        ok: false,
-        message:
-          "The payments below aren't all that amount. Change them first, or leave Amount each blank.",
-      };
+      return fail("The payments below aren't all that amount. Change them first, or leave Amount each blank.");
     }
   }
 
@@ -362,7 +352,7 @@ export async function updatePaymentPlan(
     // approves the UPDATE on the writer's section access alone, so without this
     // a caller could pass any plan id and edit another project's agreement.
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Saved." };
@@ -383,7 +373,7 @@ export async function deletePaymentPlan(
     .delete()
     .eq("id", planId)
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Payment plan removed." };
@@ -409,9 +399,9 @@ export async function updateInstallment(
   if (stop) return stop;
 
   const amount = amountOf(input.amount);
-  if (amount === null) return { ok: false, message: "Enter an amount above zero." };
+  if (amount === null) return fail("Enter an amount above zero.");
   const dueOn = date(input.due_on);
-  if (!dueOn) return { ok: false, message: "A payment needs a due date." };
+  if (!dueOn) return fail("A payment needs a due date.");
 
   const status = asInstallmentStatus(input.status) ?? "scheduled";
   const paidOn = date(input.paid_on);
@@ -433,8 +423,8 @@ export async function updateInstallment(
     .eq("project_id", projectId)
     .select("plan_id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
-  if (!saved) return { ok: false, message: "That payment is gone." };
+  if (error) return fail(error);
+  if (!saved) return fail("That payment is gone.");
 
   // Same rule as addInstallment: a headline that is no longer true of every
   // payment stops being a headline. A waived payment doesn't count either way.
@@ -447,10 +437,7 @@ export async function updateInstallment(
       .neq("amount_each", amount);
     if (planError) {
       revalidateBoth(projectId);
-      return {
-        ok: false,
-        message: `Payment saved, but the plan's headline amount could not be cleared: ${planError.message}`,
-      };
+      return fail(`Payment saved, but the plan's headline amount could not be cleared: ${planError.message}`);
     }
   }
 
@@ -482,7 +469,7 @@ export async function markInstallmentPaid(
     )
     .eq("id", installmentId)
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: paid ? "Marked as paid." : "Marked as unpaid." };
@@ -500,7 +487,7 @@ export async function deleteInstallment(
     .delete()
     .eq("id", installmentId)
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Payment removed." };
@@ -534,9 +521,9 @@ export async function addInstallment(
   if (stop) return stop;
 
   const amount = amountOf(input.amount);
-  if (amount === null) return { ok: false, message: "Enter an amount above zero." };
+  if (amount === null) return fail("Enter an amount above zero.");
   const dueOn = date(input.due_on);
-  if (!dueOn) return { ok: false, message: "A payment needs a due date." };
+  if (!dueOn) return fail("A payment needs a due date.");
 
   const { data: plan, error: planError } = await ctx.supabase
     .from("project_payment_plans")
@@ -544,20 +531,17 @@ export async function addInstallment(
     .eq("id", planId)
     .eq("project_id", projectId)
     .maybeSingle();
-  if (planError) return { ok: false, message: planError.message };
-  if (!plan) return { ok: false, message: "That plan is gone." };
+  if (planError) return fail(planError);
+  if (!plan) return fail("That plan is gone.");
 
   const { count, error: countError } = await ctx.supabase
     .from("project_payment_installments")
     .select("id", { count: "exact", head: true })
     .eq("plan_id", planId)
     .eq("project_id", projectId);
-  if (countError) return { ok: false, message: countError.message };
+  if (countError) return fail(countError);
   if ((count ?? 0) >= MAX_PAYMENTS) {
-    return {
-      ok: false,
-      message: `A plan holds at most ${MAX_PAYMENTS} payments.`,
-    };
+    return fail(`A plan holds at most ${MAX_PAYMENTS} payments.`);
   }
 
   const { data: rows, error: rowsError } = await ctx.supabase
@@ -567,7 +551,7 @@ export async function addInstallment(
     .eq("project_id", projectId)
     .order("seq", { ascending: false })
     .limit(1);
-  if (rowsError) return { ok: false, message: rowsError.message };
+  if (rowsError) return fail(rowsError);
 
   const status = asInstallmentStatus(input.status) ?? "scheduled";
   const paidOn = date(input.paid_on);
@@ -585,7 +569,7 @@ export async function addInstallment(
       paid_on: status === "paid" ? (paidOn ?? todayInIstanbul()) : null,
       note: text(input.note, 2000),
     });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   // A headline that is no longer true of every payment stops being a headline.
   if (plan.amount_each !== null && Number(plan.amount_each) !== amount) {
@@ -621,7 +605,7 @@ export async function extendPaymentPlan(
   if (stop) return stop;
 
   const howMany = countOf(count, 60);
-  if (howMany === null) return { ok: false, message: "How many payments?" };
+  if (howMany === null) return fail("How many payments?");
 
   const { data: plan, error: planError } = await ctx.supabase
     .from("project_payment_plans")
@@ -629,8 +613,8 @@ export async function extendPaymentPlan(
     .eq("id", planId)
     .eq("project_id", projectId)
     .maybeSingle();
-  if (planError) return { ok: false, message: planError.message };
-  if (!plan) return { ok: false, message: "That plan is gone." };
+  if (planError) return fail(planError);
+  if (!plan) return fail("That plan is gone.");
 
   const { data: rows, error: rowsError } = await ctx.supabase
     .from("project_payment_installments")
@@ -639,12 +623,9 @@ export async function extendPaymentPlan(
     .eq("project_id", projectId)
     .order("due_on", { ascending: false })
     .order("seq", { ascending: false });
-  if (rowsError) return { ok: false, message: rowsError.message };
+  if (rowsError) return fail(rowsError);
   if (rows.length + howMany > MAX_PAYMENTS) {
-    return {
-      ok: false,
-      message: `A plan holds at most ${MAX_PAYMENTS} payments, and this one has ${rows.length}.`,
-    };
+    return fail(`A plan holds at most ${MAX_PAYMENTS} payments, and this one has ${rows.length}.`);
   }
 
   const last = rows[0];
@@ -655,10 +636,7 @@ export async function extendPaymentPlan(
       : Number(plan.amount_each)) ??
     (last ? Number(last.amount) : null);
   if (!amount || amount <= 0) {
-    return {
-      ok: false,
-      message: "This plan has no per-payment amount to repeat — add one by hand.",
-    };
+    return fail("This plan has no per-payment amount to repeat — add one by hand.");
   }
 
   // Not `last.seq`: a payment added later with an earlier date can hold the
@@ -679,7 +657,7 @@ export async function extendPaymentPlan(
           : paymentDate(plan.starts_on, cadence, index),
       }))
     );
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return {

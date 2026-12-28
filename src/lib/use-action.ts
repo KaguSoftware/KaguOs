@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { useToast } from "@/components/ui/toast";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { isGuardRedirect, redirectTarget } from "@/lib/redirect-target";
 
 type RunOptions = {

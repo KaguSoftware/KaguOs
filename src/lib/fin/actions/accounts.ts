@@ -1,10 +1,12 @@
 "use server";
 
 import { z } from "zod";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { currencyCode, dateString } from "@/lib/fin/schemas";
 import { ACCOUNT_KINDS } from "@/lib/fin/types";
-import { firstIssue, guard, opt, refresh, text } from "./shared";
+import { refresh } from "./shared";
+import { firstIssue, opt, text } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
 
 /* Accounts: create / edit / archive. Never deleted (no DELETE policy exists). */
 
@@ -18,7 +20,7 @@ const accountSchema = z.object({
 });
 
 export async function saveAccount(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
   const id = opt(fd, "id");
   const rawOpening = text(fd, "opening_balance_minor");
@@ -30,7 +32,7 @@ export async function saveAccount(_prev: ActionResult, fd: FormData): Promise<Ac
     opening_date: opt(fd, "opening_date") ?? null,
     notes: opt(fd, "notes") ?? null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const stamp = { updated_by: ctx.userId, source: "ui" as const };
   if (id) {
     // The currency of an account with history must not change under its rows.
@@ -41,7 +43,7 @@ export async function saveAccount(_prev: ActionResult, fd: FormData): Promise<Ac
     const { currency, ...rest } = parsed.data;
     const patch = (count ?? 0) > 0 ? rest : { ...rest, currency };
     const { error } = await ctx.supabase.from("fin_accounts").update({ ...patch, ...stamp }).eq("id", id);
-    if (error) return { ok: false, message: `Could not save: ${error.message}` };
+    if (error) return fail(`Could not save: ${error.message}`);
     refresh();
     return { ok: true, message: (count ?? 0) > 0 ? "Account saved. Its currency is locked once it has transactions." : "Account saved.", id };
   }
@@ -50,20 +52,20 @@ export async function saveAccount(_prev: ActionResult, fd: FormData): Promise<Ac
     .insert({ ...parsed.data, ...stamp, created_by: ctx.userId })
     .select("id")
     .single();
-  if (error || !data) return { ok: false, message: `Could not create the account: ${error?.message ?? "unknown error"}` };
+  if (error || !data) return fail(`Could not create the account: ${error?.message ?? "unknown error"}`);
   refresh();
   return { ok: true, message: "Account created.", id: data.id as string };
 }
 
 export async function setAccountArchived(id: string, archived: boolean): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
-  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: "Unknown account." };
+  if (!z.string().uuid().safeParse(id).success) return fail("Unknown account.");
   const { error } = await ctx.supabase
     .from("fin_accounts")
     .update({ archived_at: archived ? new Date().toISOString() : null, updated_by: ctx.userId, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   refresh();
   return { ok: true, message: archived ? "Archived. Its history stays." : "Restored." };
 }

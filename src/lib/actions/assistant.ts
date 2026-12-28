@@ -8,6 +8,7 @@ import { assistantBrain } from "@/lib/assistant/access";
 import { BrainError } from "@/lib/assistant/brain";
 import type { Draft } from "@/lib/assistant/brain-api";
 import { conversationMessages, type AssistantUIMessage } from "@/lib/assistant/translate";
+import { fail } from "@/lib/action-result";
 
 /**
  * The assistant panel's server actions. Drafts go to the brain, which runs an
@@ -28,7 +29,7 @@ const BRAIN_MESSAGES: Partial<Record<string, string>> = {
 
 function failure(error: unknown): { ok: false; message: string } {
   if (error instanceof BrainError) return { ok: false, message: BRAIN_MESSAGES[error.code] ?? error.message };
-  return { ok: false, message: "Something went wrong. Please try again." };
+  return fail("Something went wrong. Please try again.");
 }
 
 const Id = z.uuid();
@@ -37,7 +38,7 @@ const Hash = z.string().regex(/^[0-9a-f]{64}$/);
 // ── Drafts ──────────────────────────────────────────────────────────────────
 
 export async function approveDraft(draftId: string, payloadHash: string): Promise<AssistantResult<Draft>> {
-  if (!Id.safeParse(draftId).success || !Hash.safeParse(payloadHash).success) return { ok: false, message: "That draft isn't valid." };
+  if (!Id.safeParse(draftId).success || !Hash.safeParse(payloadHash).success) return fail("That draft isn't valid.");
   try {
     const { brain } = await assistantBrain();
     const draft = await brain.approve(draftId, payloadHash).catch(async (error: unknown) => {
@@ -47,9 +48,9 @@ export async function approveDraft(draftId: string, payloadHash: string): Promis
     });
     revalidatePath("/assistant", "layout");
     if (!draft || draft.status === "pending") {
-      return { ok: false, message: "No answer from the assistant. It may have gone through. Check Approvals before trying again." };
+      return fail("No answer from the assistant. It may have gone through. Check Approvals before trying again.");
     }
-    if (draft.status === "cancelled" || draft.status === "expired") return { ok: false, message: `That draft is ${draft.status}. Nothing was run.` };
+    if (draft.status === "cancelled" || draft.status === "expired") return fail(`That draft is ${draft.status}. Nothing was run.`);
     if (draft.status === "failed") return { ok: false, message: draft.error ? `Approved, but it failed: ${draft.error}` : "Approved, but it failed." };
     return { ok: true, message: "Approved.", data: draft };
   } catch (error) {
@@ -59,12 +60,12 @@ export async function approveDraft(draftId: string, payloadHash: string): Promis
 
 /** `payloadJson` is the edited payload as JSON text, from the approval card's editor. */
 export async function editDraft(draftId: string, payloadJson: string): Promise<AssistantResult<Draft>> {
-  if (!Id.safeParse(draftId).success) return { ok: false, message: "That draft isn't valid." };
+  if (!Id.safeParse(draftId).success) return fail("That draft isn't valid.");
   let payload: unknown;
   try {
     payload = JSON.parse(payloadJson);
   } catch {
-    return { ok: false, message: "The edit isn't valid JSON." };
+    return fail("The edit isn't valid JSON.");
   }
   try {
     const { brain } = await assistantBrain();
@@ -77,7 +78,7 @@ export async function editDraft(draftId: string, payloadJson: string): Promise<A
 }
 
 export async function cancelDraft(draftId: string, reason?: string): Promise<AssistantResult<Draft>> {
-  if (!Id.safeParse(draftId).success) return { ok: false, message: "That draft isn't valid." };
+  if (!Id.safeParse(draftId).success) return fail("That draft isn't valid.");
   const why = reason?.trim().slice(0, 500) || undefined;
   try {
     const { brain } = await assistantBrain();
@@ -90,7 +91,7 @@ export async function cancelDraft(draftId: string, reason?: string): Promise<Ass
 }
 
 export async function rateTurn(turnId: string, rating: "up" | "down"): Promise<AssistantResult> {
-  if (!Id.safeParse(turnId).success || (rating !== "up" && rating !== "down")) return { ok: false, message: "Can't rate that." };
+  if (!Id.safeParse(turnId).success || (rating !== "up" && rating !== "down")) return fail("Can't rate that.");
   try {
     const { brain } = await assistantBrain();
     await brain.feedback(turnId, rating);
@@ -124,19 +125,19 @@ export type UrgentEntity = z.infer<typeof EntitySchema>;
 
 /** Majed marks something as urgent: any change to it by someone else pushes to his phone. */
 export async function markUrgent(entity: UrgentEntity, entityId: string): Promise<AssistantResult<string>> {
-  if (!EntitySchema.safeParse(entity).success || !Id.safeParse(entityId).success) return { ok: false, message: "Can't mark that." };
+  if (!EntitySchema.safeParse(entity).success || !Id.safeParse(entityId).success) return fail("Can't mark that.");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("assistant_mark_urgent", { p_entity: entity, p_entity_id: entityId });
-  if (error || typeof data !== "string") return { ok: false, message: "Only Majed can mark things as urgent." };
+  if (error || typeof data !== "string") return fail("Only Majed can mark things as urgent.");
   revalidatePath("/assistant/urgent");
   return { ok: true, message: "Marked urgent. You'll get a push when someone changes it.", data };
 }
 
 export async function unmarkUrgent(markId: string): Promise<AssistantResult> {
-  if (!Id.safeParse(markId).success) return { ok: false, message: "Can't unmark that." };
+  if (!Id.safeParse(markId).success) return fail("Can't unmark that.");
   const supabase = await createClient();
   const { error } = await supabase.rpc("assistant_unmark_urgent", { p_mark_id: markId });
-  if (error) return { ok: false, message: "Couldn't unmark it." };
+  if (error) return fail("Couldn't unmark it.");
   revalidatePath("/assistant/urgent");
   return { ok: true, message: "No longer urgent.", data: undefined };
 }
@@ -155,12 +156,12 @@ export async function sendUrgentAlert(message: string, url?: string): Promise<As
   if (stop) return stop;
 
   const parsed = UrgentMessageSchema.safeParse({ message, url: url || undefined });
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Write a message." };
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Write a message.");
 
   const supabase = await createClient();
-  if (!(await getUserId(supabase))) return { ok: false, message: "Sign in to Kagu OS." };
+  if (!(await getUserId(supabase))) return fail("Sign in to Kagu OS.");
   const ctx = await getSessionContext();
-  if (ctx.kind !== "member") return { ok: false, message: "Only Kagu team members can send urgent alerts." };
+  if (ctx.kind !== "member") return fail("Only Kagu team members can send urgent alerts.");
 
   const { error } = await supabase.rpc("assistant_send_urgent", { p_message: parsed.data.message, p_url: parsed.data.url ?? "/" });
   if (error) {

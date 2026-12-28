@@ -20,7 +20,7 @@ import {
   saveIntakeRow,
   submitIntake,
 } from "@/lib/actions/intake";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { DatePicker, type DatePickerLabels } from "@/components/ui/date-picker";

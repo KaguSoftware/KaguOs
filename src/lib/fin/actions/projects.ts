@@ -1,10 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
-import { blockIfNotFinance } from "@/lib/fin/access";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { currencyCode, dateString, uuid } from "@/lib/fin/schemas";
 import {
   decimalOrNull,
@@ -12,7 +9,9 @@ import {
   minorOrNull,
   opt,
   text,
-} from "@/components/finance/revenue/form-utils";
+} from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
+import { refresh } from "./shared";
 
 const projectFields = z.object({
   name: z.string().trim().min(1, "A project needs a name.").max(200),
@@ -49,14 +48,13 @@ export async function createProject(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const parsed = read(formData);
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   if (parsed.data.contract_value_minor && !parsed.data.currency) {
-    return { ok: false, message: "Pick a currency for the contract value." };
+    return fail("Pick a currency for the contract value.");
   }
 
   const { data, error } = await ctx.supabase
@@ -64,9 +62,9 @@ export async function createProject(
     .insert({ ...parsed.data, source: "ui" })
     .select("id")
     .single();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/finance", "layout");
+  refresh();
   return { ok: true, message: "Project added.", id: data?.id };
 }
 
@@ -74,16 +72,15 @@ export async function updateProject(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const id = text(formData, "id");
-  if (!uuid.safeParse(id).success) return { ok: false, message: "Missing project." };
+  if (!uuid.safeParse(id).success) return fail("Missing project.");
   const parsed = read(formData);
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   if (parsed.data.contract_value_minor && !parsed.data.currency) {
-    return { ok: false, message: "Pick a currency for the contract value." };
+    return fail("Pick a currency for the contract value.");
   }
 
   // Invoiced, paid and outstanding only count invoices in the project's currency.
@@ -92,7 +89,7 @@ export async function updateProject(
     .select("currency")
     .eq("id", id)
     .maybeSingle();
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
   const was = (current?.currency as string | null | undefined) ?? "TRY";
   if ((parsed.data.currency ?? "TRY") !== was) {
     const { count, error: countError } = await ctx.supabase
@@ -101,9 +98,9 @@ export async function updateProject(
       .eq("fin_project_id", id)
       .eq("currency", was)
       .neq("status", "void");
-    if (countError) return { ok: false, message: countError.message };
+    if (countError) return fail(countError);
     if ((count ?? 0) > 0) {
-      return { ok: false, message: `Not saved. This project has ${was} invoices, so its currency has to stay ${was}.` };
+      return fail(`Not saved. This project has ${was} invoices, so its currency has to stay ${was}.`);
     }
   }
 
@@ -111,21 +108,20 @@ export async function updateProject(
     .from("fin_projects")
     .update({ ...parsed.data, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
-  revalidatePath("/finance", "layout");
+  refresh();
   return { ok: true, message: "Project saved." };
 }
 
 export async function setProjectArchived(id: string, archived: boolean): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
   const { error } = await ctx.supabase
     .from("fin_projects")
     .update({ archived_at: archived ? new Date().toISOString() : null, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
-  revalidatePath("/finance", "layout");
+  if (error) return fail(error);
+  refresh();
   return { ok: true, message: archived ? "Archived." : "Restored." };
 }

@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { blockIfReadOnly, requireSection } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
+import { sectionWrite } from "@/lib/actions/guards";
 
 /** Column → its name on the form and the longest value it takes. */
 const FIELDS = {
@@ -29,13 +29,13 @@ function secretFields(
     const value = String(formData.get(key) ?? "").replace(/\r\n/g, "\n").trim();
     if (value.length > max) {
       return {
-        stop: { ok: false, message: `${name} is too long: the limit is ${max} characters.` },
+        stop: fail(`${name} is too long: the limit is ${max} characters.`),
       };
     }
     row[key] = value || null;
   }
   const { label } = row;
-  if (!label) return { stop: { ok: false, message: "A credential needs a label." } };
+  if (!label) return { stop: fail("A credential needs a label.") };
   return { row: { ...row, label } };
 }
 
@@ -43,9 +43,8 @@ export async function addSecret(
   projectId: string,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const fields = secretFields(formData);
   if (fields.stop) return fields.stop;
 
@@ -54,7 +53,7 @@ export async function addSecret(
     ...fields.row,
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/work/projects/${projectId}`);
   return { ok: true, message: "Credential saved." };
@@ -65,9 +64,8 @@ export async function updateSecret(
   projectId: string,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const fields = secretFields(formData);
   if (fields.stop) return fields.stop;
 
@@ -77,8 +75,8 @@ export async function updateSecret(
     .eq("id", secretId)
     .eq("project_id", projectId)
     .select("id");
-  if (error) return { ok: false, message: error.message };
-  if (data.length === 0) return { ok: false, message: "That credential is gone." };
+  if (error) return fail(error);
+  if (data.length === 0) return fail("That credential is gone.");
 
   revalidatePath(`/work/projects/${projectId}`);
   return { ok: true, message: "Credential saved." };
@@ -88,14 +86,13 @@ export async function deleteSecret(
   secretId: string,
   projectId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const { error } = await ctx.supabase
     .from("project_secrets")
     .delete()
     .eq("id", secretId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/work/projects/${projectId}`);
   return { ok: true, message: "Credential deleted." };

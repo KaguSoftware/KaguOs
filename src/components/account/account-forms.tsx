@@ -2,7 +2,8 @@
 
 import { useId, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { updateName, updatePassword, type ActionResult } from "@/lib/actions/account";
+import { updateName, updatePassword } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { Button, SubmitButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";

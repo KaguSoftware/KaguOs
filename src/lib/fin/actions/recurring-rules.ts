@@ -1,14 +1,13 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
-import { blockIfNotFinance } from "@/lib/fin/access";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { addRecurringRuleSchema, currencyCode, dateString, uuid } from "@/lib/fin/schemas";
 import { addRecurringRule, reactivationPatch, todayIstanbul } from "@/lib/fin/service";
 import type { FinRecurringRule } from "@/lib/fin/types";
-import { firstIssue, intOr, minorOrNull, opt, text } from "@/components/finance/revenue/form-utils";
+import { firstIssue, intOr, minorOrNull, opt, text } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
+import { refresh } from "./shared";
 
 function ruleFields(fd: FormData) {
   const interval = text(fd, "interval") || "monthly";
@@ -37,17 +36,16 @@ export async function createRecurringRule(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const raw = { ...ruleFields(formData) };
-  if (!raw.description) return { ok: false, message: "Describe what this charge is." };
-  if (raw.amount_minor === undefined) return { ok: false, message: "Enter an amount above zero." };
-  if (!raw.next_date) return { ok: false, message: "Pick the next charge date." };
+  if (!raw.description) return fail("Describe what this charge is.");
+  if (raw.amount_minor === undefined) return fail("Enter an amount above zero.");
+  if (!raw.next_date) return fail("Pick the next charge date.");
 
   const parsed = addRecurringRuleSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
 
   const res = await addRecurringRule(
     ctx.supabase,
@@ -55,8 +53,8 @@ export async function createRecurringRule(
     parsed.data,
     { confirm: true }
   );
-  if (!res.ok) return { ok: false, message: res.error };
-  revalidatePath("/finance", "layout");
+  if (!res.ok) return fail(res.error);
+  refresh();
   return { ok: true, message: "Recurring rule added.", id: res.preview ? undefined : res.ids[0] };
 }
 
@@ -83,9 +81,8 @@ export async function updateRecurringRule(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const f = ruleFields(formData);
   const parsed = editSchema.safeParse({
@@ -106,51 +103,49 @@ export async function updateRecurringRule(
     kdv_bp: f.kdv_bp ?? null,
     notes: f.notes ?? null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
 
   const { id, ...fields } = parsed.data;
   const { error } = await ctx.supabase
     .from("fin_recurring_rules")
     .update({ ...fields, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
-  revalidatePath("/finance", "layout");
+  if (error) return fail(error);
+  refresh();
   return { ok: true, message: "Rule saved." };
 }
 
 export async function setRecurringActive(id: string, active: boolean): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
   let patch: Record<string, unknown> = { active };
   if (active) {
     const { data, error: readError } = await ctx.supabase.from("fin_recurring_rules").select("*").eq("id", id).maybeSingle();
-    if (readError) return { ok: false, message: readError.message };
+    if (readError) return fail(readError);
     const rule = data as FinRecurringRule | null;
-    if (!rule) return { ok: false, message: "Unknown rule." };
+    if (!rule) return fail("Unknown rule.");
     if (rule.active) return { ok: true, message: "This rule is already active." };
     const reactivated = reactivationPatch(rule, todayIstanbul());
-    if (!reactivated) return { ok: false, message: "This rule's end date has passed. Clear or move it, save, then reactivate." };
+    if (!reactivated) return fail("This rule's end date has passed. Clear or move it, save, then reactivate.");
     patch = reactivated;
   }
   const { error } = await ctx.supabase
     .from("fin_recurring_rules")
     .update({ ...patch, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
-  revalidatePath("/finance", "layout");
+  if (error) return fail(error);
+  refresh();
   return { ok: true, message: active ? "Rule reactivated." : "Rule deactivated." };
 }
 
 export async function markRecurringVerified(id: string): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
   const { error } = await ctx.supabase
     .from("fin_recurring_rules")
     .update({ needs_verification: false, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
-  revalidatePath("/finance", "layout");
+  if (error) return fail(error);
+  refresh();
   return { ok: true, message: "Marked as verified." };
 }

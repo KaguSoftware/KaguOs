@@ -1,9 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { currencyCode, dateString } from "@/lib/fin/schemas";
-import { firstIssue, guard, refresh } from "./shared";
+import { refresh } from "./shared";
+import { firstIssue } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
 
 /*
  * fin_settings is a config table: plain RLS update (source 'ui'), no ledger
@@ -32,15 +34,15 @@ const settingsSchema = z.object({
 export type SettingsInput = z.input<typeof settingsSchema>;
 
 export async function saveSettings(input: SettingsInput): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
   const parsed = settingsSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const { error } = await ctx.supabase
     .from("fin_settings")
     .update({ ...parsed.data, updated_by: ctx.userId, source: "ui" })
     .eq("singleton", true);
-  if (error) return { ok: false, message: `Could not save settings: ${error.message}` };
+  if (error) return fail(`Could not save settings: ${error.message}`);
   refresh();
   return { ok: true, message: "Settings saved." };
 }

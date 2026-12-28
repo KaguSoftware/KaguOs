@@ -10,7 +10,7 @@ import {
   type MilestoneStatus,
   type ProjectLinkKind,
 } from "@/lib/types";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import {
   amountOf,
   date,
@@ -108,12 +108,12 @@ export async function createMilestone(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const projectId = String(formData.get("project_id") ?? "");
+  const projectId = String(formData.get("project_id") ?? "").trim();
   const { ctx, stop } = await guard(projectId);
   if (stop) return stop;
 
   const title = text(formData.get("title"), 160);
-  if (!title) return { ok: false, message: "A milestone needs a title." };
+  if (!title) return fail("A milestone needs a title.");
 
   // Append: read the current tail rather than counting, so deleting one in the
   // middle doesn't put the next new row on top of an existing sort value.
@@ -148,7 +148,7 @@ export async function createMilestone(
     })
     .select("id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Milestone added.", id: data?.id };
@@ -163,7 +163,7 @@ export async function updateMilestone(
   if (stop) return stop;
 
   const title = text(input.title, 160);
-  if (!title) return { ok: false, message: "A milestone needs a title." };
+  if (!title) return fail("A milestone needs a title.");
 
   const status = asMilestoneStatus(input.status) ?? "planned";
   const doneOn = date(input.done_on);
@@ -193,7 +193,7 @@ export async function updateMilestone(
     // and edit another project's milestone, because the policy approves the
     // UPDATE on the writer's section access alone.
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Saved." };
@@ -211,7 +211,7 @@ export async function deleteMilestone(
     .delete()
     .eq("id", milestoneId)
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Milestone removed." };
@@ -239,10 +239,10 @@ export async function moveMilestone(
     .eq("project_id", projectId)
     .order("sort")
     .order("created_at");
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
 
   const moved = rows.find((row) => row.id === milestoneId);
-  if (!moved) return { ok: false, message: "That milestone is gone." };
+  if (!moved) return fail("That milestone is gone.");
   const siblings = rows.filter((row) => row.parent_id === moved.parent_id);
 
   const results = await Promise.all(
@@ -255,7 +255,7 @@ export async function moveMilestone(
     )
   );
   const failed = results.find((result) => result.error);
-  if (failed?.error) return { ok: false, message: failed.error.message };
+  if (failed?.error) return fail(failed.error.message);
 
   revalidateBoth(projectId);
   return { ok: true, message: "" };
@@ -279,14 +279,14 @@ export async function createInvoice(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const projectId = String(formData.get("project_id") ?? "");
+  const projectId = String(formData.get("project_id") ?? "").trim();
   const { ctx, stop } = await guard(projectId);
   if (stop) return stop;
 
   const number = text(formData.get("number"), 40);
-  if (!number) return { ok: false, message: "An invoice needs a number." };
+  if (!number) return fail("An invoice needs a number.");
   const amount = amountOf(formData.get("amount"));
-  if (amount === null) return { ok: false, message: "Enter an amount above zero." };
+  if (amount === null) return fail("Enter an amount above zero.");
 
   const status = asInvoiceStatus(formData.get("status")) ?? "draft";
   const paidOn = date(formData.get("paid_on"));
@@ -308,7 +308,7 @@ export async function createInvoice(
     })
     .select("id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return {
@@ -330,9 +330,9 @@ export async function updateInvoice(
   if (stop) return stop;
 
   const number = text(input.number, 40);
-  if (!number) return { ok: false, message: "An invoice needs a number." };
+  if (!number) return fail("An invoice needs a number.");
   const amount = amountOf(input.amount);
-  if (amount === null) return { ok: false, message: "Enter an amount above zero." };
+  if (amount === null) return fail("Enter an amount above zero.");
 
   const status = asInvoiceStatus(input.status) ?? "draft";
   const paidOn = date(input.paid_on);
@@ -354,7 +354,7 @@ export async function updateInvoice(
     })
     .eq("id", invoiceId)
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Saved." };
@@ -372,7 +372,7 @@ export async function deleteInvoice(
     .delete()
     .eq("id", invoiceId)
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Invoice removed." };
@@ -405,18 +405,15 @@ export async function createProjectLink(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const projectId = String(formData.get("project_id") ?? "");
+  const projectId = String(formData.get("project_id") ?? "").trim();
   const { ctx, stop } = await guard(projectId);
   if (stop) return stop;
 
   const label = text(formData.get("label"), 120);
-  if (!label) return { ok: false, message: "Give the link a name the client will recognise." };
+  if (!label) return fail("Give the link a name the client will recognise.");
   const url = urlOf(formData.get("url"));
   if (!url) {
-    return {
-      ok: false,
-      message: "That isn't a web address we can link to — it needs to be http or https.",
-    };
+    return fail("That isn't a web address we can link to — it needs to be http or https.");
   }
 
   // Append, by reading the tail rather than counting — `moveMilestone`'s note.
@@ -445,7 +442,7 @@ export async function createProjectLink(
     })
     .select("id")
     .maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return {
@@ -467,13 +464,10 @@ export async function updateProjectLink(
   if (stop) return stop;
 
   const label = text(input.label, 120);
-  if (!label) return { ok: false, message: "Give the link a name the client will recognise." };
+  if (!label) return fail("Give the link a name the client will recognise.");
   const url = urlOf(input.url);
   if (!url) {
-    return {
-      ok: false,
-      message: "That isn't a web address we can link to — it needs to be http or https.",
-    };
+    return fail("That isn't a web address we can link to — it needs to be http or https.");
   }
 
   const { error } = await ctx.supabase
@@ -491,7 +485,7 @@ export async function updateProjectLink(
     // policy approves the UPDATE on the writer's section access alone, so
     // without this a caller could pass any row id and edit another project's.
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Saved." };
@@ -509,7 +503,7 @@ export async function deleteProjectLink(
     .delete()
     .eq("id", linkId)
     .eq("project_id", projectId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidateBoth(projectId);
   return { ok: true, message: "Link removed." };
@@ -530,10 +524,10 @@ export async function moveProjectLink(
     .eq("project_id", projectId)
     .order("sort")
     .order("created_at");
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
 
   if (!rows.some((row) => row.id === linkId)) {
-    return { ok: false, message: "That link is gone." };
+    return fail("That link is gone.");
   }
 
   const results = await Promise.all(
@@ -546,7 +540,7 @@ export async function moveProjectLink(
     )
   );
   const failed = results.find((result) => result.error);
-  if (failed?.error) return { ok: false, message: failed.error.message };
+  if (failed?.error) return fail(failed.error.message);
 
   revalidateBoth(projectId);
   return { ok: true, message: "" };

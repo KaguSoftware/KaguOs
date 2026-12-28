@@ -32,7 +32,7 @@ import {
   setTransactionAttachment,
   type FxPreview,
 } from "@/lib/fin/actions/transactions";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { RECEIPT_ACCEPT, uploadTransactionFiles } from "@/components/finance/transactions/detail-actions";
 import { Button } from "@/components/ui/button";
 import { Paperclip, X } from "lucide-react";

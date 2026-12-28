@@ -29,7 +29,7 @@ import {
   MAX_IMAGES_PER_MESSAGE,
   MAX_MESSAGE_LEN,
 } from "@/lib/messages-shared";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import type {
   Message,
   MessageImage,
@@ -174,29 +174,26 @@ export async function sendMessage(
   if (stop) return stop;
   const ctx = await getSessionContext();
   if (!canAccess(ctx, "chat"))
-    return { ok: false, message: "You don't have access to chat." };
+    return fail("You don't have access to chat.");
 
   const clean = body.trim().slice(0, MAX_MESSAGE_LEN);
   // A task card can travel alone, like an image can — a reply cannot, because
   // a bare quote with no answer says nothing.
   if (!clean && images.length === 0 && !refs.taskId)
-    return { ok: false, message: "Write something or attach an image." };
+    return fail("Write something or attach an image.");
   if (recipientId === ctx.userId)
-    return { ok: false, message: "That's you." };
+    return fail("That's you.");
   if (recipientId !== null && !UUID.test(recipientId))
-    return { ok: false, message: "They don't have access to chat." };
+    return fail("They don't have access to chat.");
 
   // The client caps attachments too, but the client is not the authority. And a
   // path arriving from the browser must live under this sender's own prefix and
   // look like a key this app minted — otherwise a row could point anywhere in
   // the bucket. Dimensions are claims, so they get bounded rather than trusted.
   if (images.length > MAX_IMAGES_PER_MESSAGE)
-    return {
-      ok: false,
-      message: `A message can carry ${MAX_IMAGES_PER_MESSAGE} images.`,
-    };
+    return fail(`A message can carry ${MAX_IMAGES_PER_MESSAGE} images.`);
   if (images.some((img) => !isChatImagePath(img.path, ctx.userId)))
-    return { ok: false, message: "That image couldn't be attached." };
+    return fail("That image couldn't be attached.");
   const bounded = images.map((img) => ({
     path: img.path,
     width: clampDimension(img.width),
@@ -255,20 +252,14 @@ export async function sendMessage(
     // block on its own; this only exists to say so in words.
     const blockRows = blocks.data ?? [];
     if (blockRows.some((b) => b.blocker_id === ctx.userId))
-      return {
-        ok: false,
-        message: "You blocked them. Unblock them to send a message.",
-      };
+      return fail("You blocked them. Unblock them to send a message.");
     if (blockRows.length > 0)
-      return { ok: false, message: "You can't message this person." };
+      return fail("You can't message this person.");
     // A failed lookup is not a permissions answer. Reporting one as "they're
     // not in the chat audience" told the user their teammate had been removed
     // from Chat when the truth was a dropped request.
     if (profile.error || membership.error)
-      return {
-        ok: false,
-        message: "Couldn't reach the server. Please try again.",
-      };
+      return fail("Couldn't reach the server. Please try again.");
     // kind = 'member' first (0062): a client account is in no section and holds
     // no admin flag, so it already fails the audience test below — but this is
     // the one action that addresses another user by id, and "can I DM this id"
@@ -278,7 +269,7 @@ export async function sendMessage(
       profile.data.kind !== "member" ||
       !(profile.data.is_admin || membership.data)
     )
-      return { ok: false, message: "They don't have access to chat." };
+      return fail("They don't have access to chat.");
 
     /**
      * THE ANTI-NOISE CONTRACT, and why it needs two conditions.
@@ -368,7 +359,7 @@ export async function sendMessage(
     if (refs.taskId) {
       if (task?.data) taskRef = task.data as MessageTaskRef;
       else if (!clean && images.length === 0)
-        return { ok: false, message: "That task no longer exists." };
+        return fail("That task no longer exists.");
       else refWarning = "Sent, but that task no longer exists.";
     }
   }
@@ -384,7 +375,7 @@ export async function sendMessage(
     })
     .select()
     .single();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   let imageRows: MessageImage[] = [];
   let warning: string | undefined = refWarning;
@@ -527,9 +518,9 @@ export async function getMessageRefs(
   taskId: string | null
 ): Promise<MessageRefsResult> {
   const ctx = await getSessionContext();
-  if (ctx.showcase) return { ok: false, message: "Not available in showcase." };
+  if (ctx.showcase) return fail("Not available in showcase.");
   if (!canAccess(ctx, "chat"))
-    return { ok: false, message: "You don't have access to chat." };
+    return fail("You don't have access to chat.");
 
   const [original, originalImage, task] = await Promise.all([
     replyToId
@@ -577,9 +568,9 @@ export async function loadOlderMessages(
 ): Promise<OlderResult> {
   const ctx = await getSessionContext();
   // Chat is closed in showcase entirely — same answer the loaders give.
-  if (ctx.showcase) return { ok: false, message: "Not available in showcase." };
+  if (ctx.showcase) return fail("Not available in showcase.");
   if (!canAccess(ctx, "chat"))
-    return { ok: false, message: "You don't have access to chat." };
+    return fail("You don't have access to chat.");
 
   const page = otherId
     ? await getThread(ctx, otherId, before)
@@ -605,9 +596,9 @@ export async function markThreadRead(
 ): Promise<ActionResult> {
   const ctx = await getSessionContext();
   // canAccess already refuses a client account.
-  if (ctx.showcase) return { ok: false, message: "Not available in showcase." };
+  if (ctx.showcase) return fail("Not available in showcase.");
   if (!canAccess(ctx, "chat"))
-    return { ok: false, message: "You don't have access to chat." };
+    return fail("You don't have access to chat.");
 
   if (otherId) {
     const { data, error } = await ctx.supabase
@@ -617,7 +608,7 @@ export async function markThreadRead(
       .eq("recipient_id", ctx.userId)
       .is("read_at", null)
       .select("id");
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
     // Nothing was unread → the badge can't change → don't flush the router
     // cache for a no-op (this action revalidates the whole LAYOUT, which is
     // the expensive part — it must only run when it buys something).
@@ -657,14 +648,14 @@ export async function markThreadRead(
       .update({ read_at })
       .eq("user_id", ctx.userId)
       .select("user_id");
-    if (moved.error) return { ok: false, message: moved.error.message };
+    if (moved.error) return fail(moved.error.message);
     if (moved.data.length === 0) {
       const { error } = await ctx.supabase
         .from("message_reads")
         .insert({ user_id: ctx.userId, read_at });
       // 23505: another tab made the row first, which is the outcome wanted.
       if (error && error.code !== "23505")
-        return { ok: false, message: error.message };
+        return fail(error);
     }
   }
 
@@ -693,15 +684,12 @@ async function moderationContext() {
   if (ctx.showcase)
     return {
       ctx,
-      stop: { ok: false, message: "Not available in showcase." } as ModerationResult,
+      stop: fail("Not available in showcase.") as ModerationResult,
     };
   if (isClient(ctx) || !canAccess(ctx, "chat"))
     return {
       ctx,
-      stop: {
-        ok: false,
-        message: "You don't have access to chat.",
-      } as ModerationResult,
+      stop: fail("You don't have access to chat.") as ModerationResult,
     };
   return { ctx, stop: null };
 }
@@ -718,7 +706,7 @@ export async function reportMessage(
   const { ctx, stop } = await moderationContext();
   if (stop) return stop;
   if (!UUID.test(messageId))
-    return { ok: false, message: "That message can't be reported." };
+    return fail("That message can't be reported.");
   const clean = reason.trim().slice(0, MAX_REPORT_REASON) || null;
 
   const { data: existing, error: lookupError } = await ctx.supabase
@@ -730,7 +718,7 @@ export async function reportMessage(
     .limit(1)
     .maybeSingle();
   if (lookupError)
-    return { ok: false, message: "Couldn't reach the server. Please try again." };
+    return fail("Couldn't reach the server. Please try again.");
   if (existing)
     return { ok: true, message: "Already reported — an admin will look at it." };
 
@@ -740,7 +728,7 @@ export async function reportMessage(
     reason: clean,
   });
   // The likely cause is RLS: the message is gone, invisible to me, or mine.
-  if (error) return { ok: false, message: "That message can't be reported." };
+  if (error) return fail("That message can't be reported.");
 
   const myName = ctx.profile.full_name || ctx.profile.email;
   notifyAdmins(ctx, {
@@ -759,14 +747,14 @@ export async function blockUser(userId: string): Promise<ModerationResult> {
   const { ctx, stop } = await moderationContext();
   if (stop) return stop;
   if (!UUID.test(userId) || userId === ctx.userId)
-    return { ok: false, message: "That person can't be blocked." };
+    return fail("That person can't be blocked.");
 
   const { error } = await ctx.supabase
     .from("user_blocks")
     .insert({ blocker_id: ctx.userId, blocked_id: userId });
   // 23505: already blocked — the outcome the caller asked for.
   if (error && error.code !== "23505")
-    return { ok: false, message: "Couldn't block them. Please try again." };
+    return fail("Couldn't block them. Please try again.");
 
   refresh();
   return { ok: true, message: "Blocked." };
@@ -776,7 +764,7 @@ export async function unblockUser(userId: string): Promise<ModerationResult> {
   const { ctx, stop } = await moderationContext();
   if (stop) return stop;
   if (!UUID.test(userId))
-    return { ok: false, message: "That person can't be unblocked." };
+    return fail("That person can't be unblocked.");
 
   const { error } = await ctx.supabase
     .from("user_blocks")
@@ -784,7 +772,7 @@ export async function unblockUser(userId: string): Promise<ModerationResult> {
     .eq("blocker_id", ctx.userId)
     .eq("blocked_id", userId);
   if (error)
-    return { ok: false, message: "Couldn't unblock them. Please try again." };
+    return fail("Couldn't unblock them. Please try again.");
 
   refresh();
   return { ok: true, message: "Unblocked." };
@@ -810,9 +798,9 @@ export async function resolveReport(
 ): Promise<ModerationResult> {
   const ctx = await getSessionContext();
   if (!ctx.isAdmin || ctx.showcase)
-    return { ok: false, message: "Only an admin can do that." };
+    return fail("Only an admin can do that.");
   if (!UUID.test(reportId) || !["dismissed", "removed"].includes(resolution))
-    return { ok: false, message: "That report can't be resolved." };
+    return fail("That report can't be resolved.");
 
   const { data: report, error: reportError } = await ctx.supabase
     .from("message_reports")
@@ -820,8 +808,8 @@ export async function resolveReport(
     .eq("id", reportId)
     .maybeSingle();
   if (reportError)
-    return { ok: false, message: "Couldn't reach the server. Please try again." };
-  if (!report) return { ok: false, message: "That report no longer exists." };
+    return fail("Couldn't reach the server. Please try again.");
+  if (!report) return fail("That report no longer exists.");
   if (report.resolved_at)
     return { ok: true, message: "Already resolved." };
 
@@ -838,14 +826,14 @@ export async function resolveReport(
       .select("file_path")
       .eq("message_id", report.message_id);
     if (imagesError)
-      return { ok: false, message: "Couldn't remove the message. Please try again." };
+      return fail("Couldn't remove the message. Please try again.");
 
     const { error: bodyError } = await service
       .from("messages")
       .update({ body: REMOVED_BODY, task_id: null })
       .eq("id", report.message_id);
     if (bodyError)
-      return { ok: false, message: "Couldn't remove the message. Please try again." };
+      return fail("Couldn't remove the message. Please try again.");
 
     const paths = (images ?? []).map((i) => i.file_path as string);
     if (paths.length > 0) {
@@ -856,10 +844,7 @@ export async function resolveReport(
       if (rowsError || storageError) {
         // The words are already down; say plainly that the pictures aren't,
         // and leave the report open so Remove can be pressed again.
-        return {
-          ok: false,
-          message: "The text was removed, but its images weren't. Try again.",
-        };
+        return fail("The text was removed, but its images weren't. Try again.");
       }
     }
 
@@ -869,14 +854,14 @@ export async function resolveReport(
       .eq("message_id", report.message_id)
       .is("resolved_at", null);
     if (error)
-      return { ok: false, message: "Removed, but the report didn't close. Try again." };
+      return fail("Removed, but the report didn't close. Try again.");
   } else {
     const { error } = await ctx.supabase
       .from("message_reports")
       .update(stamp)
       .eq("id", reportId);
     if (error)
-      return { ok: false, message: "Couldn't dismiss it. Please try again." };
+      return fail("Couldn't dismiss it. Please try again.");
   }
 
   refresh();

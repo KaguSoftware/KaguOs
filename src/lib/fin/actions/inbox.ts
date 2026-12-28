@@ -1,9 +1,10 @@
 "use server";
 
 import { z } from "zod";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { confirmRecurringItem, voidTransaction } from "@/lib/fin/service";
-import { guard, refresh } from "./shared";
+import { refresh } from "./shared";
+import { financeWrite } from "@/lib/actions/guards";
 
 const confirmInput = z.object({
   transactionId: z.string().uuid(),
@@ -17,10 +18,10 @@ export async function confirmPending(input: {
   amountMinor?: number;
   occurredOn?: string;
 }): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
   const parsed = confirmInput.safeParse(input);
-  if (!parsed.success) return { ok: false, message: "That amount or date isn't valid." };
+  if (!parsed.success) return fail("That amount or date isn't valid.");
   const res = await confirmRecurringItem(
     ctx.supabase,
     { userId: ctx.userId, source: "ui" },
@@ -31,22 +32,22 @@ export async function confirmPending(input: {
     },
     { confirm: true }
   );
-  if (!res.ok) return { ok: false, message: res.error };
+  if (!res.ok) return fail(res.error);
   refresh();
   return { ok: true, message: "Confirmed and posted." };
 }
 
 export async function voidPending(transactionId: string): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
-  if (!z.string().uuid().safeParse(transactionId).success) return { ok: false, message: "Unknown item." };
+  if (!z.string().uuid().safeParse(transactionId).success) return fail("Unknown item.");
   const res = await voidTransaction(
     ctx.supabase,
     { userId: ctx.userId, source: "ui" },
     { transaction_id: transactionId },
     { confirm: true }
   );
-  if (!res.ok) return { ok: false, message: res.error };
+  if (!res.ok) return fail(res.error);
   refresh();
   return { ok: true, message: "Skipped. This occurrence won't be posted." };
 }

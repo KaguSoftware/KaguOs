@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { blockIfReadOnly, requireSection } from "@/lib/data/session";
+import { requireSection } from "@/lib/data/session";
 import {
   MAX_TEST_ACCOUNT_IMAGES,
   TEST_ACCOUNTS_BUCKET,
 } from "@/lib/test-accounts";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
+import { sectionWrite } from "@/lib/actions/guards";
 
 function clean(value: FormDataEntryValue | null, max = 300): string | null {
   const v = String(value ?? "").trim().slice(0, max);
@@ -100,15 +101,14 @@ export async function addTestAccount(
   projectId: string,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const row = fields(formData);
   const category = await resolveCategory(ctx, projectId, formData.get("category"));
   const shared = category ? (await categoryRow(ctx, projectId, category))?.password : null;
   // A blank password is fine when the category supplies one.
   if (!row.label && !row.username && !row.password && !shared) {
-    return { ok: false, message: EMPTY };
+    return fail(EMPTY);
   }
 
   // "Use as the category's shared password": the typed password moves onto the
@@ -116,7 +116,7 @@ export async function addTestAccount(
   // Only honoured while the category has none, so it never overwrites one.
   if (formData.get("share") === "on" && category && row.password && !shared) {
     const { error } = await writeCategoryPassword(ctx, projectId, category, row.password);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
     row.password = null;
   }
 
@@ -127,7 +127,7 @@ export async function addTestAccount(
     is_demo: ctx.showcase,
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/work/projects/${projectId}`);
   return { ok: true, message: "Test account added." };
@@ -138,14 +138,13 @@ export async function updateTestAccount(
   projectId: string,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const row = fields(formData);
   const category = await resolveCategory(ctx, projectId, formData.get("category"));
   const shared = category ? (await categoryRow(ctx, projectId, category))?.password : null;
   if (!row.label && !row.username && !row.password && !shared) {
-    return { ok: false, message: EMPTY };
+    return fail(EMPTY);
   }
 
   const { data, error } = await ctx.supabase
@@ -153,8 +152,8 @@ export async function updateTestAccount(
     .update({ ...row, category })
     .eq("id", accountId)
     .select("id");
-  if (error) return { ok: false, message: error.message };
-  if (!data?.length) return { ok: false, message: "That account no longer exists." };
+  if (error) return fail(error);
+  if (!data?.length) return fail("That account no longer exists.");
 
   revalidatePath(`/work/projects/${projectId}`);
   return { ok: true, message: "Test account updated." };
@@ -169,12 +168,11 @@ export async function setTestAccountCategoryPassword(
   category: string,
   password: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const value = clean(password);
   const { error } = await writeCategoryPassword(ctx, projectId, category, value);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/work/projects/${projectId}`);
   return { ok: true, message: value ? "Shared password saved." : "Shared password cleared." };
@@ -196,9 +194,8 @@ export async function renameTestAccountCategory(
   from: string | null,
   to: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const target = await resolveCategory(ctx, projectId, to);
   if (target === from) return { ok: true, message: "Category unchanged." };
 
@@ -218,7 +215,7 @@ export async function renameTestAccountCategory(
       .eq("is_demo", ctx.showcase)
       .eq("category", from)
       .is("password", null);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
 
   // Leaving the uncategorised group INTO a category with a shared password is
@@ -231,7 +228,7 @@ export async function renameTestAccountCategory(
     .eq("is_demo", ctx.showcase);
   move = from === null ? move.is("category", null) : move.eq("category", from);
   const { error } = await move;
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (fromRow) {
     await (rowTravels
@@ -253,14 +250,13 @@ export async function deleteTestAccount(
   accountId: string,
   projectId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
   const { error } = await ctx.supabase
     .from("project_test_accounts")
     .delete()
     .eq("id", accountId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath(`/work/projects/${projectId}`);
   return { ok: true, message: "Test account deleted." };
@@ -277,14 +273,13 @@ export async function addTestAccountImage(input: {
   width: number | null;
   height: number | null;
 }): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   // The path must sit under this project's folder, so a crafted call can't
   // index someone else's object against this project.
   if (!input.filePath.startsWith(`${input.projectId}/`)) {
-    return { ok: false, message: "That upload doesn't belong to this project." };
+    return fail("That upload doesn't belong to this project.");
   }
 
   const { count } = await ctx.supabase
@@ -293,10 +288,7 @@ export async function addTestAccountImage(input: {
     .eq("project_id", input.projectId);
   if ((count ?? 0) >= MAX_TEST_ACCOUNT_IMAGES) {
     await ctx.supabase.storage.from(TEST_ACCOUNTS_BUCKET).remove([input.filePath]);
-    return {
-      ok: false,
-      message: `A project can hold ${MAX_TEST_ACCOUNT_IMAGES} screenshots.`,
-    };
+    return fail(`A project can hold ${MAX_TEST_ACCOUNT_IMAGES} screenshots.`);
   }
 
   const { data, error } = await ctx.supabase
@@ -313,7 +305,7 @@ export async function addTestAccountImage(input: {
     .single();
   if (error) {
     await ctx.supabase.storage.from(TEST_ACCOUNTS_BUCKET).remove([input.filePath]);
-    return { ok: false, message: error.message };
+    return fail(error);
   }
 
   revalidatePath(`/work/projects/${input.projectId}`);
@@ -325,9 +317,8 @@ export async function deleteTestAccountImage(
   imageId: string,
   projectId: string
 ): Promise<ActionResult> {
-  const stop = await blockIfReadOnly("work");
+  const { stop, ctx } = await sectionWrite("work");
   if (stop) return stop;
-  const ctx = await requireSection("work");
 
   // Read the path first: after the row is gone there's no way back to the object.
   const { data: image } = await ctx.supabase
@@ -340,7 +331,7 @@ export async function deleteTestAccountImage(
     .from("project_test_account_images")
     .delete()
     .eq("id", imageId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (image?.file_path) {
     await ctx.supabase.storage.from(TEST_ACCOUNTS_BUCKET).remove([image.file_path]);

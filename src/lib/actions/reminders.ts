@@ -3,15 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { blockIfShowcase, getSessionContext, isClient } from "@/lib/data/session";
 import { notifyEveryone } from "@/lib/actions/notify";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 
 export type ReminderScope = "personal" | "team";
 
 // Mirrors the reminders policies (0101).
-const TEAM_ONLY: ActionResult = {
-  ok: false,
-  message: "Reminders are for the team only.",
-};
+const TEAM_ONLY: ActionResult = fail("Reminders are for the team only.");
 
 export async function addReminder(
   text: string,
@@ -24,7 +21,7 @@ export async function addReminder(
   const ctx = await getSessionContext();
   if (isClient(ctx)) return TEAM_ONLY;
   const clean = text.trim().slice(0, 300);
-  if (!clean) return { ok: false, message: "Write something first." };
+  if (!clean) return fail("Write something first.");
 
   const { error } = await ctx.supabase.from("reminders").insert({
     scope,
@@ -33,7 +30,7 @@ export async function addReminder(
     due_on: dueOn || null,
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   if (scope === "team") {
     notifyEveryone(ctx, {
@@ -59,7 +56,7 @@ export async function toggleReminder(
     .from("reminders")
     .update({ done })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   // No revalidate — the client updates optimistically; a full dashboard
   // re-render on every tick is what made this feel dead.
   return { ok: true, message: "" };
@@ -71,6 +68,6 @@ export async function deleteReminder(id: string): Promise<ActionResult> {
   const ctx = await getSessionContext();
   if (isClient(ctx)) return TEAM_ONLY;
   const { error } = await ctx.supabase.from("reminders").delete().eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   return { ok: true, message: "" };
 }

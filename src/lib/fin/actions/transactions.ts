@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { recordTransactionSchema, type RecordTransactionInput } from "@/lib/fin/schemas";
 import { KAGU_COLUMNS, planKaguImport, type KaguRefs } from "@/lib/fin/csv";
 import {
@@ -10,7 +10,9 @@ import {
   reverseTransaction,
   voidTransaction,
 } from "@/lib/fin/service";
-import { firstIssue, guard, intField, opt, refresh, text } from "./shared";
+import { refresh } from "./shared";
+import { firstIssue, intField, opt, text } from "@/lib/form-data";
+import { financeWrite } from "@/lib/actions/guards";
 
 /*
  * Ledger writes go through the shared write service (same code as the MCP
@@ -47,17 +49,17 @@ function checkRaw(input: RecordTransactionInput): string | null {
 }
 
 export async function createTransaction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
   const input = inputFromForm(formData);
   const bad = checkRaw(input);
-  if (bad) return { ok: false, message: bad };
+  if (bad) return fail(bad);
   const parsed = recordTransactionSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const res = await recordTransaction(ctx.supabase, { userId: ctx.userId, source: "ui" }, parsed.data, {
     confirm: true,
   });
-  if (!res.ok) return { ok: false, message: res.error };
+  if (!res.ok) return fail(res.error);
   refresh();
   const warn = res.warnings?.[0];
   return {
@@ -86,7 +88,7 @@ export async function previewTransaction(input: {
   fx_rate_override?: string;
   fx_override_reason?: string;
 }): Promise<FxPreview> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return { ok: false, error: stop?.message ?? "Not allowed." };
   if (!Number.isSafeInteger(input.amount_minor) || input.amount_minor <= 0) {
     return { ok: false, error: "Enter an amount." };
@@ -124,10 +126,10 @@ export async function reverseTransactionAction(input: {
   reason: string;
   occurredOn?: string;
 }): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
-  if (!idSchema.safeParse(input.transactionId).success) return { ok: false, message: "Unknown transaction." };
-  if (!input.reason.trim()) return { ok: false, message: "Give a reason for the reversal." };
+  if (!idSchema.safeParse(input.transactionId).success) return fail("Unknown transaction.");
+  if (!input.reason.trim()) return fail("Give a reason for the reversal.");
   const res = await reverseTransaction(
     ctx.supabase,
     { userId: ctx.userId, source: "ui" },
@@ -138,22 +140,22 @@ export async function reverseTransactionAction(input: {
     },
     { confirm: true }
   );
-  if (!res.ok) return { ok: false, message: res.error };
+  if (!res.ok) return fail(res.error);
   refresh();
   return { ok: true, message: "Reversed. A new entry offsets the original.", id: res.preview ? undefined : res.ids[0] };
 }
 
 export async function voidTransactionAction(transactionId: string): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
-  if (!idSchema.safeParse(transactionId).success) return { ok: false, message: "Unknown transaction." };
+  if (!idSchema.safeParse(transactionId).success) return fail("Unknown transaction.");
   const res = await voidTransaction(
     ctx.supabase,
     { userId: ctx.userId, source: "ui" },
     { transaction_id: transactionId },
     { confirm: true }
   );
-  if (!res.ok) return { ok: false, message: res.error };
+  if (!res.ok) return fail(res.error);
   refresh();
   return { ok: true, message: "Voided." };
 }
@@ -178,7 +180,7 @@ export async function updateTransactionDetails(input: {
   counterparty_id: string;
   fin_project_id: string;
 }): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
   const parsed = detailsSchema.safeParse({
     id: input.id,
@@ -187,7 +189,7 @@ export async function updateTransactionDetails(input: {
     counterparty_id: input.counterparty_id || null,
     fin_project_id: input.fin_project_id || null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const { id, description, ...shared } = parsed.data;
   const stamp = { updated_by: ctx.userId, source: "ui" as const };
   const { data: row, error: readError } = await ctx.supabase
@@ -195,34 +197,34 @@ export async function updateTransactionDetails(input: {
     .select("reverses_id")
     .eq("id", id)
     .maybeSingle();
-  if (readError) return { ok: false, message: `Could not save: ${readError.message}` };
-  if (!row) return { ok: false, message: "Unknown transaction." };
+  if (readError) return fail(`Could not save: ${readError.message}`);
+  if (!row) return fail("Unknown transaction.");
   const original = (row.reverses_id as string | null) ?? id;
   const { error: sharedError } = await ctx.supabase
     .from("fin_transactions")
     .update({ ...shared, ...stamp })
     .or(`id.eq.${original},reverses_id.eq.${original}`);
-  if (sharedError) return { ok: false, message: `Could not save: ${sharedError.message}` };
+  if (sharedError) return fail(`Could not save: ${sharedError.message}`);
   const { error } = await ctx.supabase
     .from("fin_transactions")
     .update({ description, ...stamp })
     .eq("id", id);
-  if (error) return { ok: false, message: `Could not save the description: ${error.message}` };
+  if (error) return fail(`Could not save the description: ${error.message}`);
   refresh();
   return { ok: true, message: "Saved." };
 }
 
 /** Browser uploaded the file to the private `finance` bucket; this records where. */
 export async function setTransactionAttachment(id: string, path: string | null): Promise<ActionResult> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return stop;
-  if (!idSchema.safeParse(id).success) return { ok: false, message: "Unknown transaction." };
-  if (path !== null && (path.length > 500 || path.includes(".."))) return { ok: false, message: "Bad file path." };
+  if (!idSchema.safeParse(id).success) return fail("Unknown transaction.");
+  if (path !== null && (path.length > 500 || path.includes(".."))) return fail("Bad file path.");
   const { error } = await ctx.supabase
     .from("fin_transactions")
     .update({ attachment_path: path, updated_by: ctx.userId, source: "ui" })
     .eq("id", id);
-  if (error) return { ok: false, message: `Could not save the attachment: ${error.message}` };
+  if (error) return fail(`Could not save the attachment: ${error.message}`);
   refresh();
   return { ok: true, message: path ? "Attachment saved." : "Attachment removed." };
 }
@@ -233,7 +235,7 @@ export async function setTransactionAttachment(id: string, path: string | null):
 
 /** Which of these import hashes already exist in the ledger. */
 export async function findExistingImportHashes(hashes: string[]): Promise<string[]> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return [];
   const unique = [...new Set(hashes)].filter((h) => /^[0-9a-f]{16}$/.test(h));
   const found: string[] = [];
@@ -272,13 +274,13 @@ export async function importTransactions(input: {
   categoryId?: string;
   rows: ImportRow[];
 }): Promise<ImportResult> {
-  const { stop, ctx } = await guard();
-  if (stop || !ctx) return { ok: false, message: stop?.message ?? "Not allowed." };
-  if (!idSchema.safeParse(input.accountId).success) return { ok: false, message: "Choose an account first." };
-  if (input.rows.length === 0) return { ok: false, message: "Nothing to import." };
-  if (input.rows.length > 500) return { ok: false, message: "Import at most 500 rows at a time." };
+  const { stop, ctx } = await financeWrite();
+  if (stop || !ctx) return fail(stop?.message ?? "Not allowed.");
+  if (!idSchema.safeParse(input.accountId).success) return fail("Choose an account first.");
+  if (input.rows.length === 0) return fail("Nothing to import.");
+  if (input.rows.length > 500) return fail("Import at most 500 rows at a time.");
   const rows = z.array(importRowSchema).safeParse(input.rows);
-  if (!rows.success) return { ok: false, message: "Some rows could not be read. Re-check the mapping." };
+  if (!rows.success) return fail("Some rows could not be read. Re-check the mapping.");
 
   const failed: { index: number; error: string }[] = [];
   let imported = 0;
@@ -317,7 +319,7 @@ export async function importTransactions(input: {
 
 /** Reference data the KaguOS format resolves names against (accounts, categories, vendors, active rules). */
 export async function loadKaguImportRefs(): Promise<KaguRefs | null> {
-  const { stop, ctx } = await guard();
+  const { stop, ctx } = await financeWrite();
   if (stop || !ctx) return null;
   const db = ctx.supabase;
   const [accounts, categories, counterparties, rules] = await Promise.all([
@@ -361,13 +363,13 @@ const kaguRowsSchema = z.array(z.array(z.string().max(2000)).length(KAGU_COLUMNS
  * row must be visible to the next.
  */
 export async function importKaguRows(rawRows: string[][]): Promise<KaguImportResult> {
-  const { stop, ctx } = await guard();
-  if (stop || !ctx) return { ok: false, message: stop?.message ?? "Not allowed." };
+  const { stop, ctx } = await financeWrite();
+  if (stop || !ctx) return fail(stop?.message ?? "Not allowed.");
   const parsedRows = kaguRowsSchema.safeParse(rawRows);
-  if (!parsedRows.success) return { ok: false, message: "Send at most 500 rows of 15 columns each." };
-  if (parsedRows.data.length === 0) return { ok: false, message: "Nothing to import." };
+  if (!parsedRows.success) return fail("Send at most 500 rows of 15 columns each.");
+  if (parsedRows.data.length === 0) return fail("Nothing to import.");
   const refs = await loadKaguImportRefs();
-  if (!refs) return { ok: false, message: "Could not load accounts and categories." };
+  if (!refs) return fail("Could not load accounts and categories.");
 
   const existing = new Set(await findExistingImportHashes(planKaguImport(parsedRows.data, refs, new Set()).flatMap((p) => (p.mapped ? [p.mapped.hash] : []))));
   const plan = planKaguImport(parsedRows.data, refs, existing);

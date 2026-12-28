@@ -5,7 +5,7 @@ import { getSessionContext, type SessionContext } from "@/lib/data/session";
 import { isTeamMember } from "@/lib/agreed/access";
 import { notifyUser } from "@/lib/actions/notify";
 import { formatDate, todayInIstanbul } from "@/lib/utils";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 
 /*
  * Every rule (who may confirm, settle, finish, replace) lives in the database
@@ -72,7 +72,7 @@ export async function openMeeting(input: {
     })
     .select("id")
     .single();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   refresh();
   return { ok: true, message: "Meeting opened.", id: data.id };
 }
@@ -86,17 +86,17 @@ export async function saveMeetingDetails(
   const patch: Record<string, unknown> = {};
   if (fields.title !== undefined) {
     const title = fields.title.trim().slice(0, 200);
-    if (!title) return { ok: false, message: "A meeting needs a title." };
+    if (!title) return fail("A meeting needs a title.");
     patch.title = title;
   }
   if (fields.heldOn !== undefined) {
-    if (!DATE.test(fields.heldOn)) return { ok: false, message: "Pick the day it was held." };
+    if (!DATE.test(fields.heldOn)) return fail("Pick the day it was held.");
     patch.held_on = fields.heldOn;
   }
   if (fields.attendees) patch.attendees = fields.attendees;
   if (fields.notes !== undefined) patch.notes = fields.notes.trim().slice(0, 20000) || null;
   const { error } = await ctx.supabase.from("team_meetings").update(patch).eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   refresh();
   return { ok: true, message: "" };
 }
@@ -108,7 +108,7 @@ export async function setMeetingClosed(id: string, closed: boolean): Promise<Act
     .from("team_meetings")
     .update({ closed_at: closed ? new Date().toISOString() : null })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   refresh();
   return { ok: true, message: closed ? "Meeting closed." : "Meeting opened again." };
 }
@@ -125,8 +125,8 @@ export async function giveItem(input: {
   kind?: "todo" | "goal";
 }): Promise<IdResult> {
   const title = input.title.trim().slice(0, 300);
-  if (!title) return { ok: false, message: "Write what has to be done." };
-  if (!DATE.test(input.dueOn)) return { ok: false, message: "Pick a date." };
+  if (!title) return fail("Write what has to be done.");
+  if (!DATE.test(input.dueOn)) return fail("Pick a date.");
   const res = await rpc("team_give", {
     p_title: title,
     p_owner: input.ownerId,
@@ -161,7 +161,7 @@ export async function confirmItem(id: string): Promise<ActionResult> {
 }
 
 export async function suggestDate(id: string, date: string, note?: string): Promise<ActionResult> {
-  if (!DATE.test(date)) return { ok: false, message: "Pick another date." };
+  if (!DATE.test(date)) return fail("Pick another date.");
   const res = await rpc("team_reply", {
     p_item: id,
     p_suggest: date,
@@ -200,8 +200,8 @@ export async function editItem(
   fields: { title: string; doneWhen: string; dueOn: string }
 ): Promise<ActionResult> {
   const title = fields.title.trim().slice(0, 300);
-  if (!title) return { ok: false, message: "Write what has to be done." };
-  if (!DATE.test(fields.dueOn)) return { ok: false, message: "Pick a date." };
+  if (!title) return fail("Write what has to be done.");
+  if (!DATE.test(fields.dueOn)) return fail("Pick a date.");
   const ctx = await team();
   if (!ctx) return NO;
   const before = await party(ctx, id);
@@ -244,7 +244,7 @@ export async function decide(input: {
   replacesId?: string | null;
 }): Promise<IdResult> {
   const body = input.body.trim().slice(0, 1000);
-  if (!body) return { ok: false, message: "Write what was decided." };
+  if (!body) return fail("Write what was decided.");
   const res = await rpc("team_decide", {
     p_body: body,
     p_reason: input.reason?.trim().slice(0, 300) || null,
@@ -256,7 +256,7 @@ export async function decide(input: {
 
 export async function editDecision(id: string, body: string, reason: string): Promise<ActionResult> {
   const clean = body.trim().slice(0, 1000);
-  if (!clean) return { ok: false, message: "Write what was decided." };
+  if (!clean) return fail("Write what was decided.");
   const res = await rpc("team_edit_decision", {
     p_id: id,
     p_body: clean,
@@ -273,7 +273,7 @@ export async function askVote(input: {
   meetingId?: string | null;
 }): Promise<IdResult> {
   const question = input.question.trim().slice(0, 300);
-  if (!question) return { ok: false, message: "Write the question." };
+  if (!question) return fail("Write the question.");
   const res = await rpc("team_ask", {
     p_question: question,
     p_options: input.options.map((o) => o.trim().slice(0, 200)),

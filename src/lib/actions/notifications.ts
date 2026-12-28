@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 
 /** Mark all of my unread notifications as read. */
 export async function markAllRead(): Promise<ActionResult> {
@@ -12,7 +12,7 @@ export async function markAllRead(): Promise<ActionResult> {
     .update({ read_at: new Date().toISOString() })
     .eq("recipient_id", ctx.userId)
     .is("read_at", null);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/", "layout");
   return { ok: true, message: "" };
@@ -25,7 +25,7 @@ export async function clearAll(): Promise<ActionResult> {
     .from("notifications")
     .delete()
     .eq("recipient_id", ctx.userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/", "layout");
   return { ok: true, message: "" };

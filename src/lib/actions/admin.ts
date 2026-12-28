@@ -18,7 +18,8 @@ function sanitizeAccess(input: AccessMap): AccessMap {
   return clean;
 }
 import { isValidColorKey } from "@/lib/colors";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
+import { text } from "@/lib/form-data";
 
 /** Every admin action re-checks authorization server-side before touching the service client. */
 async function assertAdmin() {
@@ -51,11 +52,11 @@ export async function createUser(
   try {
     await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
 
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const fullName = String(formData.get("full_name") ?? "").trim();
+  const email = text(formData, "email").toLowerCase();
+  const fullName = text(formData, "full_name");
   const password = String(formData.get("password") ?? "");
   // The role is picked at creation because the two kinds of account are not
   // variations on each other: a member gets sections, a client gets projects,
@@ -66,10 +67,10 @@ export async function createUser(
   const projectIds =
     kind === "client" ? formData.getAll("projects").map(String) : [];
 
-  if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Enter a valid email." };
-  if (fullName.length < 1) return { ok: false, message: "Name is required." };
+  if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Enter a valid email.");
+  if (fullName.length < 1) return fail("Name is required.");
   if (password.length < 8) {
-    return { ok: false, message: "Temp password must be at least 8 characters." };
+    return fail("Temp password must be at least 8 characters.");
   }
 
   const service = createServiceClient();
@@ -79,7 +80,7 @@ export async function createUser(
     email_confirm: true,
     user_metadata: { full_name: fullName },
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   const userId = created.user.id;
 
@@ -89,10 +90,7 @@ export async function createUser(
     const { error: undoError } = await service.auth.admin.deleteUser(userId);
     if (!undoError) return { ok: false, message };
     console.error("createUser: undo", undoError);
-    return {
-      ok: false,
-      message: `${message} The half-made account is still there. Delete ${email} below, then try again.`,
-    };
+    return fail(`${message} The half-made account is still there. Delete ${email} below, then try again.`);
   }
 
   // `kind` goes in with the name, in one update. The auth trigger that made
@@ -160,16 +158,16 @@ export async function setUserRole(
   try {
     ctx = await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
   if (kind !== "member" && kind !== "client") {
-    return { ok: false, message: "Unknown role." };
+    return fail("Unknown role.");
   }
   // The one guard that matters here: an admin who makes THEMSELVES a client
   // loses the admin page along with every section, and there is no screen left
   // from which to undo it.
   if (userId === ctx.userId && kind === "client") {
-    return { ok: false, message: "You can't turn your own account into a client." };
+    return fail("You can't turn your own account into a client.");
   }
 
   const service = createServiceClient();
@@ -185,31 +183,31 @@ export async function setUserRole(
       .from("section_memberships")
       .delete()
       .eq("user_id", userId);
-    if (sectionError) return { ok: false, message: sectionError.message };
+    if (sectionError) return fail(sectionError);
 
     const { error: financeError } = await service
       .from("fin_members")
       .delete()
       .eq("user_id", userId);
-    if (financeError) return { ok: false, message: financeError.message };
+    if (financeError) return fail(financeError);
 
     const { error } = await service
       .from("profiles")
       .update({ kind: "client", is_admin: false, showcase_mode: false })
       .eq("id", userId);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   } else {
     const { error } = await service
       .from("profiles")
       .update({ kind: "member" })
       .eq("id", userId);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
 
     const { error: assignError } = await service
       .from("client_projects")
       .delete()
       .eq("user_id", userId);
-    if (assignError) return { ok: false, message: assignError.message };
+    if (assignError) return fail(assignError);
   }
 
   revalidatePath("/admin");
@@ -243,7 +241,7 @@ export async function setClientProjects(
   try {
     await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
 
   const service = createServiceClient();
@@ -257,10 +255,10 @@ export async function setClientProjects(
     .select("kind")
     .eq("id", userId)
     .maybeSingle();
-  if (readError) return { ok: false, message: readError.message };
-  if (!profile) return { ok: false, message: "No such user." };
+  if (readError) return fail(readError);
+  if (!profile) return fail("No such user.");
   if (profile.kind !== "client") {
-    return { ok: false, message: "Make them a client first." };
+    return fail("Make them a client first.");
   }
 
   const wanted = [...new Set(projectIds.map(String).filter(Boolean))];
@@ -269,7 +267,7 @@ export async function setClientProjects(
     .from("client_projects")
     .select("project_id")
     .eq("user_id", userId);
-  if (currentError) return { ok: false, message: currentError.message };
+  if (currentError) return fail(currentError);
 
   const have = new Set((current ?? []).map((row) => row.project_id));
   const toAdd = wanted.filter((id) => !have.has(id));
@@ -281,13 +279,13 @@ export async function setClientProjects(
       .delete()
       .eq("user_id", userId)
       .in("project_id", toRemove);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
   if (toAdd.length > 0) {
     const { error } = await service
       .from("client_projects")
       .insert(toAdd.map((project_id) => ({ user_id: userId, project_id })));
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
 
   revalidatePath("/admin");
@@ -314,11 +312,11 @@ export async function updateAccess(
   try {
     ctx = await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
 
   if (userId === ctx.userId && !isAdmin) {
-    return { ok: false, message: "You can't remove your own admin access." };
+    return fail("You can't remove your own admin access.");
   }
 
   const wanted = sanitizeAccess(access);
@@ -337,23 +335,20 @@ export async function updateAccess(
     .eq("id", userId)
     .maybeSingle();
   if (profile?.kind === "client") {
-    return {
-      ok: false,
-      message: "Clients hold no sections — make them a team member first.",
-    };
+    return fail("Clients hold no sections — make them a team member first.");
   }
 
   const { error: profileError } = await service
     .from("profiles")
     .update({ is_admin: isAdmin })
     .eq("id", userId);
-  if (profileError) return { ok: false, message: profileError.message };
+  if (profileError) return fail(profileError);
 
   const { data: current, error: readError } = await service
     .from("section_memberships")
     .select("section, access")
     .eq("user_id", userId);
-  if (readError) return { ok: false, message: readError.message };
+  if (readError) return fail(readError);
 
   const have = new Map<Section, SectionAccess>(
     (current ?? []).map((m) => [m.section as Section, (m.access as SectionAccess) ?? "write"])
@@ -373,7 +368,7 @@ export async function updateAccess(
       .delete()
       .eq("user_id", userId)
       .in("section", toRemove);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
   if (toUpsert.length > 0) {
     const { error } = await service
@@ -381,7 +376,7 @@ export async function updateAccess(
       .upsert(
         toUpsert.map(([section, tier]) => ({ user_id: userId, section, access: tier }))
       );
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
   }
 
   revalidatePath("/admin");
@@ -395,16 +390,16 @@ export async function setUserColor(
   try {
     await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
-  if (!isValidColorKey(colorKey)) return { ok: false, message: "Pick a color from the set." };
+  if (!isValidColorKey(colorKey)) return fail("Pick a color from the set.");
 
   const service = createServiceClient();
   const { error } = await service
     .from("profiles")
     .update({ color: colorKey })
     .eq("id", userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/admin");
   revalidatePath("/", "layout");
@@ -418,15 +413,15 @@ export async function setUserPassword(
   try {
     await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
   if (password.length < 8) {
-    return { ok: false, message: "Password must be at least 8 characters." };
+    return fail("Password must be at least 8 characters.");
   }
 
   const service = createServiceClient();
   const { error } = await service.auth.admin.updateUserById(userId, { password });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   return { ok: true, message: "Password set — share it with them." };
 }
@@ -445,12 +440,12 @@ export async function importDebugTasks(rows: ImportTaskRow[]): Promise<ActionRes
   try {
     ctx = await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
   if (!Array.isArray(rows) || rows.length === 0) {
-    return { ok: false, message: "Nothing to import." };
+    return fail("Nothing to import.");
   }
-  if (rows.length > 500) return { ok: false, message: "Max 500 rows per import." };
+  if (rows.length > 500) return fail("Max 500 rows per import.");
 
   // kind = 'member' (0062). This map turns a name in the old spreadsheet into
   // an assignee. A client account sharing a first name with a colleague would
@@ -500,7 +495,7 @@ export async function importDebugTasks(rows: ImportTaskRow[]): Promise<ActionRes
   });
 
   const { error } = await ctx.supabase.from("debug_tasks").insert(inserts);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return {
@@ -514,15 +509,15 @@ export async function deleteUser(userId: string): Promise<ActionResult> {
   try {
     ctx = await assertAdmin();
   } catch {
-    return { ok: false, message: "Not an admin." };
+    return fail("Not an admin.");
   }
   if (userId === ctx.userId) {
-    return { ok: false, message: "You can't delete yourself." };
+    return fail("You can't delete yourself.");
   }
 
   const service = createServiceClient();
   const { error } = await service.auth.admin.deleteUser(userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/admin");
   return { ok: true, message: "User deleted." };

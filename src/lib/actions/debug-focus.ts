@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { blockIfShowcase, requireAdmin } from "@/lib/data/session";
 import { notifySection } from "@/lib/actions/notify";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import type { DebugFocusParts } from "@/lib/types";
 
 type Tone = "info" | "primary" | "warning";
@@ -44,7 +44,7 @@ export async function saveDebugFocus(input: {
   const ctx = await requireAdmin();
 
   const clean = input.body.trim().slice(0, 500);
-  if (!clean) return { ok: false, message: "Write something first." };
+  if (!clean) return fail("Write something first.");
   const tone = TONES.includes(input.tone) ? input.tone : "info";
   const projectIds = (input.projectIds ?? []).filter(
     (v): v is string => typeof v === "string" && v.length > 0
@@ -62,7 +62,7 @@ export async function saveDebugFocus(input: {
         parts: cleanParts(input.parts),
       })
       .eq("id", input.id);
-    if (error) return { ok: false, message: error.message };
+    if (error) return fail(error);
 
     revalidatePath("/debug");
     return { ok: true, message: "Focus updated." };
@@ -85,7 +85,7 @@ export async function saveDebugFocus(input: {
     rank,
     created_by: ctx.userId,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   notifySection(ctx, "debug", {
     kind: "debug_task_new",
@@ -106,7 +106,7 @@ export async function clearDebugFocus(id: string): Promise<ActionResult> {
     .from("debug_focus")
     .update({ active: false })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return { ok: true, message: "Focus removed." };
@@ -121,7 +121,7 @@ export async function clearAllDebugFocus(): Promise<ActionResult> {
     .from("debug_focus")
     .update({ active: false })
     .eq("active", true);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/debug");
   return { ok: true, message: "Focus cleared." };
@@ -139,7 +139,7 @@ export async function reorderDebugFocus(ids: string[]): Promise<ActionResult> {
   const ctx = await requireAdmin();
 
   const clean = ids.filter(Boolean);
-  if (clean.length === 0) return { ok: false, message: "Nothing to reorder." };
+  if (clean.length === 0) return fail("Nothing to reorder.");
 
   const results = await Promise.all(
     clean.map((id, i) =>
@@ -147,7 +147,7 @@ export async function reorderDebugFocus(ids: string[]): Promise<ActionResult> {
     )
   );
   const failed = results.find((r) => r.error);
-  if (failed?.error) return { ok: false, message: failed.error.message };
+  if (failed?.error) return fail(failed.error.message);
 
   revalidatePath("/debug");
   return { ok: true, message: "Reordered." };

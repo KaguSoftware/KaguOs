@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient as createIsolatedClient } from "@supabase/supabase-js";
 import { getSessionContext, isReviewAccount } from "@/lib/data/session";
 import { createServiceClient } from "@/lib/supabase/service";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 
 /** Enter showcase mode — the app flips to demo data everywhere. No gate. */
 export async function enterShowcase(): Promise<ActionResult> {
@@ -13,7 +13,7 @@ export async function enterShowcase(): Promise<ActionResult> {
     .from("profiles")
     .update({ showcase_mode: true })
     .eq("id", ctx.userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/", "layout");
   return { ok: true, message: "Showcase mode on — showing demo data." };
@@ -30,12 +30,9 @@ export async function exitShowcase(password: string): Promise<ActionResult> {
   // opens real data for it. Checked before the password so it isn't a way to
   // test guesses either. (session.ts pins ctx.showcase on for it as well.)
   if (isReviewAccount(ctx.profile.email)) {
-    return {
-      ok: false,
-      message: "This is a review account — it can only show demo data.",
-    };
+    return fail("This is a review account — it can only show demo data.");
   }
-  if (!password) return { ok: false, message: "Enter your password to exit." };
+  if (!password) return fail("Enter your password to exit.");
 
   // Verify the password with an ISOLATED client (no cookie persistence) so the
   // sign-in check never touches the real session tokens.
@@ -48,7 +45,7 @@ export async function exitShowcase(password: string): Promise<ActionResult> {
     email: ctx.profile.email,
     password,
   });
-  if (authError) return { ok: false, message: "Incorrect password." };
+  if (authError) return fail("Incorrect password.");
 
   // Service role: the database refuses this write from a member with no
   // sections (0101), and the password was checked above.
@@ -56,7 +53,7 @@ export async function exitShowcase(password: string): Promise<ActionResult> {
     .from("profiles")
     .update({ showcase_mode: false })
     .eq("id", ctx.userId);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/", "layout");
   return { ok: true, message: "Back to real data." };

@@ -13,7 +13,7 @@ import {
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import type { ActionResult } from "@/lib/actions/account";
+import type { ActionResult } from "@/lib/action-result";
 import { Button, SubmitButton } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";

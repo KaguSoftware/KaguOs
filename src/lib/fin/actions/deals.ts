@@ -1,12 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
-import { blockIfNotFinance } from "@/lib/fin/access";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { createDealSchema, updateDealStageSchema } from "@/lib/fin/schemas";
 import { createDeal, updateDealStage } from "@/lib/fin/service";
 import { DEAL_STAGES, type DealStage, type PaymentScheduleEntry } from "@/lib/fin/types";
+import { financeWrite } from "@/lib/actions/guards";
+import { minorOrNull, text } from "@/lib/form-data";
 
 /*
  * Deal writes. Create and stage moves go through the shared write service (the
@@ -15,13 +15,6 @@ import { DEAL_STAGES, type DealStage, type PaymentScheduleEntry } from "@/lib/fi
  * RLS update: deals are mutable, only the stage transition has side effects.
  */
 
-const text = (v: FormDataEntryValue | null) => String(v ?? "").trim();
-
-/** An integer minor-unit string from AmountInput → a positive safe integer, else null. */
-function minorOrNull(raw: unknown): number | null {
-  const n = typeof raw === "number" ? raw : /^\d+$/.test(String(raw ?? "").trim()) ? Number(String(raw).trim()) : NaN;
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
-}
 
 /** The editor submits its rows as JSON `[{date, amount_minor}]`. */
 function parseSchedule(raw: string): PaymentScheduleEntry[] | string {
@@ -56,28 +49,27 @@ export async function createDealAction(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
-  const schedule = parseSchedule(text(formData.get("payment_schedule")));
-  if (typeof schedule === "string") return { ok: false, message: schedule };
+  const schedule = parseSchedule(text(formData, "payment_schedule"));
+  if (typeof schedule === "string") return fail(schedule);
 
-  const stageRaw = text(formData.get("stage")) as DealStage;
+  const stageRaw = text(formData, "stage") as DealStage;
   const parsed = createDealSchema.safeParse({
-    counterparty_id: text(formData.get("counterparty_id")) || undefined,
-    counterparty_name: text(formData.get("counterparty_name")) || undefined,
-    title: text(formData.get("title")) || "Untitled deal",
-    amount_minor: minorOrNull(text(formData.get("amount_minor"))) ?? undefined,
-    currency: text(formData.get("currency")) || undefined,
-    probability: probability(text(formData.get("probability"))),
-    expected_close_date: text(formData.get("expected_close_date")) || undefined,
+    counterparty_id: text(formData, "counterparty_id") || undefined,
+    counterparty_name: text(formData, "counterparty_name") || undefined,
+    title: text(formData, "title") || "Untitled deal",
+    amount_minor: minorOrNull(text(formData, "amount_minor")) ?? undefined,
+    currency: text(formData, "currency") || undefined,
+    probability: probability(text(formData, "probability")),
+    expected_close_date: text(formData, "expected_close_date") || undefined,
     payment_schedule: schedule,
     stage: DEAL_STAGES.includes(stageRaw) ? stageRaw : "lead",
-    notes: text(formData.get("notes")) || undefined,
+    notes: text(formData, "notes") || undefined,
   });
   if (!parsed.success) {
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the deal's fields." };
+    return fail(parsed.error.issues[0]?.message ?? "Check the deal's fields.");
   }
 
   const result = await createDeal(
@@ -86,7 +78,7 @@ export async function createDealAction(
     parsed.data,
     { confirm: true }
   );
-  if (!result.ok) return { ok: false, message: result.error };
+  if (!result.ok) return fail(result.error);
 
   revalidatePath("/finance/pipeline");
   return {
@@ -100,31 +92,30 @@ export async function updateDealAction(
   _prev: ActionResult,
   formData: FormData
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
-  const id = text(formData.get("id"));
-  if (!id) return { ok: false, message: "Missing deal id." };
-  const schedule = parseSchedule(text(formData.get("payment_schedule")));
-  if (typeof schedule === "string") return { ok: false, message: schedule };
+  const id = text(formData, "id");
+  if (!id) return fail("Missing deal id.");
+  const schedule = parseSchedule(text(formData, "payment_schedule"));
+  if (typeof schedule === "string") return fail(schedule);
 
   const { error } = await ctx.supabase
     .from("fin_deals")
     .update({
-      title: text(formData.get("title")) || "Untitled deal",
-      counterparty_id: text(formData.get("counterparty_id")) || null,
-      amount_minor: minorOrNull(text(formData.get("amount_minor"))),
-      currency: text(formData.get("currency")) || null,
-      probability: probability(text(formData.get("probability"))),
-      expected_close_date: text(formData.get("expected_close_date")) || null,
+      title: text(formData, "title") || "Untitled deal",
+      counterparty_id: text(formData, "counterparty_id") || null,
+      amount_minor: minorOrNull(text(formData, "amount_minor")),
+      currency: text(formData, "currency") || null,
+      probability: probability(text(formData, "probability")),
+      expected_close_date: text(formData, "expected_close_date") || null,
       payment_schedule: schedule,
-      notes: text(formData.get("notes")) || null,
+      notes: text(formData, "notes") || null,
       updated_by: ctx.userId,
       source: "ui",
     })
     .eq("id", id);
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
 
   revalidatePath("/finance/pipeline");
   revalidatePath(`/finance/pipeline/${id}`);
@@ -140,16 +131,15 @@ export async function moveDealStageAction(
   dealId: string,
   stage: DealStage
 ): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const parsed = updateDealStageSchema.safeParse({
     deal_id: dealId,
     stage,
     convert_to_project: stage === "won" ? true : undefined,
   });
-  if (!parsed.success) return { ok: false, message: "That move isn't valid." };
+  if (!parsed.success) return fail("That move isn't valid.");
 
   const result = await updateDealStage(
     ctx.supabase,
@@ -157,7 +147,7 @@ export async function moveDealStageAction(
     parsed.data,
     { confirm: true }
   );
-  if (!result.ok) return { ok: false, message: result.error };
+  if (!result.ok) return fail(result.error);
 
   revalidatePath("/finance/pipeline");
   revalidatePath("/finance/projects");

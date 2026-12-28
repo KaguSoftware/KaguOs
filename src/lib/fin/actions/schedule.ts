@@ -3,14 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSessionContext } from "@/lib/data/session";
-import type { ActionResult } from "@/lib/actions/account";
+import { fail, type ActionResult } from "@/lib/action-result";
 import { revalidateBoth } from "@/lib/actions/portal-write";
 import { blockIfNotFinance } from "@/lib/fin/access";
 import { dateString, uuid } from "@/lib/fin/schemas";
 import { recordTransaction, reverseTransaction } from "@/lib/fin/service";
 import { toMinor } from "@/lib/fin/schedule";
-import { firstIssue, opt, text } from "@/components/finance/revenue/form-utils";
+import { firstIssue, opt, text } from "@/lib/form-data";
 import type { FinTransaction } from "@/lib/fin/types";
+import { financeWrite } from "@/lib/actions/guards";
+import { refresh } from "./shared";
+import { todayInIstanbul } from "@/lib/utils";
 
 /*
  * One client payment list (0096). The portal's payment schedule is the list
@@ -37,14 +40,10 @@ type InstallmentRow = {
   fin_transaction_id: string | null;
 };
 
-function todayIstanbul(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
-}
-
 function refreshBoth(installment: InstallmentRow, finProjectId: string) {
   revalidatePath(`/finance/projects/${finProjectId}`);
   revalidatePath("/finance/clients");
-  revalidatePath("/finance", "layout");
+  refresh();
   revalidateBoth(installment.project_id);
 }
 
@@ -91,25 +90,24 @@ const recordSchema = z.object({
 
 /** Record a scheduled client payment as received: one income row, linked. */
 export async function recordInstallmentPaymentAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
-  const ctx = await getSessionContext();
+  const { stop, ctx } = await financeWrite();
+  if (stop) return stop;
 
   const parsed = recordSchema.safeParse({
     installment_id: text(formData, "installment_id"),
     fin_project_id: text(formData, "fin_project_id"),
-    occurred_on: opt(formData, "occurred_on") ?? todayIstanbul(),
+    occurred_on: opt(formData, "occurred_on") ?? todayInIstanbul(),
     account_id: opt(formData, "account_id") ?? null,
     category_id: opt(formData, "category_id") ?? null,
   });
-  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  if (!parsed.success) return fail(firstIssue(parsed.error));
   const v = parsed.data;
 
   const loaded = await load(ctx, v.installment_id, v.fin_project_id);
-  if (!loaded.ok) return { ok: false, message: loaded.message };
+  if (!loaded.ok) return fail(loaded.message);
   const { installment, plan, project } = loaded;
-  if (installment.fin_transaction_id) return { ok: false, message: "This payment is already in the books." };
-  if (installment.status === "waived") return { ok: false, message: "This payment was waived." };
+  if (installment.fin_transaction_id) return fail("This payment is already in the books.");
+  if (installment.status === "waived") return fail("This payment was waived.");
 
   let categoryId = v.category_id;
   if (!categoryId) {
@@ -121,7 +119,7 @@ export async function recordInstallmentPaymentAction(_prev: ActionResult, formDa
   try {
     amountMinor = toMinor(installment.amount);
   } catch {
-    return { ok: false, message: "The scheduled amount could not be read." };
+    return fail("The scheduled amount could not be read.");
   }
 
   const res = await recordTransaction(
@@ -141,8 +139,8 @@ export async function recordInstallmentPaymentAction(_prev: ActionResult, formDa
     },
     { confirm: true }
   );
-  if (!res.ok) return { ok: false, message: res.error };
-  if (res.preview) return { ok: false, message: "Nothing was recorded." };
+  if (!res.ok) return fail(res.error);
+  if (res.preview) return fail("Nothing was recorded.");
   const txId = res.ids[0];
 
   const { data: linked, error } = await ctx.supabase
@@ -152,10 +150,7 @@ export async function recordInstallmentPaymentAction(_prev: ActionResult, formDa
     .is("fin_transaction_id", null)
     .select("id");
   if (error) {
-    return {
-      ok: false,
-      message: `The payment was recorded in the books, but the schedule could not be updated: ${error.message}. Use Link on the schedule to tie them.`,
-    };
+    return fail(`The payment was recorded in the books, but the schedule could not be updated: ${error.message}. Use Link on the schedule to tie them.`);
   }
   if (!linked?.length) {
     // Someone else recorded this payment while ours was being posted: take ours back out.
@@ -185,30 +180,30 @@ export async function linkInstallmentAction(
   transactionId: string
 ): Promise<ActionResult> {
   const stop = await blockIfNotFinance();
-  if (stop) return { ok: false, message: stop.error };
+  if (stop) return fail(stop.error);
   if (![installmentId, finProjectId, transactionId].every((id) => uuid.safeParse(id).success)) {
-    return { ok: false, message: "Unknown payment." };
+    return fail("Unknown payment.");
   }
   const ctx = await getSessionContext();
   const loaded = await load(ctx, installmentId, finProjectId);
-  if (!loaded.ok) return { ok: false, message: loaded.message };
+  if (!loaded.ok) return fail(loaded.message);
   const { installment, project } = loaded;
-  if (installment.fin_transaction_id) return { ok: false, message: "This payment is already linked." };
+  if (installment.fin_transaction_id) return fail("This payment is already linked.");
 
   const { data, error } = await ctx.supabase.from("fin_transactions").select("*").eq("id", transactionId).maybeSingle();
-  if (error) return { ok: false, message: error.message };
+  if (error) return fail(error);
   const tx = data as FinTransaction | null;
   if (!tx || tx.status !== "posted" || tx.direction !== "in" || tx.reverses_id) {
-    return { ok: false, message: "Pick a posted incoming payment." };
+    return fail("Pick a posted incoming payment.");
   }
   if (tx.fin_project_id && tx.fin_project_id !== project.id) {
-    return { ok: false, message: "That transaction is tagged to another project." };
+    return fail("That transaction is tagged to another project.");
   }
   const { count } = await ctx.supabase
     .from("project_payment_installments")
     .select("id", { count: "exact", head: true })
     .eq("fin_transaction_id", transactionId);
-  if ((count ?? 0) > 0) return { ok: false, message: "That transaction is already linked to another payment." };
+  if ((count ?? 0) > 0) return fail("That transaction is already linked to another payment.");
 
   const { data: linked, error: updateError } = await ctx.supabase
     .from("project_payment_installments")
@@ -216,8 +211,8 @@ export async function linkInstallmentAction(
     .eq("id", installment.id)
     .is("fin_transaction_id", null)
     .select("id");
-  if (updateError) return { ok: false, message: updateError.message };
-  if (!linked?.length) return { ok: false, message: "This payment is already linked." };
+  if (updateError) return fail(updateError);
+  if (!linked?.length) return fail("This payment is already linked.");
   refreshBoth(installment, project.id);
   return { ok: true, message: "Linked to the payment in the books." };
 }
