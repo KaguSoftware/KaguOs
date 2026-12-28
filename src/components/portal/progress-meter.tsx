@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * a percentage OF, which is the question everyone asks of a progress bar.
  *
  * Optional questions are excluded from both sides of the fraction upstream (see
- * progressOf in lib/intake.ts), so this can actually reach 100 for a business
+ * progressOf in lib/intake), so this can actually reach 100 for a business
  * that doesn't sell anything by the hour. A meter nobody can finish is a meter
  * everybody learns to ignore.
  */

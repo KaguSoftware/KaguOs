@@ -14,7 +14,7 @@ export type Project = {
   due_on: string | null;
   /**
    * Which set of questions this project's client is asked (0073) — a key into
-   * INTAKE_PACKS in lib/intake.ts. Null means the general pack; so does an
+   * INTAKE_PACKS in lib/intake. Null means the general pack; so does an
    * unrecognised value, since `packFor()` falls back rather than throwing.
    * The one exception is 'none' (NO_PACK): no pack at all, nothing shown to
    * the client — see `hasPack()`.
@@ -62,7 +62,7 @@ export type Idea = {
   /**
    * The project this idea is a suggestion FOR, or null for a company idea
    * (a proposal that could itself become a project). A project-scoped idea
-   * never promotes — see the guard in `actions/work.ts`.
+   * never promotes — see the guard in `actions/work/ideas.ts`.
    */
   project_id: string | null;
   created_by: string | null;

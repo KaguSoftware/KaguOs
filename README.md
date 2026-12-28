@@ -7,6 +7,8 @@ TypeScript, Tailwind CSS, and Supabase.
 See [PRODUCT.md](./PRODUCT.md) for product scope and [DESIGN.md](./DESIGN.md) for the design
 system.
 
+See [docs/architecture.md](./docs/architecture.md) for how the code is organised.
+
 ## Getting Started
 
 Install dependencies, then run the dev server:
