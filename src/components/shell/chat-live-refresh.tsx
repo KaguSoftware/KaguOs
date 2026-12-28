@@ -65,6 +65,8 @@ export function ChatLiveRefresh({
       tables={["messages", "message_reads"]}
       shouldRefresh={shouldRefresh}
       onChange={alert}
+      // The unread count is in the tab title, which is read from other tabs.
+      whileHidden
     />
   );
 }

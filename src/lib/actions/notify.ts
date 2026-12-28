@@ -40,7 +40,7 @@ type NotifyInput = {
 
 /**
  * Fan a notification out to a set of recipients. Best-effort: a failure here
- * must never break the action that triggered it, so errors are swallowed.
+ * must never break the action that triggered it, so errors are only logged.
  * The actor is always excluded — you don't get notified of your own doing.
  */
 async function insertFor(
@@ -59,11 +59,10 @@ async function insertFor(
     href: input.href ?? null,
   }));
 
-  try {
-    await ctx.supabase.from("notifications").insert(rows);
-  } catch {
-    /* notifications are best-effort — never fail the parent action */
-  }
+  // Best-effort: this never fails the action it follows, but it says so in the
+  // logs, or a bell that stopped working looks like a quiet week.
+  const { error } = await ctx.supabase.from("notifications").insert(rows);
+  if (error) console.error(`notification ${input.kind} not saved:`, error.message);
 
   // The same notification as a phone push, for anyone with the app installed.
   // Every caller of insertFor already runs inside after(), so this is off the
@@ -79,7 +78,7 @@ async function insertFor(
 // below runs inside after(), so the SELECT (recipient lookup) + INSERT happen
 // AFTER the response is sent — the save no longer waits ~1–2 round-trips on
 // them. On Vercel, after() extends the invocation via waitUntil so the work
-// still completes. Errors are swallowed; they must never surface to the user.
+// still completes. Errors are logged; they must never surface to the user.
 
 /** Notify everyone who belongs to a section (minus the actor). */
 export function notifySection(

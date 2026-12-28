@@ -23,6 +23,7 @@ export function LiveRefresh({
   tables,
   shouldRefresh,
   onChange,
+  whileHidden,
 }: {
   /** Table names, or {table, event, filter} descriptors — see useRealtimeRefresh. */
   tables: Watchable | Watchable[];
@@ -30,7 +31,9 @@ export function LiveRefresh({
   shouldRefresh?: (payload: ChangePayload) => boolean;
   /** Optional per-event side effect — see useRealtimeRefresh. */
   onChange?: (payload: ChangePayload) => void;
+  /** Refresh in a background tab too — see useRealtimeRefresh. */
+  whileHidden?: boolean;
 }) {
-  useRealtimeRefresh(tables, shouldRefresh, onChange);
+  useRealtimeRefresh(tables, shouldRefresh, onChange, whileHidden);
   return null;
 }

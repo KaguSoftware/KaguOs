@@ -8,26 +8,31 @@ export const PRIORITIES: DebugPriority[] = ["low", "medium", "high", "urgent"];
 export const KINDS: DebugKind[] = ["fix", "feature", "audit"];
 
 /**
- * Remove the stored screenshots for these tasks.
+ * Delete tasks, then the screenshots they owned. In that order: RLS drops a row
+ * this person may not delete without an error, so only the returned ids prove a
+ * task is gone and its files are safe to remove. The row cascade takes the image
+ * ROWS with it, so their paths are read first.
  *
- * `debug_task_images.task_id` cascades, so deleting a task drops the ROWS — but
- * a cascade knows nothing about storage, so the OBJECTS would sit in the bucket
- * forever, unreferenced and unbilled-for by anyone watching. Call this BEFORE
- * deleting the tasks, while the paths are still readable. Same shape as the
- * contract-file cleanup in `management.ts`.
- *
- * Best-effort: a storage failure must not block the delete, or a task becomes
- * undeletable because of a leftover file.
+ * The files are best-effort: a leftover object must not fail a finished delete.
  */
-export async function purgeTaskImages(
+export async function deleteWithImages(
   supabase: SessionContext["supabase"],
   taskIds: string[]
-): Promise<void> {
-  if (taskIds.length === 0) return;
-  const { data } = await supabase
+): Promise<{ deleted: number; error: string | null }> {
+  const { data: images } = await supabase
     .from("debug_task_images")
-    .select("file_path")
+    .select("task_id, file_path")
     .in("task_id", taskIds);
-  const paths = (data ?? []).map((r) => r.file_path).filter(Boolean);
+
+  const { data, error } = await supabase
+    .from("debug_tasks")
+    .delete()
+    .in("id", taskIds)
+    .select("id");
+  if (error) return { deleted: 0, error: error.message };
+
+  const gone = new Set(data.map((t) => t.id as string));
+  const paths = (images ?? []).filter((i) => gone.has(i.task_id)).map((i) => i.file_path);
   if (paths.length > 0) await supabase.storage.from("debug").remove(paths);
+  return { deleted: gone.size, error: null };
 }

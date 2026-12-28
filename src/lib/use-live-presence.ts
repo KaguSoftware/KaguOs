@@ -57,6 +57,7 @@ function startStore(meId: string): Store {
   };
 
   let channel: ReturnType<typeof supabase.channel> | null = null;
+  let joined = false;
   let cancelled = false;
   let tick: ReturnType<typeof setInterval> | null = null;
 
@@ -64,6 +65,7 @@ function startStore(meId: string): Store {
   let lastActive = Date.now();
   const markActive = () => {
     lastActive = Date.now();
+    report();
   };
   const activityEvents = ["pointerdown", "keydown", "pointermove", "scroll"] as const;
   for (const ev of activityEvents) {
@@ -74,6 +76,17 @@ function startStore(meId: string): Store {
   const isAway = () =>
     document.visibilityState === "hidden" ||
     Date.now() - lastActive > AWAY_AFTER_MS;
+
+  // Tell the others only when the answer changes. Every track() is sent to every
+  // teammate's every tab, and the channel remembers the last one by itself.
+  let sent: boolean | null = null;
+  const report = () => {
+    if (!channel || !joined) return;
+    const away = isAway();
+    if (away === sent) return;
+    sent = away;
+    void channel.track({ userId: meId, away } satisfies Tracked);
+  };
 
   // Fold the raw presence state (keyed by presence-ref, values are the tracked
   // payloads) into one LiveState per userId. If any of a user's connections is
@@ -90,6 +103,14 @@ function startStore(meId: string): Store {
         if (prev === "online") continue;
         if (here === "online" || prev === undefined) next[p.userId] = here;
       }
+    }
+    // Same answer, same object: useSyncExternalStore then skips the render.
+    const ids = Object.keys(next);
+    if (
+      ids.length === Object.keys(s.states).length &&
+      ids.every((id) => s.states[id] === next[id])
+    ) {
+      return;
     }
     s.states = next;
     for (const listener of s.listeners) listener(next);
@@ -120,18 +141,17 @@ function startStore(meId: string): Store {
       config: { private: true, presence: { key: meId } },
     });
     ch.on("presence", { event: "sync" }, sync);
-    ch.subscribe(async (status) => {
-      if (status !== "SUBSCRIBED" || cancelled) return;
-      await ch.track({ userId: meId, away: isAway() } satisfies Tracked);
-    });
     channel = ch;
+    ch.subscribe((status) => {
+      if (cancelled) return;
+      joined = status === "SUBSCRIBED";
+      // A rejoin starts from nothing, so say it again.
+      sent = null;
+      report();
+    });
 
-    // Re-track on a coarse interval so our away/online flips propagate and the
-    // derived map re-evaluates without needing a DB event.
-    tick = setInterval(async () => {
-      if (!channel) return;
-      await channel.track({ userId: meId, away: isAway() } satisfies Tracked);
-    }, TICK_MS);
+    // Going idle raises no event, so look at the clock on a coarse interval.
+    tick = setInterval(report, TICK_MS);
   })();
 
   s.stop = () => {

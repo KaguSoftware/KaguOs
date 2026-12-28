@@ -8,7 +8,7 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import type { DebugKind, DebugPriority, DebugState, DebugTask } from "@/lib/types";
 import { sectionWrite } from "@/lib/actions/guards";
 import { oneOf, text, textOrNull } from "@/lib/form-data";
-import { STATES, PRIORITIES, KINDS, purgeTaskImages } from "@/lib/actions/debug/shared";
+import { STATES, PRIORITIES, KINDS, deleteWithImages } from "@/lib/actions/debug/shared";
 
 export async function createTask(
   _prev: ActionResult,
@@ -363,9 +363,9 @@ export async function deleteTask(taskId: string): Promise<ActionResult> {
   const { stop, ctx } = await sectionWrite("debug");
   if (stop) return stop;
 
-  await purgeTaskImages(ctx.supabase, [taskId]);
-  const { error } = await ctx.supabase.from("debug_tasks").delete().eq("id", taskId);
+  const { deleted, error } = await deleteWithImages(ctx.supabase, [taskId]);
   if (error) return fail(error);
+  if (deleted === 0) return fail("Only whoever posted it, or an admin, can delete it.");
 
   revalidatePath("/debug");
   return { ok: true, message: "Task deleted." };

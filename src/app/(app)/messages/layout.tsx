@@ -1,7 +1,7 @@
 import { MessagesSquare } from "lucide-react";
 import { requireSection } from "@/lib/data/session";
 import { getPresence } from "@/lib/data/presence";
-import { getInboxSummary } from "@/lib/data/messages";
+import { getInboxSummary, type MessagePreview } from "@/lib/data/messages";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
 import { MessagesPanes } from "@/components/messages/panes";
@@ -10,10 +10,9 @@ import {
   ThreadList,
   type ThreadSummary,
 } from "@/components/messages/thread-list";
-import type { Message } from "@/lib/types";
 
 /** One line of preview — who said it isn't needed when it's you. */
-function preview(m: Message, meId: string) {
+function preview(m: MessagePreview, meId: string) {
   const mine = m.sender_id === meId ? "You: " : "";
   // Inbox rows don't carry `images`, and don't need to: only a task card or an
   // image can travel without words, and task_id says which. Same rule as

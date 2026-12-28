@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { fail, type ActionResult } from "@/lib/action-result";
 import type { DebugPriority, DebugState } from "@/lib/types";
 import { sectionWrite, sectionAdmin } from "@/lib/actions/guards";
-import { STATES, PRIORITIES, purgeTaskImages } from "@/lib/actions/debug/shared";
+import { STATES, PRIORITIES, deleteWithImages } from "@/lib/actions/debug/shared";
 
 /** What a bulk edit can change. Every field is optional; omitted = untouched. */
 export type BulkPatch = {
@@ -160,16 +160,12 @@ export async function deleteTasks(taskIds: string[]): Promise<ActionResult> {
   const ids = taskIds.filter(Boolean);
   if (ids.length === 0) return fail("Nothing selected.");
 
-  await purgeTaskImages(ctx.supabase, ids);
-  const { error } = await ctx.supabase
-    .from("debug_tasks")
-    .delete()
-    .in("id", ids);
+  const { deleted, error } = await deleteWithImages(ctx.supabase, ids);
   if (error) return fail(error);
 
   revalidatePath("/debug");
   return {
     ok: true,
-    message: `Deleted ${ids.length} task${ids.length === 1 ? "" : "s"}.`,
+    message: `Deleted ${deleted} task${deleted === 1 ? "" : "s"}.`,
   };
 }

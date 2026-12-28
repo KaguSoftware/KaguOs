@@ -19,7 +19,7 @@ import {
 import { getMembersMap } from "@/lib/data/members";
 import { getPresence } from "@/lib/data/presence";
 import { getPulse } from "@/lib/data/pulse";
-import { getInboxSummary, totalUnread } from "@/lib/data/messages";
+import { getUnread, totalUnread } from "@/lib/data/messages";
 import { isFinanceMember } from "@/lib/fin/access";
 import { isTeamMember } from "@/lib/agreed/access";
 import { selectOrThrow } from "@/lib/data/query";
@@ -134,27 +134,6 @@ export default async function AppLayout({
 	// homeFor() is the one place that answers "where does this person start".
 	if (isClient(ctx)) redirect(homeFor(ctx));
 
-	// Presence for the always-open sidebar panel + the pulse behind the daily
-	// intro's numbers (and the More page's). Both need ctx (access/showcase
-	// gating), both are cache()-deduped, and they fly TOGETHER — so the pulse
-	// costs no extra round-trip.
-	const [presence, pulse, inbox, isFinance, isTeam] = await Promise.all([
-		getPresence(ctx),
-		getPulse(ctx),
-		// Feeds BOTH the unread-DM popups below and the Messages nav badge, which is
-		// derived from it rather than queried separately — see totalUnread. cache()-
-		// deduped against any page that also calls getInboxSummary this request.
-		getInboxSummary(ctx),
-		// Finance is private to fin_members (not admins): one cached read, in
-		// this same wave, decides whether the nav item exists at all.
-		isFinanceMember(ctx),
-		// Agreed is private to team_members in the same way.
-		isTeamMember(ctx),
-	]);
-	// Same audience gate as presence, so it's null (and the badge silent) exactly
-	// where the panel is absent.
-	const unreadMessages = totalUnread(inbox);
-
 	// The first open of the day plays the intro — decided HERE, from the
 	// cookie, so it covers the app from the first paint (see lib/intro-pref.ts).
 	// Never in showcase: a client demo shouldn't open on the team's numbers.
@@ -163,8 +142,27 @@ export default async function AppLayout({
 	// for an iPad or a narrow desktop window.
 	const today = todayInIstanbul();
 	const showIntro = !ctx.showcase && jar.get(INTRO_COOKIE)?.value !== today;
+
+	// Everything here runs on every full load and every live refresh, on every
+	// page, so it stays small: a query only one page needs belongs to that page.
+	const [presence, pulse, unread, isFinance, isTeam] = await Promise.all([
+		getPresence(ctx),
+		// Six counts, and only the intro draws them.
+		showIntro ? getPulse(ctx) : null,
+		// Feeds BOTH the unread-DM popups below and the Messages nav badge.
+		getUnread(ctx),
+		// Finance is private to fin_members (not admins): one cached read, in
+		// this same wave, decides whether the nav item exists at all.
+		isFinanceMember(ctx),
+		// Agreed is private to team_members in the same way.
+		isTeamMember(ctx),
+	]);
+	// Same audience gate as presence, so it's null (and the badge silent) exactly
+	// where the panel is absent.
+	const unreadMessages = totalUnread(unread);
+
 	// The day's loudest few sections, from the pulse the layout already has.
-	const introHighlights = showIntro
+	const introHighlights = pulse
 		? Object.values(pulse.stats)
 				.filter((s) => s !== undefined && s.weight > 0)
 				.sort((a, b) => b.weight - a.weight)
@@ -175,22 +173,15 @@ export default async function AppLayout({
 					where: SECTION_LABELS[s.section].replace(/^Kagu /, ""),
 				}))
 		: [];
-	if (showIntro && unreadMessages) {
+	if (pulse && unreadMessages) {
 		introHighlights.push({ value: unreadMessages, label: "unread", where: "Messages" });
 	}
 
 	// Minimal, privacy-conscious slice for the popups — sender + preview only,
 	// never the group chat (that's the sidebar badge's job, not a popup's).
-	const unreadDMs =
-		ctx.showcase || !inbox
-			? []
-			: Object.entries(inbox.direct)
-					.filter(([, t]) => t.unread > 0)
-					.map(([partnerId, t]) => ({
-						partnerId,
-						lastBody: t.last.body,
-						lastAt: t.last.created_at,
-					}));
+	const unreadDMs = Object.entries(unread?.direct ?? {}).map(
+		([partnerId, { lastBody, lastAt }]) => ({ partnerId, lastBody, lastAt }),
+	);
 
 	return (
 		<ToastProvider>
@@ -207,7 +198,7 @@ export default async function AppLayout({
 			<style>{textScaleCss(textSize)}</style>
 			{/* The shell's geometry as CSS variables — see SHELL_CSS above. */}
 			<style>{SHELL_CSS}</style>
-			{showIntro && (
+			{pulse && (
 				<DailyIntro
 					day={today}
 					greeting={istanbulGreeting()}

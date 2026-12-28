@@ -19,6 +19,32 @@ export function demoName(id: string) {
 }
 
 /**
+ * Every teammate's profile row, read once per request. The names, the presence
+ * list and the pinboard roster are all views of these same few rows, and the
+ * shell needs the first two on every render.
+ *
+ * ⚠️ kind = 'member' (0062). Client accounts are logins, not colleagues: without
+ * this filter one appears in the mention menu and the contact list of a chat
+ * they cannot see.
+ *
+ * Server only in spirit: it carries emails and statuses, so callers pick what
+ * may reach the browser.
+ */
+export const getMemberRows = cache(async function getMemberRows(
+  supabase: SessionContext["supabase"]
+) {
+  return rowsOrThrow(
+    supabase
+      .from("profiles")
+      .select(
+        "id, full_name, email, color, is_admin, last_seen_at, status_kind, status_emoji, status_text, available_to_call, status_until"
+      )
+      .eq("kind", "member"),
+    "members: profiles"
+  );
+});
+
+/**
  * Everyone's display name + identity color, for color-coding names app-wide.
  *
  * Wrapped in React cache() because the layout AND the page both need it on
@@ -38,15 +64,7 @@ export const getMembersMap = cache(async function getMembersMap(
   supabase: SessionContext["supabase"]
 ): Promise<MembersMap> {
   const [data, ctx] = await Promise.all([
-    rowsOrThrow(
-      // ⚠️ kind = 'member' (0062). This map is the app's answer to "who is a
-      // person here" — it colours every author line, fills the @-mention list,
-      // and names notification actors. Client accounts are logins, not
-      // colleagues; without this filter one appears in the mention menu of a
-      // chat they cannot see, next to the eight people who can.
-      supabase.from("profiles").select("id, full_name, email, color").eq("kind", "member"),
-      "members: profiles"
-    ),
+    getMemberRows(supabase),
     getSessionContext(),
   ]);
 
@@ -77,13 +95,7 @@ export async function getAudienceRoster(
   if (!ctx.isAdmin || ctx.showcase) return [];
 
   const [people, memberships] = await Promise.all([
-    rowsOrThrow(
-      ctx.supabase
-        .from("profiles")
-        .select("id, full_name, email, color, is_admin")
-        .eq("kind", "member"),
-      "audience roster: profiles"
-    ),
+    getMemberRows(ctx.supabase),
     rowsOrThrow(
       // Only the two sections the four audiences are defined in terms of. The
       // rest would be roster detail the preview never consults.

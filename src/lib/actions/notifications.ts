@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { getSessionContext } from "@/lib/data/session";
 import { fail, type ActionResult } from "@/lib/action-result";
 
@@ -14,7 +14,8 @@ export async function markAllRead(): Promise<ActionResult> {
     .is("read_at", null);
   if (error) return fail(error);
 
-  revalidatePath("/", "layout");
+  // The bell is in the shell, so redraw it and keep every visited page warm.
+  refresh();
   return { ok: true, message: "" };
 }
 
@@ -27,6 +28,7 @@ export async function clearAll(): Promise<ActionResult> {
     .eq("recipient_id", ctx.userId);
   if (error) return fail(error);
 
-  revalidatePath("/", "layout");
+  // The bell is in the shell, so redraw it and keep every visited page warm.
+  refresh();
   return { ok: true, message: "" };
 }
