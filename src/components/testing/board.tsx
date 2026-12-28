@@ -41,6 +41,7 @@ import {
 import { QuickAdd } from "@/components/testing/quick-add";
 import { useCaseTexts } from "@/components/testing/use-case-detail";
 import { useLiveCases } from "@/components/testing/use-live-cases";
+import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { cn } from "@/lib/utils";
 import type { MembersMap, TestEnvironment, TestStatus } from "@/lib/types";
 
@@ -59,7 +60,7 @@ const OPENED_KEY = "kagu-testing-opened";
 
 export function TestingBoard({
   projects,
-  initialCases,
+  packedCases,
   members,
   canEdit,
   canSeeDebug,
@@ -68,7 +69,8 @@ export function TestingBoard({
   showcase,
 }: {
   projects: { id: string; name: string; status: string }[];
-  initialCases: CaseSummary[];
+  /** Packed: this list is thousands of rows (see lib/pack-rows). */
+  packedCases: PackedRows<CaseSummary>;
   members: MembersMap;
   canEdit: boolean;
   canSeeDebug: boolean;
@@ -77,6 +79,7 @@ export function TestingBoard({
   /** Which world this board shows; realtime must match the page's query. */
   showcase: boolean;
 }) {
+  const initialCases = useMemo(() => unpackRows(packedCases), [packedCases]);
   const { cases, patch: patchCase, remove: removeCase } = useLiveCases(initialCases, showcase);
   const searchParams = useSearchParams();
   const touch = useIsTouch();

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { canAccess, canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { allRowsOrThrow, rowsOrThrow } from "@/lib/data/query";
+import { packRows } from "@/lib/pack-rows";
 import { PageHeader } from "@/components/shell/page-header";
 import { TestingBoard } from "@/components/testing/board";
 import { AddChecksAction } from "@/components/testing/add-checks-action";
@@ -55,7 +56,7 @@ export default async function TestingPage() {
       <Suspense>
         <TestingBoard
           projects={projects}
-          initialCases={cases as CaseSummary[]}
+          packedCases={packRows(cases as CaseSummary[])}
           members={members}
           canEdit={canWrite(ctx, "testing")}
           canSeeDebug={canAccess(ctx, "debug")}

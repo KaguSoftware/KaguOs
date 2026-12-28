@@ -52,6 +52,7 @@ import {
   downloadTaskImages,
   tasksToText,
 } from "@/lib/debug-export";
+import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { cn, formatDate, todayInIstanbul, todayLocal } from "@/lib/utils";
 import type {
   DebugFocus,
@@ -261,7 +262,7 @@ function sortTasks(tasks: DebugTask[], sort: Sort) {
 }
 
 export function DebugBoard({
-  initialTasks,
+  packedTasks,
   projects,
   members,
   meId,
@@ -272,10 +273,11 @@ export function DebugBoard({
   urgentMarks,
   suggestOptions,
   focusItems,
-  initialImages,
-  initialNotes,
+  packedImages,
+  packedNotes,
 }: {
-  initialTasks: DebugTask[];
+  /** Packed: the board holds every task (see lib/pack-rows). */
+  packedTasks: PackedRows<DebugTask>;
   projects: BoardProject[];
   members: MembersMap;
   meId: string;
@@ -293,9 +295,12 @@ export function DebugBoard({
   /** Every active focus item, rank-ordered. Empty = no focus set. */
   focusItems: DebugFocus[];
   /** Every screenshot on the board, grouped per task below. */
-  initialImages: DebugTaskImage[];
-  initialNotes: DebugTaskNote[];
+  packedImages: PackedRows<DebugTaskImage>;
+  packedNotes: PackedRows<DebugTaskNote>;
 }) {
+  const initialTasks = useMemo(() => unpackRows(packedTasks), [packedTasks]);
+  const initialImages = useMemo(() => unpackRows(packedImages), [packedImages]);
+  const initialNotes = useMemo(() => unpackRows(packedNotes), [packedNotes]);
   const [tasks, setTasks] = useState<DebugTask[]>(initialTasks);
   const [images, setImages] = useState<DebugTaskImage[]>(initialImages);
   const [notes, setNotes] = useState<DebugTaskNote[]>(initialNotes);

@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { canAccess, canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
 import { allRowsOrThrow, rowsOrThrow } from "@/lib/data/query";
+import { packRows } from "@/lib/pack-rows";
 import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { ownerMarksFor } from "@/lib/assistant/urgent";
 import { DebugBoard } from "@/components/debug/board";
@@ -111,6 +112,12 @@ export default async function DebugPage() {
   const shownImages = (images as DebugTaskImage[]).filter((i) => taskIds.has(i.task_id));
   const shownNotes = (notes as DebugTaskNote[]).filter((n) => taskIds.has(n.task_id));
 
+  // The archived list shows a title, project and date. It only ever grows, so
+  // its descriptions stay here; reopening a task streams the whole row.
+  const boardTasks = (tasks as DebugTask[]).map((t) =>
+    t.archived_at ? { ...t, description: null } : t
+  );
+
   const focusItems = (focusRes ?? []) as DebugFocus[];
 
   const suggestOptions = canAccess(ctx, "work")
@@ -140,7 +147,7 @@ export default async function DebugPage() {
           the Work page's filter panels. */}
       <Suspense>
         <DebugBoard
-          initialTasks={tasks as DebugTask[]}
+          packedTasks={packRows(boardTasks)}
           projects={projects}
           members={members}
           meId={ctx.userId}
@@ -153,8 +160,8 @@ export default async function DebugPage() {
           urgentMarks={urgentMarks}
           suggestOptions={suggestOptions}
           focusItems={focusItems}
-          initialImages={shownImages}
-          initialNotes={shownNotes}
+          packedImages={packRows(shownImages)}
+          packedNotes={packRows(shownNotes)}
         />
       </Suspense>
     </>

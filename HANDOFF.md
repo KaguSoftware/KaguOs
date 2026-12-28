@@ -108,6 +108,9 @@ often it ran.
   the browser's own find only sees drawn rows, so use the board's search.
 - **Deleting a task** removes its screenshots only after the database confirms the delete.
 - Invoice payments and imports stop when the check for double-counting can't be read.
+- **Long lists** (Testing, Debug) cross to the browser through `packRows`/`unpackRows`
+  (`lib/pack-rows.ts`), which sends each repeated value once. Use it for any list that can reach
+  thousands of rows. Archived Debug tasks travel without their description.
 - **After a save**, an action that calls `revalidatePath` or `refresh()` already returns the new page.
   Don't add `router.refresh()` in the component as well: it renders everything a second time.
 
