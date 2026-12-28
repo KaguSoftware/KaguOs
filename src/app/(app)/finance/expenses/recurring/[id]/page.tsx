@@ -13,8 +13,8 @@ import {
   loadProjects,
   loadSettings,
 } from "@/components/finance/revenue/data";
-import { todayIst } from "@/components/finance/revenue/calc";
 import type { FinRecurringRule } from "@/lib/fin/types";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Edit recurring rule" };
 
@@ -59,7 +59,7 @@ export default async function EditRecurringRulePage({ params }: { params: Promis
         projects={projects}
         currencies={settings.enabled_currencies}
         defaultKdvBp={settings.default_kdv_bp}
-        today={todayIst()}
+        today={todayInIstanbul()}
       />
     </CreatePage>
   );

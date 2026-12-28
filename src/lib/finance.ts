@@ -132,10 +132,12 @@ const MONTH_LABELS = [
 
 /** The last n months, oldest first: [{ key: "2026-07", label: "Jul" }, …]. */
 export function lastMonths(n: number): { key: string; label: string }[] {
-  const now = new Date();
+  // Istanbul's month, not the server's: the server runs on UTC, so for the first
+  // three hours of a month it is still in the one before.
+  const [year, month] = todayInIstanbul().split("-").map(Number);
   const out: { key: string; label: string }[] = [];
   for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const d = new Date(year, month - 1 - i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     const label =
       d.getMonth() === 0 || i === n - 1
@@ -207,39 +209,53 @@ export type RangeTotals = {
   count: number;
 };
 
+/**
+ * Adds up money in TL. Every total on the page goes through this, so a currency
+ * with no rate is handled one way: left out of the sum and reported.
+ */
+class Tally {
+  readonly skippedCurrencies = new Set<string>();
+  private income = 0;
+  private expense = 0;
+  private count = 0;
+
+  constructor(private readonly rates: FxRates) {}
+
+  /** False when there is no rate for the currency, so nothing was added. */
+  add(entry: LedgerEntry, times = 1): boolean {
+    const converted = toTRY(Number(entry.amount), entry.currency, this.rates);
+    if (converted === null) {
+      this.skippedCurrencies.add(entry.currency);
+      return false;
+    }
+    this.count += times;
+    if (entry.type === "income") this.income += converted * times;
+    else this.expense += converted * times;
+    return true;
+  }
+
+  totals(): RangeTotals {
+    return {
+      income: Math.round(this.income),
+      expense: Math.round(this.expense),
+      net: Math.round(this.income - this.expense),
+      count: this.count,
+    };
+  }
+}
+
 /** Income/expense in TL for one inclusive window. Rows without a rate are excluded and reported. */
 export function sumRange(
   transactions: Transaction[],
   rates: FxRates,
   range: DateRange
 ): { totals: RangeTotals; skippedCurrencies: Set<string> } {
-  const skipped = new Set<string>();
-  let income = 0;
-  let expense = 0;
-  let count = 0;
-
+  const tally = new Tally(rates);
   for (const t of transactions) {
     // Plain string compare — see the DateRange doc comment.
-    if (t.occurred_on < range.from || t.occurred_on > range.to) continue;
-    const converted = toTRY(Number(t.amount), t.currency, rates);
-    if (converted === null) {
-      skipped.add(t.currency);
-      continue;
-    }
-    count++;
-    if (t.type === "income") income += converted;
-    else expense += converted;
+    if (t.occurred_on >= range.from && t.occurred_on <= range.to) tally.add(t);
   }
-
-  return {
-    totals: {
-      income: Math.round(income),
-      expense: Math.round(expense),
-      net: Math.round(income - expense),
-      count,
-    },
-    skippedCurrencies: skipped,
-  };
+  return { totals: tally.totals(), skippedCurrencies: tally.skippedCurrencies };
 }
 
 /** "1 – 26 Aug 2026" — one range, read as a phrase. */
@@ -295,32 +311,9 @@ export function sumLifetime(
   rates: FxRates,
   complete = true
 ): { totals: LifetimeTotals; skippedCurrencies: Set<string> } {
-  const skipped = new Set<string>();
-  let income = 0;
-  let expense = 0;
-  let count = 0;
-
-  for (const entry of entries) {
-    const converted = toTRY(Number(entry.amount), entry.currency, rates);
-    if (converted === null) {
-      skipped.add(entry.currency);
-      continue;
-    }
-    count++;
-    if (entry.type === "income") income += converted;
-    else expense += converted;
-  }
-
-  return {
-    totals: {
-      income: Math.round(income),
-      expense: Math.round(expense),
-      net: Math.round(income - expense),
-      count,
-      complete,
-    },
-    skippedCurrencies: skipped,
-  };
+  const tally = new Tally(rates);
+  for (const entry of entries) tally.add(entry);
+  return { totals: { ...tally.totals(), complete }, skippedCurrencies: tally.skippedCurrencies };
 }
 
 // ---------------------------------------------------------------------------
@@ -349,14 +342,10 @@ export function sumRecurringRange(
   rates: FxRates,
   range: DateRange
 ): { totals: RecurringRangeTotals; skippedCurrencies: Set<string> } {
-  const skipped = new Set<string>();
-  let income = 0;
-  let expense = 0;
-  let count = 0;
+  const tally = new Tally(rates);
   let billedItems = 0;
 
   for (const item of items) {
-    const converted = toTRY(Number(item.amount), item.currency, rates);
     const day = billingDay(item);
     const dates: string[] = [];
 
@@ -389,26 +378,11 @@ export function sumRecurringRange(
       if (item.canceled_on !== null && date >= item.canceled_on) continue;
       hits++;
     }
-    if (hits === 0) continue;
-
-    if (converted === null) {
-      skipped.add(item.currency);
-      continue;
-    }
-    billedItems++;
-    count += hits;
-    if (item.type === "income") income += converted * hits;
-    else expense += converted * hits;
+    if (hits > 0 && tally.add(item, hits)) billedItems++;
   }
 
   return {
-    totals: {
-      income: Math.round(income),
-      expense: Math.round(expense),
-      net: Math.round(income - expense),
-      count,
-      items: billedItems,
-    },
-    skippedCurrencies: skipped,
+    totals: { ...tally.totals(), items: billedItems },
+    skippedCurrencies: tally.skippedCurrencies,
   };
 }

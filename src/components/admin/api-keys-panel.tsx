@@ -16,6 +16,7 @@ import { useAction } from "@/lib/use-action";
 import { useConfirm } from "@/lib/use-confirm";
 import { createKey, revokeKey } from "@/lib/actions/api-keys";
 import { formatDateTR } from "@/lib/fin/format";
+import { todayInIstanbul } from "@/lib/dates";
 
 export type KeyRow = {
   id: string;
@@ -29,7 +30,7 @@ export type KeyRow = {
 };
 
 const day = (iso: string) =>
-  formatDateTR(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(iso)));
+  formatDateTR(todayInIstanbul(new Date(iso)));
 
 function RevokeButton({ row }: { row: KeyRow }) {
   const router = useRouter();

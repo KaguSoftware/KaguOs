@@ -1,7 +1,8 @@
 import { isoAddDays, isWeekend } from "../fx";
 import { parseTcmbXml, tcmbUrl, type TcmbBulletin } from "../tcmb";
 import type { FinFxRate } from "../types";
-import { todayIstanbul, type FinDb } from "./common";
+import { type FinDb } from "./common";
+import { todayInIstanbul } from "@/lib/dates";
 
 export type RateResolution = {
   rate: string;
@@ -74,7 +75,7 @@ export async function getOrFetchRate(
   const code = currency.toUpperCase();
   if (code === "TRY") return { rate: "1", rateDate: date, source: "identity" };
 
-  const today = opts.today ?? todayIstanbul();
+  const today = opts.today ?? todayInIstanbul();
   const from = isoAddDays(date, -LOOKBACK_DAYS);
   const { data: cachedRows } = await db
     .from("fin_fx_rates")

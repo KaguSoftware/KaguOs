@@ -19,9 +19,9 @@ import {
   loadProjects,
   loadRecurringRules,
 } from "@/components/finance/revenue/data";
-import { todayIst } from "@/components/finance/revenue/calc";
 import { ExpenseRange } from "@/components/finance/revenue/expense-range";
 import { RowLink, Stat } from "@/components/finance/revenue/ui";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Expenses" };
 
@@ -53,7 +53,7 @@ function BreakdownList({ rows, total }: { rows: { key: string; name: string; min
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const ctx = await requireFinance();
   const sp = await searchParams;
-  const today = todayIst();
+  const today = todayInIstanbul();
   const from = sp.from && ISO.test(sp.from) ? sp.from : `${today.slice(0, 7)}-01`;
   const to = sp.to && ISO.test(sp.to) ? sp.to : today;
 

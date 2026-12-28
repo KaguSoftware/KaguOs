@@ -29,7 +29,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Lightbox } from "@/components/ui/lightbox";
 import {
   Composer,
-  measure,
   type Attachment,
   type ComposerHandle,
   type SendRefs,
@@ -63,6 +62,7 @@ const MSG_ACCENT = accentVar("messages");
 import { CHAT_THUMB_TRANSFORM, PANE_FOOT_PB, chatImagePath } from "@/lib/messages-shared";
 import { buttonClasses, cn } from "@/lib/utils";
 import type { MembersMap, Message, MessageImage } from "@/lib/types";
+import { measureImage } from "@/lib/measure-image";
 
 /** Chat timestamps pin to Istanbul like every other domain date — the whole
  *  team is there, and two people must agree on when a thing was said. */
@@ -1193,7 +1193,7 @@ export function MessageThread({
             });
           if (error) throw new Error(error.message);
           // Sent before the composer had finished measuring it.
-          const size = a.width ? a : await measure(a.file);
+          const size = a.width ? a : await measureImage(a.file);
           return {
             path,
             width: size?.width ?? null,

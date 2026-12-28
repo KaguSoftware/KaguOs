@@ -27,7 +27,7 @@ import { TeamSharesSection } from "@/components/finance/revenue/team-shares-sect
 import { ClientScheduleSection, type LinkCandidate } from "@/components/finance/revenue/client-schedule-section";
 import { loadPartners, loadProjectPayouts, loadSchedules, loadShares } from "@/components/finance/revenue/shares-data";
 import { projectBasis, projectPayouts } from "@/lib/fin/payouts";
-import { todayIst } from "@/components/finance/revenue/calc";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -78,7 +78,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const people = partners.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name }));
 
   // Client schedule: the portal's payment plan for the linked Kagu OS project.
-  const today = todayIst();
+  const today = todayInIstanbul();
   const schedule = await loadSchedules(ctx.supabase, project.project_id ? [project.project_id] : []);
   const linked = new Set(schedule.rows.map((r) => r.fin_transaction_id).filter(Boolean));
   const candidates: LinkCandidate[] = (transactions as FinTransaction[])

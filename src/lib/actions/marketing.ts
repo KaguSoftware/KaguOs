@@ -22,6 +22,13 @@ function cleanChannel(value: FormDataEntryValue | null, fallback: string) {
   return CHANNELS.includes(channel) ? channel : fallback;
 }
 
+/** The section's overview, plus the workspace and post the write touched. */
+function refreshMarketing(clientId?: string | null, postId?: string) {
+  revalidatePath("/marketing");
+  if (clientId) revalidatePath(`/marketing/clients/${clientId}`);
+  if (postId) revalidatePath(`/marketing/posts/${postId}`);
+}
+
 /* ── Clients ────────────────────────────────────────────────────────────── */
 
 export async function createClient(
@@ -53,7 +60,7 @@ export async function createClient(
     .single();
   if (error) return fail(error);
 
-  revalidatePath("/marketing");
+  refreshMarketing();
   // The id rides back so the create surface can send them straight into the
   // workspace they just made, rather than to a list they have to find it in.
   return { ok: true, message: "Client created.", id: data.id };
@@ -74,8 +81,7 @@ export async function updateClient(
   const { error } = await ctx.supabase.from("clients").update(patch).eq("id", clientId);
   if (error) return fail(error);
 
-  revalidatePath(`/marketing/clients/${clientId}`);
-  revalidatePath("/marketing");
+  refreshMarketing(clientId);
   return { ok: true, message: "Saved." };
 }
 
@@ -118,8 +124,7 @@ export async function createPost(
     });
   }
 
-  revalidatePath("/marketing");
-  revalidatePath(`/marketing/clients/${clientId}`);
+  refreshMarketing(clientId);
   return { ok: true, message: "Post added.", id: data.id };
 }
 
@@ -152,9 +157,7 @@ export async function advancePost(
     return fail("Someone else moved this one — refreshing.");
   }
 
-  revalidatePath("/marketing");
-  revalidatePath(`/marketing/posts/${postId}`);
-  revalidatePath(`/marketing/clients/${data.client_id}`);
+  refreshMarketing(data.client_id, postId);
   // No message: the card has already moved under the cursor.
   return { ok: true, message: "" };
 }
@@ -191,9 +194,7 @@ export async function updatePost(
   if (error) return fail(error);
   if (!data) return fail("That post no longer exists.");
 
-  revalidatePath("/marketing");
-  revalidatePath(`/marketing/posts/${postId}`);
-  revalidatePath(`/marketing/clients/${data.client_id}`);
+  refreshMarketing(data.client_id, postId);
   return { ok: true, message: "" };
 }
 
@@ -204,7 +205,7 @@ export async function deletePost(postId: string): Promise<ActionResult> {
   const { error } = await ctx.supabase.from("marketing_posts").delete().eq("id", postId);
   if (error) return fail(error);
 
-  revalidatePath("/marketing");
+  refreshMarketing();
   return { ok: true, message: "Post deleted." };
 }
 
@@ -253,8 +254,7 @@ export async function createCampaign(
   });
   if (error) return fail(error);
 
-  revalidatePath(`/marketing/clients/${clientId}`);
-  revalidatePath("/marketing");
+  refreshMarketing(clientId);
   return { ok: true, message: "Campaign created." };
 }
 
@@ -274,8 +274,7 @@ export async function setCampaignStatus(
     .maybeSingle();
   if (error) return fail(error);
 
-  if (data?.client_id) revalidatePath(`/marketing/clients/${data.client_id}`);
-  revalidatePath("/marketing");
+  refreshMarketing(data?.client_id);
   return { ok: true, message: "" };
 }
 
@@ -303,7 +302,7 @@ export async function saveCampaignRetro(
     .maybeSingle();
   if (error) return fail(error);
 
-  if (data?.client_id) revalidatePath(`/marketing/clients/${data.client_id}`);
+  refreshMarketing(data?.client_id);
   return { ok: true, message: "Retro saved." };
 }
 
@@ -317,7 +316,7 @@ export async function deleteCampaign(campaignId: string): Promise<ActionResult> 
     .eq("id", campaignId);
   if (error) return fail(error);
 
-  revalidatePath("/marketing");
+  refreshMarketing();
   return { ok: true, message: "Campaign deleted." };
 }
 
@@ -358,7 +357,7 @@ export async function logMarketingExpense(
   });
   if (error) return fail(error);
 
-  revalidatePath("/marketing");
+  refreshMarketing();
   // The row also lives on the Finance tab — same ledger, second lens.
   revalidatePath("/management/finance");
   return { ok: true, message: "Expense logged." };
@@ -387,8 +386,7 @@ export async function createMarketingLink(
   });
   if (error) return fail(error);
 
-  revalidatePath("/marketing");
-  if (clientId) revalidatePath(`/marketing/clients/${clientId}`);
+  refreshMarketing(clientId);
   return { ok: true, message: "Link added." };
 }
 
@@ -404,7 +402,6 @@ export async function deleteMarketingLink(linkId: string): Promise<ActionResult>
     .maybeSingle();
   if (error) return fail(error);
 
-  revalidatePath("/marketing");
-  if (data?.client_id) revalidatePath(`/marketing/clients/${data.client_id}`);
+  refreshMarketing(data?.client_id);
   return { ok: true, message: "Link removed." };
 }

@@ -8,8 +8,9 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { FxBadge, InvoiceStatusChip, Money } from "@/components/finance/shell";
 import { formatDateTR, formatBp } from "@/lib/fin/format";
 import type { FinInvoice, FinInvoicePayment, FinMilestone, FinTransaction } from "@/lib/fin/types";
-import { effectiveStatus, todayIst, tryAtInvoiceRate } from "@/components/finance/revenue/calc";
+import { effectiveStatus, tryAtInvoiceRate } from "@/components/finance/revenue/calc";
 import { InvoiceActions } from "@/components/finance/revenue/invoice-actions";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -75,7 +76,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
   const paidMinor = payments.reduce((s, p) => s + p.amount_minor, 0);
   const outstanding = inv.gross_minor - paidMinor;
-  const status = effectiveStatus(inv, paidMinor, todayIst());
+  const status = effectiveStatus(inv, paidMinor, todayInIstanbul());
   const kurNet = payments.reduce((s, p) => s + (p.kur_farki_try_minor ?? 0), 0);
   const isVoid = status === "void";
   const grossTry = inv.gross_try_minor ?? tryAtInvoiceRate(inv.gross_minor, inv);

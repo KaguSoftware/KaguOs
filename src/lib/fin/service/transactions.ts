@@ -15,7 +15,6 @@ import {
   dbFail,
   fail,
   insertStamp,
-  todayIstanbul,
   updateStamp,
   type Actor,
   type FinDb,
@@ -23,6 +22,7 @@ import {
   type WriteResult,
 } from "./common";
 import { getOrFetchRate } from "./fx";
+import { todayInIstanbul } from "@/lib/dates";
 
 export type FxFields = {
   fx_rate: string | null;
@@ -218,7 +218,7 @@ export async function reverseTransaction(
 
   const direction = tx.direction === "in" ? "out" : tx.direction === "out" ? "in" : "transfer";
   const row: Record<string, unknown> = {
-    occurred_on: v.occurred_on ?? todayIstanbul(),
+    occurred_on: v.occurred_on ?? todayInIstanbul(),
     direction,
     account_id: tx.direction === "transfer" ? tx.counter_account_id : tx.account_id,
     counter_account_id: tx.direction === "transfer" ? tx.account_id : null,

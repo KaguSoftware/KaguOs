@@ -12,6 +12,7 @@ import {
 } from "@/lib/form-data";
 import { financeWrite } from "@/lib/actions/guards";
 import { refresh } from "./shared";
+import { todayInIstanbul } from "@/lib/dates";
 
 /*
  * Invoice writes. Creating an invoice and recording a payment go through the
@@ -45,10 +46,10 @@ export async function createInvoice(
   formData: FormData
 ): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
 
   const raw = invoiceInput(formData);
-  if (!raw.issue_date) raw.issue_date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
+  if (!raw.issue_date) raw.issue_date = todayInIstanbul();
   if (raw.net_minor === undefined) return fail("Enter a net amount above zero.");
   if (raw.fx_rate_override && !raw.fx_override_reason) {
     return fail("A manual rate needs a reason (e.g. the rate agreed in the contract).");
@@ -138,7 +139,7 @@ export async function setOfficialNumber(
   officialNumber: string
 ): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const value = officialNumber.trim().slice(0, 60);
   const { error } = await ctx.supabase
     .from("fin_invoices")
@@ -151,7 +152,7 @@ export async function setOfficialNumber(
 
 export async function markInvoiceSent(invoiceId: string): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const { error } = await ctx.supabase
     .from("fin_invoices")
     .update({ status: "sent", source: "ui" })
@@ -164,7 +165,7 @@ export async function markInvoiceSent(invoiceId: string): Promise<ActionResult> 
 
 export async function voidInvoice(invoiceId: string, reason: string): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const why = reason.trim().slice(0, 500);
   if (!why) return fail("Give a reason for voiding this invoice.");
 
@@ -219,7 +220,7 @@ export async function recordPayment(
   formData: FormData
 ): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
 
   const invoiceId = text(formData, "invoice_id");
   const mode = text(formData, "mode") === "existing" ? "existing" : "new";
@@ -239,7 +240,7 @@ export async function recordPayment(
       new_transaction: {
         occurred_on:
           text(formData, "occurred_on") ||
-          new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date()),
+          todayInIstanbul(),
         direction: "in",
         account_id: account,
         amount_minor: amount,

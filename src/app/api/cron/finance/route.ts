@@ -2,7 +2,8 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { isWeekend } from "@/lib/fin/fx";
-import { fetchAndStoreTcmb, materializeRecurring, todayIstanbul } from "@/lib/fin/service";
+import { fetchAndStoreTcmb, materializeRecurring } from "@/lib/fin/service";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const today = todayIstanbul();
+  const today = todayInIstanbul();
   const status: Record<string, unknown> = { today };
   try {
     const db = createServiceClient();

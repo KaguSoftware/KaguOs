@@ -1,11 +1,6 @@
 import type { FinInvoice, FinInvoicePayment, InvoiceStatus } from "@/lib/fin/types";
 import { convertMinor } from "@/lib/fin/money";
 
-/** Today as YYYY-MM-DD in Istanbul, the company's calendar. */
-export function todayIst(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
-}
-
 /** Σ active allocations per invoice, in the invoice's currency. */
 export function paidByInvoice(payments: FinInvoicePayment[]): Map<string, number> {
   const out = new Map<string, number>();

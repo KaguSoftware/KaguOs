@@ -35,7 +35,7 @@ export type SettingsInput = z.input<typeof settingsSchema>;
 
 export async function saveSettings(input: SettingsInput): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const { error } = await ctx.supabase

@@ -20,6 +20,7 @@ import { useToast } from "@/components/ui/toast";
 import type { CaseSummary } from "@/components/testing/cases";
 import { useAttempt } from "@/components/testing/use-attempt";
 import type { DebugPriority, TestEnvironment } from "@/lib/types";
+import { measureImage } from "@/lib/measure-image";
 
 const PRIORITIES: { key: DebugPriority; label: string }[] = [
   { key: "low", label: "Low" },
@@ -29,22 +30,6 @@ const PRIORITIES: { key: DebugPriority; label: string }[] = [
 ];
 
 type Staged = { file: File; preview: string };
-
-function measure(file: File): Promise<{ width: number; height: number } | null> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new window.Image();
-    img.onload = () => {
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      resolve(null);
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  });
-}
 
 /**
  * "It doesn't work" → a debug task. Asks for the three things a developer
@@ -116,7 +101,7 @@ export function FailSheet({
     const supabase = createClient();
     const images: { path: string; width: number | null; height: number | null }[] = [];
     for (const { file } of staged) {
-      const size = await measure(file);
+      const size = await measureImage(file);
       const ext =
         (file.name.split(".").pop() ?? "png").toLowerCase().replace(/[^a-z0-9]/g, "") ||
         "png";

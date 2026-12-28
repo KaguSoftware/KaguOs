@@ -19,8 +19,8 @@ import { ClientsTable, type ClientRow } from "@/components/finance/revenue/profi
 import { Stat } from "@/components/finance/revenue/ui";
 import { ClientsOwePanel } from "@/components/finance/revenue/clients-owe";
 import { loadSchedules } from "@/components/finance/revenue/shares-data";
-import { todayIst } from "@/components/finance/revenue/calc";
 import { rowsOrThrow } from "@/lib/data/query";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Clients" };
 
@@ -102,7 +102,7 @@ export default async function ClientsPage() {
         <ClientsOwePanel
           plans={schedule.plans}
           rows={schedule.rows}
-          today={todayIst()}
+          today={todayInIstanbul()}
           projectName={new Map(kagu.map((k) => [k.id, k.name]))}
           clientOf={clientOf}
           finProjectOf={finProjectOf}

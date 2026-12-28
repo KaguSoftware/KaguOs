@@ -20,7 +20,7 @@ const categorySchema = z.object({
 
 export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const id = opt(fd, "id");
   const parsed = categorySchema.safeParse({
     name: text(fd, "name"),
@@ -66,7 +66,7 @@ export async function saveCategory(_prev: ActionResult, fd: FormData): Promise<A
 
 export async function setCategoryArchived(id: string, archived: boolean): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   if (!z.string().uuid().safeParse(id).success) return fail("Unknown category.");
   const { error } = await ctx.supabase
     .from("fin_categories")

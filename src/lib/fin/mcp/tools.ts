@@ -44,7 +44,6 @@ import {
   reverseTransaction,
   updateDealStage,
   updateRecurringRule,
-  todayIstanbul,
   type Actor,
   type FinDb,
   type RuleChangePlan,
@@ -53,6 +52,7 @@ import {
 import type { ApiScope, FinAccount, FinCategory, FinCounterparty, FinProject } from "../types";
 import { errorOut, toResult, type ToolOut } from "./format";
 import { RateLimiter } from "./limiter";
+import { todayInIstanbul } from "@/lib/dates";
 
 export type Principal = { userId: string; keyId: string; scopes: ApiScope[] };
 
@@ -132,7 +132,7 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
         try {
           const db = deps.getDb();
           if (!(await isMember(db, userId))) return toResult(errorOut("This key's owner is no longer a finance member."));
-          const out = await def.run(args, { db, actor: { userId, source: "mcp" }, today: deps.today?.() ?? todayIstanbul() });
+          const out = await def.run(args, { db, actor: { userId, source: "mcp" }, today: deps.today?.() ?? todayInIstanbul() });
           return toResult(out);
         } catch (e) {
           console.error(`[mcp] ${def.name}:`, e instanceof Error ? e.message : "failed");

@@ -5,8 +5,8 @@ import { allRowsOrThrow, rowsOrThrow, selectOrThrow } from "@/lib/data/query";
 import { CreatePage } from "@/components/ui/create";
 import { PayInvoiceForm } from "@/components/finance/revenue/pay-invoice-form";
 import { loadAccounts } from "@/components/finance/revenue/data";
-import { todayIst } from "@/components/finance/revenue/calc";
 import type { FinInvoice, FinTransaction } from "@/lib/fin/types";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Record payment" };
 
@@ -90,7 +90,7 @@ export default async function PayInvoicePage({ params }: { params: Promise<{ id:
           description,
           remainingMinor,
         }))}
-        today={todayIst()}
+        today={todayInIstanbul()}
       />
     </CreatePage>
   );
