@@ -12,7 +12,7 @@ import { financeWrite } from "@/lib/actions/guards";
  */
 export async function resolveReviewFlag(id: string, note: string): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const resolution = note.trim();
   if (!resolution) return fail("Say what you decided, so the record explains itself later.");
   if (resolution.length > 1000) return fail("Keep the note under 1,000 characters.");

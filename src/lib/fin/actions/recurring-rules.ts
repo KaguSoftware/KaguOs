@@ -3,11 +3,12 @@
 import { z } from "zod";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { addRecurringRuleSchema, currencyCode, dateString, uuid } from "@/lib/fin/schemas";
-import { addRecurringRule, reactivationPatch, todayIstanbul } from "@/lib/fin/service";
+import { addRecurringRule, reactivationPatch } from "@/lib/fin/service";
 import type { FinRecurringRule } from "@/lib/fin/types";
 import { firstIssue, intOr, minorOrNull, opt, text } from "@/lib/form-data";
 import { financeWrite } from "@/lib/actions/guards";
 import { refresh } from "./shared";
+import { todayInIstanbul } from "@/lib/dates";
 
 function ruleFields(fd: FormData) {
   const interval = text(fd, "interval") || "monthly";
@@ -125,7 +126,7 @@ export async function setRecurringActive(id: string, active: boolean): Promise<A
     const rule = data as FinRecurringRule | null;
     if (!rule) return fail("Unknown rule.");
     if (rule.active) return { ok: true, message: "This rule is already active." };
-    const reactivated = reactivationPatch(rule, todayIstanbul());
+    const reactivated = reactivationPatch(rule, todayInIstanbul());
     if (!reactivated) return fail("This rule's end date has passed. Clear or move it, save, then reactivate.");
     patch = reactivated;
   }

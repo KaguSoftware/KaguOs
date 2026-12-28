@@ -1,7 +1,7 @@
 import { AGING_BUCKETS } from "@/lib/fin/aging";
 import { accountantExportRows, decimalString, toCsv } from "@/lib/fin/reports";
 import { monthRange } from "@/lib/fin/readutil";
-import type { ReportData, ReportKey } from "@/components/finance/reports/data";
+import type { ReportData, ReportKey } from "@/lib/fin/read/reports";
 
 const d = decimalString;
 const BUCKET_LABEL: Record<string, string> = {

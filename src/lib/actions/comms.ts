@@ -7,6 +7,7 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import type { ContactKind, ContactStatus, InteractionKind } from "@/lib/types";
 import { sectionWrite } from "@/lib/actions/guards";
 import { oneOf, text, textOrNull } from "@/lib/form-data";
+import { cleanUrl } from "@/lib/clean-url";
 
 const KINDS: ContactKind[] = ["lead", "client"];
 const INTERACTION_KINDS: InteractionKind[] = [
@@ -129,8 +130,7 @@ export async function addContactLink(
   const label = str(formData.get("label"), 160);
   if (!label) return fail("A link needs a label.");
 
-  let url = str(formData.get("url"));
-  if (url && !/^https?:\/\//.test(url)) url = `https://${url}`;
+  const url = cleanUrl(str(formData.get("url")));
 
   const { error } = await ctx.supabase.from("contact_links").insert({
     contact_id: contactId,

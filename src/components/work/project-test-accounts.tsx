@@ -47,6 +47,7 @@ import type {
   ProjectTestAccountCategory,
   ProjectTestAccountImage,
 } from "@/lib/types";
+import { measureImage } from "@/lib/measure-image";
 
 /** Category name → its shared password, for the categories that have one. */
 type SharedPasswords = Record<string, string>;
@@ -785,23 +786,6 @@ function CopyLine({
 
 type ImageView = ProjectTestAccountImage & { url: string; thumbUrl: string };
 
-/** Natural size of a picked file, so a thumbnail can reserve its box. */
-function measure(file: File): Promise<{ width: number; height: number } | null> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new window.Image();
-    img.onload = () => {
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      resolve(null);
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  });
-}
-
 /**
  * Screenshots of the account list. Bytes go browser → private bucket directly
  * and a server action writes the row; the same flow as debug task images
@@ -895,7 +879,7 @@ function Screenshots({
         continue;
       }
 
-      const size = await measure(file);
+      const size = await measureImage(file);
       const ext = (file.name.split(".").pop() ?? "png")
         .toLowerCase()
         .replace(/[^a-z0-9]/g, "");

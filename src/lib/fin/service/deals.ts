@@ -7,7 +7,18 @@ import {
   type UpdateDealStageInput,
 } from "../schemas";
 import type { FinCounterparty, FinDeal } from "../types";
-import { dbFail, fail, insertStamp, likeEscape, todayIstanbul, updateStamp, type Actor, type FinDb, type WriteOptions, type WriteResult } from "./common";
+import {
+  dbFail,
+  fail,
+  insertStamp,
+  likeEscape,
+  updateStamp,
+  type Actor,
+  type FinDb,
+  type WriteOptions,
+  type WriteResult,
+} from "./common";
+import { todayInIstanbul } from "@/lib/dates";
 
 export async function createDeal(
   db: FinDb,
@@ -106,7 +117,7 @@ export async function updateDealStage(
         counterparty_id: deal.counterparty_id,
         contract_value_minor: deal.amount_minor,
         currency: deal.currency,
-        start_date: todayIstanbul(),
+        start_date: todayInIstanbul(),
         status: "active",
         billing_model: schedule.length > 0 ? "milestone" : "fixed",
         ...insertStamp(actor),

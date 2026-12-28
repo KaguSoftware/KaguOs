@@ -3,7 +3,7 @@ import { requireFinance } from "@/lib/fin/access";
 import { rowsOrThrow } from "@/lib/data/query";
 import { CreatePage } from "@/components/ui/create";
 import { ProjectForm } from "@/components/finance/revenue/project-form";
-import { loadCounterparties, loadSettings } from "@/components/finance/revenue/data";
+import { loadCounterparties, loadSettings } from "@/lib/fin/read/revenue";
 
 export const metadata: Metadata = { title: "New project" };
 

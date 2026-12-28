@@ -16,11 +16,12 @@ import {
   loadProjects,
   loadSettings,
   loadTaggedTransactions,
-} from "@/components/finance/revenue/data";
-import { effectiveStatus, paidByInvoice, todayIst } from "@/components/finance/revenue/calc";
+} from "@/lib/fin/read/revenue";
+import { effectiveStatus, paidByInvoice } from "@/lib/fin/invoice-status";
 import { ClientForm } from "@/components/finance/revenue/client-form";
 import { ArchiveButton } from "@/components/finance/revenue/archive-button";
 import { Stat } from "@/components/finance/revenue/ui";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -46,7 +47,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const profit = clientProfitability({ projects, counterparties, invoices, payments, transactions, categories }).find(
     (r) => r.counterpartyId === id
   );
-  const today = todayIst();
+  const today = todayInIstanbul();
   const paid = paidByInvoice(payments);
   const mineInvoices = invoices.filter((i) => i.counterparty_id === id).slice(0, 8);
   const mineProjects = projects.filter((p) => p.counterparty_id === id);

@@ -15,7 +15,7 @@ import {
   type ProjectProfitRow,
 } from "./reports";
 import { occurrencesBetween } from "./recurring";
-import { todayIstanbul, likeEscape, type FinDb } from "./service/common";
+import { likeEscape, type FinDb } from "./service/common";
 import { getOrFetchRate } from "./service/fx";
 import type {
   FinAccount,
@@ -33,6 +33,7 @@ import type {
   FinTaxReserveEntry,
   FinTransaction,
 } from "./types";
+import { todayInIstanbul } from "@/lib/dates";
 
 /**
  * Read helpers: fetch rows (paged past PostgREST's 1000-row cap) and hand them
@@ -63,7 +64,7 @@ export async function getSettings(db: FinDb): Promise<FinSettings | null> {
  * `asOf`, the latest on or before that date (today's where the cache has none).
  */
 export async function getLatestRates(db: FinDb, asOf?: string): Promise<Record<string, string>> {
-  const today = todayIstanbul();
+  const today = todayInIstanbul();
   if (asOf && asOf < today) {
     const [current, then] = await Promise.all([ratesBefore(db, today), ratesBefore(db, asOf)]);
     return { ...current, ...then };
@@ -114,7 +115,7 @@ export type Ledger = Awaited<ReturnType<typeof loadLedger>>;
 /** With `asOf`, only what had happened by the end of that date counts, and it replaces `today`. */
 export async function getOverviewData(
   db: FinDb,
-  today: string = todayIstanbul(),
+  today: string = todayInIstanbul(),
   asOf?: string
 ): Promise<OverviewData | { error: string }> {
   const ledger = await loadLedger(db, asOf);
@@ -211,7 +212,7 @@ export async function searchFinance(db: FinDb, text: string, limit = 8): Promise
 export type AgingData = AgingReport & { today: string; dsoDays: number | null; receivablesTryMinor: number };
 
 /** With `asOf`, invoices issued and payments made after that date are left out, and it replaces `today`. */
-export async function getAgingData(db: FinDb, now: string = todayIstanbul(), asOf?: string): Promise<AgingData> {
+export async function getAgingData(db: FinDb, now: string = todayInIstanbul(), asOf?: string): Promise<AgingData> {
   const today = asOf ?? now;
   const [allInvoices, allPayments, cps, rates, transactions] = await Promise.all([
     fetchAll<FinInvoice>(db, "fin_invoices"),
@@ -248,7 +249,7 @@ export type InvoiceListItem = FinInvoice & {
   overdue: boolean;
 };
 
-export async function listInvoices(db: FinDb, filters: InvoiceFilters = {}, today: string = todayIstanbul()): Promise<InvoiceListItem[]> {
+export async function listInvoices(db: FinDb, filters: InvoiceFilters = {}, today: string = todayInIstanbul()): Promise<InvoiceListItem[]> {
   const [invoices, payments, cps] = await Promise.all([
     fetchAll<FinInvoice>(db, "fin_invoices", (q) => {
       let r = q;
@@ -296,7 +297,7 @@ export async function getProjectProfitabilityData(
 export async function getForecastData(
   db: FinDb,
   months = 3,
-  today: string = todayIstanbul()
+  today: string = todayInIstanbul()
 ): Promise<{ months: ForecastMonth[]; startingCashTryMinor: number } | { error: string }> {
   const [ledger, deals] = await Promise.all([loadLedger(db), fetchAll<FinDeal>(db, "fin_deals")]);
   const overview = overviewOf(ledger, today);
@@ -326,7 +327,7 @@ export type UpcomingRecurring = {
 };
 
 /** Rule occurrences in [today, today+days], oldest first, plus pending (unconfirmed) rows. */
-export async function getUpcomingRecurring(db: FinDb, days = 30, today: string = todayIstanbul()) {
+export async function getUpcomingRecurring(db: FinDb, days = 30, today: string = todayInIstanbul()) {
   const to = isoAddDays(today, Math.min(Math.max(days, 1), 366));
   const [rules, rates, pending] = await Promise.all([
     fetchAll<FinRecurringRule>(db, "fin_recurring_rules", (q) => q.eq("active", true)),

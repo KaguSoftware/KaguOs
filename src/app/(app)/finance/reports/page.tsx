@@ -5,7 +5,7 @@ import { todayInIstanbul } from "@/lib/utils";
 import { formatBp } from "@/lib/fin/format";
 import { getSettings } from "@/lib/fin/queries";
 import { addMonths } from "@/lib/fin/readutil";
-import { isMonth, loadReportData, reportSummary, REPORT_KEYS, type ReportKey } from "@/components/finance/reports/data";
+import { isMonth, loadReportData, reportSummary, REPORT_KEYS, type ReportKey } from "@/lib/fin/read/reports";
 import { ReportsView } from "@/components/finance/reports/reports-view";
 
 export const metadata: Metadata = { title: "Reports" };

@@ -6,7 +6,7 @@ import { Dropdown } from "@/components/ui/dropdown";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Button } from "@/components/ui/button";
 import { INVOICE_STATUSES } from "@/lib/fin/types";
-import { STATUS_LABEL } from "./calc";
+import { STATUS_LABEL } from "@/lib/fin/invoice-status";
 
 /**
  * Filters live in the URL so a filtered list is shareable and survives a

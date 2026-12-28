@@ -16,7 +16,7 @@ export type ProjectIntake = {
   updated_at: string;
 };
 
-/** One scalar answer, keyed `"<card>.<field>"` against the catalogue in lib/intake.ts. */
+/** One scalar answer, keyed `"<card>.<field>"` against the catalogue in lib/intake. */
 export type ProjectIntakeAnswer = {
   project_id: string;
   key: string;

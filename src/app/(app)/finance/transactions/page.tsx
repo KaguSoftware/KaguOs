@@ -7,7 +7,7 @@ import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { Panel } from "@/components/ui/panel";
-import { loadRefData } from "@/components/finance/shell/ref-data";
+import { loadRefData } from "@/lib/fin/read/ref-data";
 import { TransactionFilters } from "@/components/finance/transactions/filters";
 import { TransactionRow, type TxLookup } from "@/components/finance/transactions/row";
 import type { FinTransaction } from "@/lib/fin/types";

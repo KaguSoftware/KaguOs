@@ -13,13 +13,14 @@ import {
   loadLatestRates,
   loadPayments,
   nameMap,
-} from "@/components/finance/revenue/data";
-import { effectiveStatus, kurByInvoice, paidByInvoice, todayIst } from "@/components/finance/revenue/calc";
+} from "@/lib/fin/read/revenue";
+import { effectiveStatus, kurByInvoice, paidByInvoice } from "@/lib/fin/invoice-status";
 import { AgingPanel } from "@/components/finance/revenue/aging-panel";
 import { KurFarkiPanel } from "@/components/finance/revenue/kur-farki-panel";
 import { InvoiceFilters } from "@/components/finance/revenue/invoice-filters";
 import { InvoiceTable, type InvoiceRow } from "@/components/finance/revenue/invoice-table";
 import { Stat } from "@/components/finance/revenue/ui";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Invoices" };
 
@@ -28,7 +29,7 @@ type Search = { status?: string; client?: string; from?: string; to?: string };
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const ctx = await requireFinance();
   const filters = await searchParams;
-  const today = todayIst();
+  const today = todayInIstanbul();
 
   const [invoices, payments, counterparties, rates] = await Promise.all([
     loadInvoices(ctx.supabase),

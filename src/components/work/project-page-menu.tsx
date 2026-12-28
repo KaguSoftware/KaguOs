@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { PROJECT_DELETE_MESSAGE } from "@/components/work/project-actions";
 import { useUrgentMark } from "@/components/assistant/mark-urgent-button";
 import { markUrgent, unmarkUrgent } from "@/lib/actions/assistant";
-import { deleteProject } from "@/lib/actions/work";
+import { deleteProject } from "@/lib/actions/work/projects";
 import { canShare, haptic, shareLink } from "@/lib/native-bridge";
 import { useAction } from "@/lib/use-action";
 

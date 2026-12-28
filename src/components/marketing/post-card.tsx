@@ -8,12 +8,12 @@ import { useAction } from "@/lib/use-action";
 import { useServerValue } from "@/lib/use-server-value";
 import { Badge } from "@/components/ui/badge";
 import {
-  cleanUrl,
   nextPostStatus,
   POST_ADVANCE_LABEL,
   POST_STATUS_LABELS,
   POST_STATUS_TONE,
 } from "@/lib/posts";
+import { cleanUrl } from "@/lib/clean-url";
 import { CHANNEL_OPTIONS, optionLabel } from "@/lib/options";
 import { cn, formatDate, todayInIstanbul } from "@/lib/utils";
 import type { MarketingPost, MembersMap } from "@/lib/types";

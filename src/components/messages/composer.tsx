@@ -30,6 +30,7 @@ import { haptic } from "@/lib/native-bridge";
 import { isTouchDevice, useIsTouch } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
 import type { MessageReplyRef, MessageTaskRef } from "@/lib/types";
+import { measureImage } from "@/lib/measure-image";
 
 export type Attachment = {
   file: File;
@@ -78,23 +79,6 @@ const CHIP_DISMISS =
 
 /** Only warn about the length limit once it is actually in reach. */
 const COUNTER_AT = MAX_MESSAGE_LEN * 0.9;
-
-/** Natural size of a picked file, so a thumbnail can reserve its box. */
-export function measure(file: File): Promise<{ width: number; height: number } | null> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new window.Image();
-    img.onload = () => {
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      resolve(null);
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  });
-}
 
 /**
  * The chat composer, owning its own draft and attachments.
@@ -316,7 +300,7 @@ export const Composer = forwardRef<
     // Enter sent the words without the screenshot just pasted beside them.
     setAttachments((prev) => [...prev, ...added]);
     for (const a of added)
-      void measure(a.file).then((size) => {
+      void measureImage(a.file).then((size) => {
         if (size)
           setAttachments((prev) =>
             prev.map((p) =>

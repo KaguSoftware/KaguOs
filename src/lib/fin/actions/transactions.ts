@@ -50,7 +50,7 @@ function checkRaw(input: RecordTransactionInput): string | null {
 
 export async function createTransaction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const input = inputFromForm(formData);
   const bad = checkRaw(input);
   if (bad) return fail(bad);
@@ -127,7 +127,7 @@ export async function reverseTransactionAction(input: {
   occurredOn?: string;
 }): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   if (!idSchema.safeParse(input.transactionId).success) return fail("Unknown transaction.");
   if (!input.reason.trim()) return fail("Give a reason for the reversal.");
   const res = await reverseTransaction(
@@ -147,7 +147,7 @@ export async function reverseTransactionAction(input: {
 
 export async function voidTransactionAction(transactionId: string): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   if (!idSchema.safeParse(transactionId).success) return fail("Unknown transaction.");
   const res = await voidTransaction(
     ctx.supabase,
@@ -181,7 +181,7 @@ export async function updateTransactionDetails(input: {
   fin_project_id: string;
 }): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const parsed = detailsSchema.safeParse({
     id: input.id,
     description: input.description.trim() || null,
@@ -217,7 +217,7 @@ export async function updateTransactionDetails(input: {
 /** Browser uploaded the file to the private `finance` bucket; this records where. */
 export async function setTransactionAttachment(id: string, path: string | null): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   if (!idSchema.safeParse(id).success) return fail("Unknown transaction.");
   if (path !== null && (path.length > 500 || path.includes(".."))) return fail("Bad file path.");
   const { error } = await ctx.supabase

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { ActionSheet } from "@/components/ui/sheet";
-import { setProjectStatus } from "@/lib/actions/work";
+import { setProjectStatus } from "@/lib/actions/work/projects";
 import { useAction } from "@/lib/use-action";
 import { usePopoverSide } from "@/lib/use-popover-side";
 import { useIsTouch } from "@/lib/use-touch";

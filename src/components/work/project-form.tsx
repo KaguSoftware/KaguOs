@@ -1,6 +1,6 @@
 "use client";
 
-import { updateProject } from "@/lib/actions/work";
+import { updateProject } from "@/lib/actions/work/projects";
 import type { ActionResult } from "@/lib/action-result";
 import { SubmitButton } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";

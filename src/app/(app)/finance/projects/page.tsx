@@ -11,7 +11,7 @@ import {
   loadPayments,
   loadProjects,
   loadTaggedTransactions,
-} from "@/components/finance/revenue/data";
+} from "@/lib/fin/read/revenue";
 import { ProjectsTable, type ProjectRow } from "@/components/finance/revenue/profit-tables";
 
 export const metadata: Metadata = { title: "Projects" };

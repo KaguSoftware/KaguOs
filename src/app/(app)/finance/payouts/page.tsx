@@ -8,8 +8,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Money } from "@/components/finance/shell";
 import { formatBp } from "@/lib/fin/format";
 import { payoutsByPerson } from "@/lib/fin/payouts";
-import { loadCategories, loadProjects, loadTaggedTransactions } from "@/components/finance/revenue/data";
-import { loadPartners, loadProjectPayouts, loadShares } from "@/components/finance/revenue/shares-data";
+import { loadCategories, loadProjects, loadTaggedTransactions } from "@/lib/fin/read/revenue";
+import { loadPartners, loadProjectPayouts, loadShares } from "@/lib/fin/read/shares";
 import { AddPayeeButton } from "@/components/finance/planning/add-payee";
 import { Stat } from "@/components/finance/revenue/ui";
 

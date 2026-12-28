@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createIdea } from "@/lib/actions/work";
+import { createIdea } from "@/lib/actions/work/ideas";
 import { CreateForm } from "@/components/ui/create";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
@@ -17,7 +17,7 @@ import { usePendingPush } from "@/components/shell/route-progress";
  * unchanged. WITH a project it's "suggest something for this project" — and
  * sector/type drop out, because those two describe the shape of a project that
  * would be created, and a suggestion inside an existing project never creates
- * one (see the auto-promote guard in actions/work.ts). Asking "what sector
+ * one (see the auto-promote guard in actions/work/ideas.ts). Asking "what sector
  * would this belong to?" about a button rename is a question with no answer.
  */
 export function NewIdeaForm({

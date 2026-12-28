@@ -19,7 +19,7 @@ export async function confirmPending(input: {
   occurredOn?: string;
 }): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const parsed = confirmInput.safeParse(input);
   if (!parsed.success) return fail("That amount or date isn't valid.");
   const res = await confirmRecurringItem(
@@ -39,7 +39,7 @@ export async function confirmPending(input: {
 
 export async function voidPending(transactionId: string): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   if (!z.string().uuid().safeParse(transactionId).success) return fail("Unknown item.");
   const res = await voidTransaction(
     ctx.supabase,

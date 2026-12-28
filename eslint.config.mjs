@@ -28,6 +28,10 @@ const eslintConfig = defineConfig([
           group: ["@/lib/supabase/service"],
           message: "The service key skips every access rule. Use it from a server action or src/lib/data.",
         }],
+        paths: [{
+          name: "server-only",
+          message: "Server reads live in src/lib (data/, or the feature's own folder), not next to the screen.",
+        }],
       }],
     },
   },

@@ -8,8 +8,8 @@ import {
   loadCounterparties,
   loadProjects,
   loadSettings,
-} from "@/components/finance/revenue/data";
-import { todayIst } from "@/components/finance/revenue/calc";
+} from "@/lib/fin/read/revenue";
+import { todayInIstanbul } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "New recurring rule" };
 
@@ -35,7 +35,7 @@ export default async function NewRecurringRulePage() {
         projects={projects}
         currencies={settings.enabled_currencies}
         defaultKdvBp={settings.default_kdv_bp}
-        today={todayIst()}
+        today={todayInIstanbul()}
       />
     </CreatePage>
   );

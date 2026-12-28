@@ -1,6 +1,7 @@
 # KaguOs — Handoff
 
-> Read this first when starting a fresh chat. Companions: PRODUCT.md · DESIGN.md.
+> Read this first when starting a fresh chat. Companions: PRODUCT.md · DESIGN.md ·
+> [docs/architecture.md](docs/architecture.md) (where code goes, and the shape of a server action).
 > (The old pointer here named a plan under `C:\Users\p.mansouri\...`, a user that no longer exists —
 > plans now live under `C:\Users\MnS\.claude\plans\`.)
 

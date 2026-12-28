@@ -12,7 +12,7 @@
  * shows a dictionary value rather than a code the client has to map. And the
  * /login copy — the one screen a client meets before the portal shell exists.
  *
- * NOT here: the questions. Those live in `lib/intake.ts` as pack data, already
+ * NOT here: the questions. Those live in `lib/intake` as pack data, already
  * carrying their own `labelAr` / `hintAr` / `titleAr` beside each English
  * string, and they differ per pack. `pick()` from `lib/locale.ts` chooses
  * between those two halves at render time. Copying them into a dictionary would
@@ -289,7 +289,7 @@ const en = {
   installmentNext: "Next",
 
   /* ── finance: status vocabulary ────────────────────────────────────────── */
-  /* The same states the `*_LABELS` records in lib/types.ts spell out for the
+  /* The same states the `*_LABELS` records in lib/types spell out for the
      team, said again here because the portal is the one surface that needs
      them in two languages. The mappers at the foot of this file join the two,
      so no page writes the switch a third time. */
@@ -984,7 +984,7 @@ export function dict(locale: Locale): Dict {
 /**
  * A milestone's state, in the reader's language.
  *
- * `MILESTONE_STATUS_LABELS` in lib/types.ts is the team's English vocabulary
+ * `MILESTONE_STATUS_LABELS` in lib/types is the team's English vocabulary
  * and stays that way — it is what the board, the editor and every `(app)` page
  * use. The portal is the one surface that also speaks Arabic, so it maps the
  * same four states onto its own dictionary here rather than each page writing
@@ -1007,7 +1007,7 @@ export function milestoneStatusLabel(t: Dict, status: MilestoneStatus): string {
  * An invoice's state, in the reader's language.
  *
  * Same arrangement as the milestones above: `INVOICE_STATUS_LABELS` in
- * lib/types.ts is the team's English vocabulary and stays that way, and the
+ * lib/types is the team's English vocabulary and stays that way, and the
  * portal maps the same union onto its own dictionary here so no page writes
  * the switch twice.
  *
@@ -1036,7 +1036,7 @@ export function invoiceStatusLabel(
 /**
  * A scheduled payment's state, in the reader's language.
  *
- * `INSTALLMENT_STATUS_LABELS` in lib/types.ts stays the team's English; this
+ * `INSTALLMENT_STATUS_LABELS` in lib/types stays the team's English; this
  * maps the same four states onto the portal's dictionary so no page repeats
  * the switch. The fifth pill a client can see — "Past its date" — is not one
  * of these states but a `scheduled` row whose date has passed, so the caller
@@ -1061,7 +1061,7 @@ export function installmentStatusLabel(
 /**
  * The unit a recurring plan is quoted in, in the reader's language.
  *
- * `PAYMENT_CADENCE_PER` in lib/types.ts is the team's English ("month", for
+ * `PAYMENT_CADENCE_PER` in lib/types is the team's English ("month", for
  * "$1,200 / month") and stays that way; this maps the same union onto the
  * portal's dictionary. Arabic says the rate as an adverb rather than a
  * fraction, which is why `planRecurringHeadline` drops the slash on that side.
@@ -1082,7 +1082,7 @@ export function cadencePerLabel(t: Dict, cadence: PaymentCadence): string {
 /**
  * What kind of payment plan this is, in the reader's language.
  *
- * `PAYMENT_PLAN_KIND_LABELS` in lib/types.ts is the team's English and stays
+ * `PAYMENT_PLAN_KIND_LABELS` in lib/types is the team's English and stays
  * that way, but it is the admin's fuller wording ("Fixed instalments",
  * "Recurring / retainer"). The portal already said the short form in its own
  * hand-written ternary; this keeps those exact words and adds the `custom`
@@ -1102,7 +1102,7 @@ export function planKindLabel(t: Dict, kind: PaymentPlanKind): string {
 /**
  * What kind of thing a link points at, in the reader's language.
  *
- * `PROJECT_LINK_KIND_LABELS` in lib/types.ts stays the team's English — it is
+ * `PROJECT_LINK_KIND_LABELS` in lib/types stays the team's English — it is
  * what the create form and the client-view editor use. Same arrangement as the
  * four above: the portal maps the union onto its own dictionary here so no page
  * writes the switch a second time and gets one branch wrong.

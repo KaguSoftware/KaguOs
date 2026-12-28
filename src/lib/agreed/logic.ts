@@ -1,4 +1,4 @@
-import { addDays, formatDate } from "@/lib/utils";
+import { addDays, formatDate, todayInIstanbul } from "@/lib/utils";
 import type {
   TeamDecision,
   TeamItem,
@@ -93,7 +93,7 @@ export function pollTally(poll: TeamPoll) {
 export function weeklyFor(personId: string, items: TeamItem[], since: string, today: string) {
   const mine = items.filter((i) => i.owner_id === personId);
   const doneDay = (i: TeamItem) =>
-    i.done_at ? new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(i.done_at)) : null;
+    i.done_at ? todayInIstanbul(new Date(i.done_at)) : null;
   const promised = mine
     .filter((i) => {
       const done = doneDay(i);

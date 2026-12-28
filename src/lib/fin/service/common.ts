@@ -41,16 +41,6 @@ export function updateStamp(actor: Actor) {
   return { updated_by: actor.userId, source: actor.source };
 }
 
-/** Today's calendar date in Istanbul (the business timezone), YYYY-MM-DD. */
-export function todayIstanbul(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Istanbul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
-
 /** Escape `%`, `_` and `\` so user text is matched literally inside ilike. */
 export function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);

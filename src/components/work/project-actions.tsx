@@ -1,6 +1,6 @@
 "use client";
 
-import { deleteProject } from "@/lib/actions/work";
+import { deleteProject } from "@/lib/actions/work/projects";
 import { ConfirmButton } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
 

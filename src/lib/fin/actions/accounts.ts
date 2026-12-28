@@ -21,7 +21,7 @@ const accountSchema = z.object({
 
 export async function saveAccount(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   const id = opt(fd, "id");
   const rawOpening = text(fd, "opening_balance_minor");
   const parsed = accountSchema.safeParse({
@@ -59,7 +59,7 @@ export async function saveAccount(_prev: ActionResult, fd: FormData): Promise<Ac
 
 export async function setAccountArchived(id: string, archived: boolean): Promise<ActionResult> {
   const { stop, ctx } = await financeWrite();
-  if (stop || !ctx) return stop;
+  if (stop) return stop;
   if (!z.string().uuid().safeParse(id).success) return fail("Unknown account.");
   const { error } = await ctx.supabase
     .from("fin_accounts")

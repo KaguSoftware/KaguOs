@@ -7,6 +7,7 @@ import { addDays, todayInIstanbul } from "@/lib/utils";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { sectionAdmin } from "@/lib/actions/guards";
 import { text } from "@/lib/form-data";
+import { cleanUrl } from "@/lib/clean-url";
 
 function normalizeSprintFields(raw: {
   title?: string | null;
@@ -85,15 +86,11 @@ export async function createSprintFull(draft: SprintDraft): Promise<SprintResult
     user_id,
   }));
   const resourceRows = draft.linkResources
-    .map((r) => {
-      let url = r.url.trim();
-      if (url && !/^https?:\/\//.test(url)) url = `https://${url}`;
-      return {
-        sprint_id: sprint.id,
-        title: r.title.trim().slice(0, 200) || "Untitled resource",
-        url: url || null,
-      };
-    })
+    .map((r) => ({
+      sprint_id: sprint.id,
+      title: r.title.trim().slice(0, 200) || "Untitled resource",
+      url: cleanUrl(r.url),
+    }))
     .filter((r) => r.url || r.title !== "Untitled resource");
 
   // One wave for everything the sprint contains.
