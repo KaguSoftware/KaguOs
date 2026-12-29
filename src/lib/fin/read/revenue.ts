@@ -39,7 +39,7 @@ export async function loadLatestRates(db: Db): Promise<Record<string, string>> {
     "fin_fx_rates"
   );
   const out: Record<string, string> = {};
-  for (const r of rows as { currency: string; forex_buying: string }[]) {
+  for (const r of rows) {
     if (!(r.currency in out)) out[r.currency] = String(r.forex_buying);
   }
   return out;

@@ -7,6 +7,8 @@ import { PageHeader, NavAction } from "@/components/shell/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
+import { ExportButton } from "@/components/ui/export-button";
+import { decimalString } from "@/lib/fin/reports";
 import { Money, StatusChip } from "@/components/finance/shell";
 import { classifyPosted, txTry } from "@/lib/fin/readutil";
 import { convertMinor } from "@/lib/fin/money";
@@ -215,15 +217,33 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                 : "Grouped by what they're for"
             }
             action={
-              inactiveCount > 0 ? (
-                <Link
-                  href={inactiveHref(!showInactive)}
-                  scroll={false}
-                  className="text-[calc(13px*var(--text-scale,1))] text-muted underline-offset-2 hover:text-ink hover:underline"
-                >
-                  {showInactive ? "Hide stopped" : `Show ${inactiveCount} stopped`}
-                </Link>
-              ) : undefined
+              <div className="flex items-center gap-3">
+                {inactiveCount > 0 && (
+                  <Link
+                    href={inactiveHref(!showInactive)}
+                    scroll={false}
+                    className="text-[calc(13px*var(--text-scale,1))] text-muted underline-offset-2 hover:text-ink hover:underline"
+                  >
+                    {showInactive ? "Hide stopped" : `Show ${inactiveCount} stopped`}
+                  </Link>
+                )}
+                {rules.length > 0 && (
+                  <ExportButton
+                    filename="kagu-recurring.csv"
+                    columns={["Description", "Direction", "Amount", "Currency", "Every", "Next", "Category", "Active"]}
+                    rows={rules.map((r) => [
+                      r.description,
+                      r.direction,
+                      decimalString(r.amount_minor),
+                      r.currency,
+                      r.interval === "custom" ? `${r.interval_months} months` : r.interval,
+                      r.active ? r.next_date : "",
+                      (r.category_id && catName.get(r.category_id)) || "",
+                      r.active ? "yes" : "no",
+                    ])}
+                  />
+                )}
+              </div>
             }
           />
           {sorted.length > 0 && (

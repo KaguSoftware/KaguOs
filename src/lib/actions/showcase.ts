@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient as createIsolatedClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database.types";
 import { getSessionContext, isReviewAccount } from "@/lib/data/session";
 import { createServiceClient } from "@/lib/supabase/service";
 import { fail, type ActionResult } from "@/lib/action-result";
@@ -36,7 +37,7 @@ export async function exitShowcase(password: string): Promise<ActionResult> {
 
   // Verify the password with an ISOLATED client (no cookie persistence) so the
   // sign-in check never touches the real session tokens.
-  const verifier = createIsolatedClient(
+  const verifier = createIsolatedClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     { auth: { persistSession: false, autoRefreshToken: false } }

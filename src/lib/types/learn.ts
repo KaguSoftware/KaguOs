@@ -1,63 +1,34 @@
-export type SprintJoinMode = "assigned" | "open";
+import type { Row } from "@/lib/db-row";
 
-export type Sprint = {
-  id: string;
-  title: string;
-  description: string | null;
-  /** Sits under the title on a full program; null on an ordinary sprint. */
-  tagline: string | null;
-  /** The sign-off at the foot of the run. */
-  outro: string | null;
-  starts_on: string;
-  ends_on: string;
-  join_mode: SprintJoinMode;
-  created_by: string | null;
-  created_at: string;
-};
+export type SprintJoinMode = Sprint["join_mode"];
 
-export type SprintStageKind = "stage" | "capstone";
+/**
+ * Columns:
+ * tagline: Sits under the title on a full program; null on an ordinary sprint.
+ * outro: The sign-off at the foot of the run.
+ */
+export type Sprint = Row<"sprints">;
 
-/** An ordered leg of a sprint: its own goals, ending in a proof. */
-export type SprintStage = {
-  id: string;
-  sprint_id: string;
-  title: string;
-  summary: string | null;
-  /** The paragraphs behind `summary`, shown once the stage is open. */
-  detail: string | null;
-  /** The gate in one line — what the milestone list and the closed card show. */
-  proof: string | null;
-  /** The same gate at length: what to actually do, read before you do it. */
-  proof_brief: string | null;
-  /** What to hand in, in the imperative. Sits above the hand-in box. */
-  proof_submit: string | null;
-  kind: SprintStageKind;
-  day_from: number | null;
-  day_to: number | null;
-  hours_low: number | null;
-  hours_high: number | null;
-  sort_order: number;
-  created_at: string;
-};
+export type SprintStageKind = SprintStage["kind"];
+
+/** An ordered leg of a sprint: its own goals, ending in a proof.  *
+ * Columns:
+ * detail: The paragraphs behind `summary`, shown once the stage is open.
+ * proof: The gate in one line — what the milestone list and the closed card show.
+ * proof_brief: The same gate at length: what to actually do, read before you do it.
+ * proof_submit: What to hand in, in the imperative. Sits above the hand-in box.
+ */
+export type SprintStage = Row<"sprint_stages">;
 
 /** What the resource IS, which decides its mark and its verb. */
-export type SprintResourceKind = "link" | "video" | "read";
+export type SprintResourceKind = SprintResource["kind"];
 
-export type SprintResource = {
-  id: string;
-  sprint_id: string;
-  stage_id: string | null;
-  /** Non-null = this teaches exactly that goal, and renders numbered under it. */
-  goal_id: string | null;
-  title: string;
-  url: string | null;
-  file_path: string | null;
-  kind: SprintResourceKind;
-  /** Who made it — "IBM Technology", "freeCodeCamp · § goal". */
-  source: string | null;
-  sort_order: number;
-  created_at: string;
-};
+/**
+ * Columns:
+ * goal_id: Non-null = this teaches exactly that goal, and renders numbered under it.
+ * source: Who made it — "IBM Technology", "freeCodeCamp · § goal".
+ */
+export type SprintResource = Row<"sprint_resources">;
 
 /**
  * A program's prose blocks — everything it carries that isn't a goal.
@@ -66,41 +37,22 @@ export type SprintResource = {
  *   session — one block of the daily session: label "Review", minutes 15.
  *   build   — a line of the capstone timeline: label "D12", body what to do.
  */
-export type SprintPracticeKind = "rule" | "session" | "build";
+export type SprintPracticeKind = SprintPractice["kind"];
 
-export type SprintPractice = {
-  id: string;
-  sprint_id: string;
-  kind: SprintPracticeKind;
-  label: string;
-  title: string | null;
-  body: string | null;
-  /** Only read for 'session' — it drives the proportional day meter. */
-  minutes: number | null;
-  sort_order: number;
-  created_at: string;
-};
+/**
+ * Columns:
+ * minutes: Only read for 'session' — it drives the proportional day meter.
+ */
+export type SprintPractice = Row<"sprint_practices">;
 
-export type SprintGoal = {
-  id: string;
-  sprint_id: string;
-  stage_id: string | null;
-  title: string;
-  /** The sentence under the line that says what the line means. */
-  detail: string | null;
-  is_proof: boolean;
-  sort_order: number;
-  created_at: string;
-};
+/**
+ * Columns:
+ * detail: The sentence under the line that says what the line means.
+ */
+export type SprintGoal = Row<"sprint_goals">;
 
 /** One condition a hand-in has to meet. Read down before you send it. */
-export type SprintProofCriterion = {
-  id: string;
-  stage_id: string;
-  body: string;
-  sort_order: number;
-  created_at: string;
-};
+export type SprintProofCriterion = Row<"sprint_proof_criteria">;
 
 /**
  * Where a hand-in stands:
@@ -111,42 +63,17 @@ export type SprintProofCriterion = {
  *
  * None of these gate the stage: handing in clears it, review annotates it.
  */
-export type ProofStatus = "submitted" | "accepted" | "changes_requested";
+export type ProofStatus = SprintProofSubmission["status"];
 
-/** One person's proof for one stage: some text, a file, or both. */
-export type SprintProofSubmission = {
-  id: string;
-  stage_id: string;
-  sprint_id: string;
-  user_id: string;
-  body: string | null;
-  /** Path inside the private `learn` bucket. */
-  file_path: string | null;
-  /** What the person called the file, for the link's label. */
-  file_name: string | null;
-  status: ProofStatus;
-  reviewed_by: string | null;
-  reviewed_at: string | null;
-  review_note: string | null;
-  created_at: string;
-  updated_at: string;
-};
+/** One person's proof for one stage: some text, a file, or both.  *
+ * Columns:
+ * file_path: Path inside the private `learn` bucket.
+ * file_name: What the person called the file, for the link's label.
+ */
+export type SprintProofSubmission = Row<"sprint_proof_submissions">;
 
-export type QuestionAudience = "everyone" | "admins";
+export type QuestionAudience = SprintQuestion["audience"];
 
-export type SprintQuestion = {
-  id: string;
-  sprint_id: string;
-  created_by: string | null;
-  body: string;
-  audience: QuestionAudience;
-  created_at: string;
-};
+export type SprintQuestion = Row<"sprint_questions">;
 
-export type SprintQuestionReply = {
-  id: string;
-  question_id: string;
-  created_by: string | null;
-  body: string;
-  created_at: string;
-};
+export type SprintQuestionReply = Row<"sprint_question_replies">;

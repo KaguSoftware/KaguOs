@@ -12,6 +12,7 @@
     "check:principals": "tsx scripts/check-principals.ts",
     "seed:learn": "tsx scripts/seed-learn-levels.ts",
     "review:account": "tsx scripts/create-review-account.ts",
+    "db:types": "bash scripts/test-database.sh --types",
     "test": "vitest run",
     "test:db": "bash scripts/test-database.sh",
     "test:assistant-db": "bash scripts/test-assistant-db.sh",

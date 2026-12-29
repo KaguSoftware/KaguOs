@@ -1,3 +1,5 @@
+import type { Row } from "@/lib/db-row";
+
 
 export const SECTIONS = [
   "work",
@@ -35,18 +37,7 @@ export const SECTION_LABELS: Record<Section, string> = {
  * pre-fills an emoji + label + a sensible call default, all overridable. There
  * is no separate "custom" kind anymore — every status is emoji + optional text.
  */
-export type StatusKind =
-  | "none"
-  | "working"
-  | "focus"
-  | "meeting"
-  | "break"
-  | "eating"
-  | "away"
-  | "chilling"
-  | "sleeping"
-  | "off"
-  | "custom";
+export type StatusKind = Profile["status_kind"];
 
 export const STATUS_KINDS: StatusKind[] = [
   "none",
@@ -102,7 +93,7 @@ export const STATUS_PRESETS: Record<StatusKind, StatusPreset> = {
  * cannot hold a section, enforced as a check constraint AND inside the four
  * gate functions, so neither one alone can be undone by accident.
  */
-export type ProfileKind = "member" | "client";
+export type ProfileKind = Profile["kind"];
 
 export const PROFILE_KINDS: ProfileKind[] = ["member", "client"];
 
@@ -111,29 +102,17 @@ export const PROFILE_KIND_LABELS: Record<ProfileKind, string> = {
   client: "Client",
 };
 
-export type Profile = {
-  id: string;
-  email: string;
-  full_name: string | null;
-  /** Member or client. Defaults to 'member' so an older row reads as a colleague. */
-  kind: ProfileKind;
-  is_admin: boolean;
-  color: string | null;
-  showcase_mode: boolean;
-  /** When this user was last active (throttled to ~5 min). Null = never seen. */
-  last_seen_at: string | null;
-  /** Self-set presence status (team widget). */
-  status_kind: StatusKind;
-  /** Emoji shown on the avatar badge — preset-seeded or user-picked. Null = none. */
-  status_emoji: string | null;
-  /** Optional free-text note, allowed alongside any status kind. */
-  status_text: string | null;
-  /** "I'm reachable for a quick call right now." */
-  available_to_call: boolean;
-  /** Optional expiry on the status — "on a break till 15:00". Null = open-ended. */
-  status_until: string | null;
-  created_at: string;
-};
+/**
+ * Columns:
+ * kind: Member or client. Defaults to 'member' so an older row reads as a colleague.
+ * last_seen_at: When this user was last active (throttled to ~5 min). Null = never seen.
+ * status_kind: Self-set presence status (team widget).
+ * status_emoji: Emoji shown on the avatar badge — preset-seeded or user-picked. Null = none.
+ * status_text: Optional free-text note, allowed alongside any status kind.
+ * available_to_call: "I'm reachable for a quick call right now."
+ * status_until: Optional expiry on the status — "on a break till 15:00". Null = open-ended.
+ */
+export type Profile = Row<"profiles">;
 
 /** One teammate as the presence panel needs them (sidebar + team list). */
 export type PresencePerson = {

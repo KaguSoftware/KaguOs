@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { requireFinance } from "@/lib/fin/access";
 import { rowsOrThrow } from "@/lib/data/query";
 import { PageHeader, NavAction } from "@/components/shell/page-header";
-import { ContractsPanel } from "@/components/management/panels";
+import { ContractsPanel } from "@/components/management/contracts-panel";
 import type { Contract } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Contracts" };

@@ -97,6 +97,29 @@ function GroupSkeleton({ rows, offset }: { rows: number; offset: number }) {
   );
 }
 
+/** How far the project is: the count line and the status bar. */
+export function ProgressSkeleton() {
+  return (
+    <div aria-hidden className="rounded-lg border border-line bg-surface px-4 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <SkeletonLine className="text-sm" width="w-32" />
+        <SkeletonLine className="text-[calc(12px*var(--text-scale,1))]" width="w-40" />
+      </div>
+      <SkeletonBlock className="mt-2 h-1.5 w-full rounded-full" />
+    </div>
+  );
+}
+
+/** The checks themselves. The board draws this too, while a project loads. */
+export function ChecksSkeleton() {
+  return (
+    <div aria-hidden className="space-y-4">
+      <GroupSkeleton rows={4} offset={0} />
+      <GroupSkeleton rows={3} offset={4} />
+    </div>
+  );
+}
+
 /** app/(app)/testing/page.tsx */
 function TestingSkeleton() {
   return (
@@ -113,13 +136,7 @@ function TestingSkeleton() {
         </div>
 
         {/* Where the project stands: the count line and the status bar. */}
-        <div className="rounded-lg border border-line bg-surface px-4 py-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <SkeletonLine className="text-sm" width="w-32" />
-            <SkeletonLine className="text-[calc(12px*var(--text-scale,1))]" width="w-40" />
-          </div>
-          <SkeletonBlock className="mt-2 h-1.5 w-full rounded-full" />
-        </div>
+        <ProgressSkeleton />
 
         {/* The toolbar: status filters (desktop), search, Filter (phone). */}
         <div className="flex flex-wrap items-center gap-2">
@@ -147,10 +164,7 @@ function TestingSkeleton() {
           </span>
         </div>
 
-        <div className="space-y-4">
-          <GroupSkeleton rows={4} offset={0} />
-          <GroupSkeleton rows={3} offset={4} />
-        </div>
+        <ChecksSkeleton />
       </div>
     </ScreenSkeleton>
   );

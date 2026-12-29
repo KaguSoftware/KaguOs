@@ -1,4 +1,4 @@
-import { type Currency } from "@/lib/types/management";
+import type { Row } from "@/lib/db-row";
 
 /* ── Marketing: the agency arm ──────────────────────────────────────────────
  *
@@ -10,104 +10,53 @@ import { type Currency } from "@/lib/types/management";
  * budget and what went out.
  */
 
-export type ClientStatus = "active" | "paused" | "ended";
+export type ClientStatus = Client["status"];
 
 /**
  * How Kagu is paid. All three are live options and the answer is deliberately
  * undecided (see MARKETING.md D4) — the storage does not wait for the business
  * model, so deciding it later costs nothing.
  */
-export type EngagementKind = "retainer" | "project" | "ad_fee";
+export type EngagementKind = Client["engagement_kind"];
 
 /** Whose ad account is charged. 'client' today, always; see 0062. */
-export type AdAccountOwner = "client" | "kagu";
+export type AdAccountOwner = Client["ad_account_owner"];
 
-export type Client = {
-  id: string;
-  name: string;
-  status: ClientStatus;
-  currency: Currency;
-  engagement_kind: EngagementKind;
-  /** Videos owed per month on a retainer. Null for project work. */
-  monthly_deliverables: number | null;
-  ad_account_owner: AdAccountOwner;
-  brand_notes: string | null;
-  is_demo: boolean;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+/**
+ * Columns:
+ * monthly_deliverables: Videos owed per month on a retainer. Null for project work.
+ */
+export type Client = Row<"clients">;
 
 /**
  * A post's life, in order: an idea, being made, dated and queued, out. The
  * transitions live in lib/posts.ts so the ladder is defined once.
  */
-export type PostStatus = "idea" | "making" | "scheduled" | "posted";
+export type PostStatus = MarketingPost["status"];
 
-/** One thing that goes out for a client (0068, second pass). */
-export type MarketingPost = {
-  id: string;
-  client_id: string;
-  campaign_id: string | null;
-  title: string;
-  channel: string;
-  status: PostStatus;
-  publish_on: string | null;
-  /** The live link once it's out. */
-  url: string | null;
-  owner_id: string | null;
-  notes: string | null;
-  is_demo: boolean;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+/** One thing that goes out for a client (0068, second pass).  *
+ * Columns:
+ * url: The live link once it's out.
+ */
+export type MarketingPost = Row<"marketing_posts">;
 
-export type CampaignStatus = "idea" | "planned" | "running" | "done";
+export type CampaignStatus = MarketingCampaign["status"];
 
-export type AdPlatform = "meta" | "tiktok" | "google" | "other";
+export type AdPlatform = NonNullable<MarketingCampaign["platform"]>;
 
-export type GoalMetric = "reach" | "leads" | "sales" | "followers";
+export type GoalMetric = NonNullable<MarketingCampaign["goal_metric"]>;
 
-export type MarketingCampaign = {
-  id: string;
-  /** Null only on rows predating 0063; those can hold no creatives. */
-  client_id: string | null;
-  name: string;
-  channel: string;
-  /** Where the money goes, as opposed to `channel` (where the content goes). */
-  platform: AdPlatform | null;
-  status: CampaignStatus;
-  starts_on: string | null;
-  ends_on: string | null;
-  budget: number | null;
-  goal_metric: GoalMetric | null;
-  goal_target: number | null;
-  /** What actually went out, from the ad import. Never typed by hand. */
-  spend_actual: number;
-  currency: Currency;
-  url: string | null;
-  notes: string | null;
-  /** The two fields that make a finished campaign teach something. */
-  retro_worked: string | null;
-  retro_avoid: string | null;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+/**
+ * Columns:
+ * client_id: Null only on rows predating 0063; those can hold no creatives.
+ * platform: Where the money goes, as opposed to `channel` (where the content goes).
+ * spend_actual: What actually went out, from the ad import. Never typed by hand.
+ * retro_worked: The two fields that make a finished campaign teach something.
+ */
+export type MarketingCampaign = Row<"marketing_campaigns">;
 
 /**
  * A shelf link — the Drive folder, the brand kit (0070). `client_id` carries
  * the scope: null = the team's own shelf, set = that client's shelf.
  */
-export type MarketingLink = {
-  id: string;
-  client_id: string | null;
-  title: string;
-  url: string;
-  note: string | null;
-  sort: number;
-  is_demo: boolean;
-  created_by: string | null;
-  created_at: string;
-};
+export type MarketingLink = Row<"marketing_links">;

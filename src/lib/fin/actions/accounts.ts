@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { currencyCode, dateString } from "@/lib/fin/schemas";
-import { ACCOUNT_KINDS } from "@/lib/fin/types";
+import { ACCOUNT_KINDS, type AccountKind } from "@/lib/fin/types";
 import { refresh } from "./shared";
 import { firstIssue, opt, text } from "@/lib/form-data";
 import { financeWrite } from "@/lib/actions/guards";
@@ -12,7 +12,7 @@ import { financeWrite } from "@/lib/actions/guards";
 
 const accountSchema = z.object({
   name: z.string().trim().min(1, "Give the account a name.").max(120),
-  kind: z.enum(ACCOUNT_KINDS as [string, ...string[]]),
+  kind: z.enum(ACCOUNT_KINDS as [AccountKind, ...AccountKind[]]),
   currency: currencyCode,
   opening_balance_minor: z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
   opening_date: dateString.nullable(),

@@ -7,6 +7,8 @@ import { NavAction, PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { Panel } from "@/components/ui/panel";
+import { filteredTransactions, parseTransactionFilters } from "@/lib/fin/read/transaction-filters";
+import { ExportCsvButton } from "@/components/finance/reports/export-button";
 import { loadRefData } from "@/lib/fin/read/ref-data";
 import { TransactionFilters } from "@/components/finance/transactions/filters";
 import { TransactionRow, type TxLookup } from "@/components/finance/transactions/row";
@@ -15,8 +17,6 @@ import type { FinTransaction } from "@/lib/fin/types";
 export const metadata: Metadata = { title: "Transactions" };
 
 const PAGE = 50;
-const UUID = /^[0-9a-f-]{36}$/i;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -26,24 +26,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const sp = await searchParams;
   const page = Math.max(1, Number(one(sp.page)) || 1);
 
-  const from = DATE.test(one(sp.from)) ? one(sp.from) : "";
-  const to = DATE.test(one(sp.to)) ? one(sp.to) : "";
-  const account = UUID.test(one(sp.account)) ? one(sp.account) : "";
-  const category = UUID.test(one(sp.category)) ? one(sp.category) : "";
-  const counterparty = UUID.test(one(sp.counterparty)) ? one(sp.counterparty) : "";
-  const project = UUID.test(one(sp.project)) ? one(sp.project) : "";
-  const currency = /^[A-Z]{3}$/.test(one(sp.currency)) ? one(sp.currency) : "";
-  const status = ["posted", "pending", "void"].includes(one(sp.status)) ? one(sp.status) : "";
-
-  let query = ctx.supabase.from("fin_transactions").select("*", { count: "exact" });
-  if (from) query = query.gte("occurred_on", from);
-  if (to) query = query.lte("occurred_on", to);
-  if (account) query = query.or(`account_id.eq.${account},counter_account_id.eq.${account}`);
-  if (category) query = query.eq("category_id", category);
-  if (counterparty) query = query.eq("counterparty_id", counterparty);
-  if (project) query = query.eq("fin_project_id", project);
-  if (currency) query = query.eq("currency", currency);
-  query = status ? query.eq("status", status) : query.neq("status", "void");
+  const filters = parseTransactionFilters((key) => one(sp[key]));
+  const query = filteredTransactions(ctx.supabase, filters);
 
   const [ref, result] = await Promise.all([
     loadRefData(ctx),
@@ -76,7 +60,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     return s ? `/finance/transactions?${s}` : "/finance/transactions";
   };
 
-  const filtered = Boolean(from || to || account || category || counterparty || project || currency || status);
+  const filtered = Object.values(filters).some(Boolean);
+  const exportQuery = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
 
   return (
     <>
@@ -85,6 +70,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         description={`${total.toLocaleString("en-GB")} ${total === 1 ? "entry" : "entries"} in the ledger.`}
         actions={
           <>
+            <ExportCsvButton
+              href={`/finance/transactions/export${exportQuery ? `?${exportQuery}` : ""}`}
+              filename="kagu-transactions.csv"
+              disabled={total === 0}
+            />
             <NavAction href="/finance/transactions/import" label="Import CSV" icon={<Upload />} variant="outline" />
             <NavAction href="/finance/transactions/new" label="New transaction" icon={<Plus />} />
           </>

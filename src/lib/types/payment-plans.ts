@@ -1,4 +1,4 @@
-import { type InvoiceCurrency } from "@/lib/types/portal";
+import type { Row } from "@/lib/db-row";
 
 /* ── The payment plan (0075 §2) ────────────────────────────────────────────
  *
@@ -24,7 +24,7 @@ import { type InvoiceCurrency } from "@/lib/types/portal";
  * you type; the panel treats it the same as any other plan afterwards, because
  * by then every plan is just rows.
  */
-export type PaymentPlanKind = "installments" | "recurring" | "custom";
+export type PaymentPlanKind = ProjectPaymentPlan["kind"];
 
 export const PAYMENT_PLAN_KINDS: PaymentPlanKind[] = [
   "installments",
@@ -38,7 +38,7 @@ export const PAYMENT_PLAN_KIND_LABELS: Record<PaymentPlanKind, string> = {
   custom: "Custom dates",
 };
 
-export type PaymentCadence = "weekly" | "monthly" | "quarterly" | "yearly";
+export type PaymentCadence = ProjectPaymentPlan["cadence"];
 
 export const PAYMENT_CADENCES: PaymentCadence[] = [
   "weekly",
@@ -71,7 +71,7 @@ export const PAYMENT_CADENCE_MONTHS: Record<PaymentCadence, number> = {
 };
 
 /** 'draft' is the one a client never sees — the RLS policy hides it (0075 §2c). */
-export type PaymentPlanStatus = "draft" | "active" | "completed" | "cancelled";
+export type PaymentPlanStatus = ProjectPaymentPlan["status"];
 
 export const PAYMENT_PLAN_STATUSES: PaymentPlanStatus[] = [
   "draft",
@@ -87,25 +87,12 @@ export const PAYMENT_PLAN_STATUS_LABELS: Record<PaymentPlanStatus, string> = {
   cancelled: "Cancelled",
 };
 
-export type ProjectPaymentPlan = {
-  id: string;
-  project_id: string;
-  title: string;
-  kind: PaymentPlanKind;
-  currency: InvoiceCurrency;
-  /** The headline figure when every payment is the same. Null on a bespoke one. */
-  amount_each: number | null;
-  cadence: PaymentCadence;
-  starts_on: string;
-  /** Null on an open-ended retainer. */
-  ends_on: string | null;
-  status: PaymentPlanStatus;
-  note: string | null;
-  visible_to_client: boolean;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+/**
+ * Columns:
+ * amount_each: The headline figure when every payment is the same. Null on a bespoke one.
+ * ends_on: Null on an open-ended retainer.
+ */
+export type ProjectPaymentPlan = Row<"project_payment_plans">;
 
 /**
  * One payment of a plan.
@@ -115,7 +102,7 @@ export type ProjectPaymentPlan = {
  * on both sides of that line, which is the point: the schedule does not
  * rearrange itself the moment we get round to billing it.
  */
-export type InstallmentStatus = "scheduled" | "invoiced" | "paid" | "waived";
+export type InstallmentStatus = ProjectPaymentInstallment["status"];
 
 export const INSTALLMENT_STATUSES: InstallmentStatus[] = [
   "scheduled",
@@ -131,20 +118,9 @@ export const INSTALLMENT_STATUS_LABELS: Record<InstallmentStatus, string> = {
   waived: "Waived",
 };
 
-export type ProjectPaymentInstallment = {
-  id: string;
-  plan_id: string;
-  project_id: string;
-  seq: number;
-  label: string | null;
-  amount: number;
-  due_on: string;
-  status: InstallmentStatus;
-  paid_on: string | null;
-  invoice_id: string | null;
-  /** The Finance ledger row that recorded this payment (0096). Missing before 0096. */
-  fin_transaction_id?: string | null;
-  note: string | null;
-  created_at: string;
-  updated_at: string;
-};
+/**
+ * Columns:
+ * fin_transaction_id: The Finance ledger row that recorded this payment (0096). Missing before
+ *   0096.
+ */
+export type ProjectPaymentInstallment = Row<"project_payment_installments", { fin_transaction_id?: string | null }>;
