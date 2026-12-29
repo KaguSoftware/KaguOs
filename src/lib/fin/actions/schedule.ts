@@ -7,7 +7,7 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import { revalidateBoth } from "@/lib/actions/portal-write";
 import { blockIfNotFinance } from "@/lib/fin/access";
 import { dateString, uuid } from "@/lib/fin/schemas";
-import { recordTransaction, reverseTransaction } from "@/lib/fin/service";
+import { isReversed, recordTransaction, reverseTransaction } from "@/lib/fin/service";
 import { toMinor } from "@/lib/fin/schedule";
 import { firstIssue, opt, text } from "@/lib/form-data";
 import type { FinTransaction } from "@/lib/fin/types";
@@ -199,6 +199,9 @@ export async function linkInstallmentAction(
   if (tx.fin_project_id && tx.fin_project_id !== project.id) {
     return fail("That transaction is tagged to another project.");
   }
+  const undone = await isReversed(ctx.supabase, tx.id);
+  if (!undone.ok) return fail(undone.error);
+  if (undone.reversed) return fail("That transaction was reversed, so it is not a payment.");
   const { count, error: countError } = await ctx.supabase
     .from("project_payment_installments")
     .select("id", { count: "exact", head: true })
@@ -214,6 +217,18 @@ export async function linkInstallmentAction(
     .select("id");
   if (updateError) return fail(updateError);
   if (!linked?.length) return fail("This payment is already linked.");
+  if (!tx.fin_project_id) {
+    // Untagged, it would be missing from the project's income and so from everyone's share of it.
+    const { error: tagError } = await ctx.supabase
+      .from("fin_transactions")
+      .update({ fin_project_id: project.id, source: "ui", updated_by: ctx.userId })
+      .eq("id", tx.id)
+      .is("fin_project_id", null);
+    if (tagError) {
+      refreshBoth(installment, project.id);
+      return fail(`Linked, but the entry could not be tagged to this project: ${tagError.message}. Set its project under Transactions.`);
+    }
+  }
   refreshBoth(installment, project.id);
   return { ok: true, message: "Linked to the payment in the books." };
 }

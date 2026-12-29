@@ -81,11 +81,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const today = todayInIstanbul();
   const schedule = await loadSchedules(ctx.supabase, project.project_id ? [project.project_id] : []);
   const linked = new Set(schedule.rows.map((r) => r.fin_transaction_id).filter(Boolean));
+  const reversed = new Set((transactions as FinTransaction[]).map((t) => t.reverses_id).filter(Boolean));
   const candidates: LinkCandidate[] = (transactions as FinTransaction[])
     .filter(
       (t) =>
         t.direction === "in" &&
         !t.reverses_id &&
+        !reversed.has(t.id) &&
         !linked.has(t.id) &&
         (t.fin_project_id === id || (!t.fin_project_id && project.counterparty_id != null && t.counterparty_id === project.counterparty_id))
     )

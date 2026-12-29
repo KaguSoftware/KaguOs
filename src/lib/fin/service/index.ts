@@ -1,6 +1,6 @@
 export * from "./common";
 export { getOrFetchRate, fetchAndStoreTcmb, fetchTcmbBulletin, storeBulletin, type RateResolution } from "./fx";
-export { recordTransaction, reverseTransaction, voidTransaction, confirmRecurringItem, resolveFx } from "./transactions";
+export { recordTransaction, reverseTransaction, isReversed, voidTransaction, confirmRecurringItem, resolveFx } from "./transactions";
 export { recordInvoice, recordInvoicePayment, nextInternalNumber } from "./invoices";
 export { createDeal, updateDealStage, addRecurringRule } from "./deals";
 export {

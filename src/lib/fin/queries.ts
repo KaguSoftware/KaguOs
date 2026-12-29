@@ -4,7 +4,10 @@ import { buildForecast, type ForecastMonth } from "./forecast";
 import { isoAddDays } from "./fx";
 import { convertMinor } from "./money";
 import { computeOverview, receivablesAsOf, rowsAsOf, type Overview } from "./overview";
+import { effectiveStatus } from "./invoice-status";
 import { partnerBalance } from "./partners";
+import { payoutsByPerson } from "./payouts";
+import { openPayments, scheduleTotals, type SchedulePlan, type ScheduleRow } from "./schedule";
 import {
   cashflowReport,
   clientProfitability,
@@ -28,6 +31,7 @@ import type {
   FinPartner,
   FinPartnerLedgerEntry,
   FinProject,
+  FinProjectShare,
   FinRecurringRule,
   FinSettings,
   FinTaxReserveEntry,
@@ -253,7 +257,6 @@ export async function listInvoices(db: FinDb, filters: InvoiceFilters = {}, toda
   const [invoices, payments, cps] = await Promise.all([
     fetchAll<FinInvoice>(db, "fin_invoices", (q) => {
       let r = q;
-      if (filters.status) r = r.eq("status", filters.status);
       if (filters.counterparty_id) r = r.eq("counterparty_id", filters.counterparty_id);
       if (filters.fin_project_id) r = r.eq("fin_project_id", filters.fin_project_id);
       if (filters.from) r = r.gte("issue_date", filters.from);
@@ -264,12 +267,14 @@ export async function listInvoices(db: FinDb, filters: InvoiceFilters = {}, toda
     fetchAll<FinCounterparty>(db, "fin_counterparties"),
   ]);
   const nm = names(cps);
-  return invoices.map((inv) => {
+  const items = invoices.map((inv) => {
     const mine = payments.filter((p) => p.invoice_id === inv.id);
     const paid = mine.reduce((s, p) => s + p.amount_minor, 0);
     const outstanding = inv.gross_minor - paid;
     return {
       ...inv,
+      // As the Invoices page shows it: nothing ever stores "overdue".
+      status: effectiveStatus(inv, paid, today),
       paid_minor: paid,
       outstanding_minor: outstanding,
       client_name: inv.counterparty_id ? (nm[inv.counterparty_id] ?? null) : null,
@@ -277,6 +282,7 @@ export async function listInvoices(db: FinDb, filters: InvoiceFilters = {}, toda
       overdue: inv.status !== "void" && inv.status !== "draft" && outstanding > 0 && !!inv.due_date && inv.due_date < today,
     };
   });
+  return filters.status ? items.filter((i) => i.status === filters.status) : items;
 }
 
 export async function getProjectProfitabilityData(
@@ -373,6 +379,75 @@ export async function getPartnerBalances(db: FinDb) {
       balance_try_minor: partnerBalance(mine),
     };
   });
+}
+
+/** What each person has earned, been paid and is still owed, per project (0096). The Payouts page in rows. */
+export async function getProjectPayouts(db: FinDb) {
+  const [projects, transactions, categories, shares, partners, ledger] = await Promise.all([
+    fetchAll<FinProject>(db, "fin_projects"),
+    fetchAll<FinTransaction>(db, "fin_transactions", (q) => q.eq("status", "posted")),
+    fetchAll<FinCategory>(db, "fin_categories"),
+    fetchAll<FinProjectShare>(db, "fin_project_shares"),
+    fetchAll<FinPartner>(db, "fin_partners"),
+    fetchAll<FinPartnerLedgerEntry>(db, "fin_partner_ledger", (q) => q.eq("kind", "project_payout")),
+  ]);
+  const basisOf = new Map(projects.map((p) => [p.id, p.payout_basis]));
+  return payoutsByPerson({ projects, transactions, categories, shares, partners, ledger }).map((p) => ({
+    partner_id: p.partnerId,
+    name: p.name,
+    earned_try_minor: p.earnedMinor,
+    paid_try_minor: p.paidMinor,
+    owed_try_minor: p.owedMinor,
+    projects: p.projects.map((r) => ({
+      fin_project_id: r.projectId,
+      project: r.projectName,
+      share_bp: r.shareBp,
+      share_of: basisOf.get(r.projectId) ?? "revenue",
+      share_active: r.active,
+      earned_try_minor: r.earnedMinor,
+      paid_try_minor: r.paidMinor,
+      owed_try_minor: r.owedMinor,
+    })),
+  }));
+}
+
+/** What clients agreed to pay on the portal's schedules and have not paid yet. "What clients owe" on the Clients page. */
+export async function getClientPaymentsOwed(db: FinDb, today: string = todayInIstanbul()) {
+  const [work, allPlans, rows, finProjects, cps] = await Promise.all([
+    fetchAll<{ id: string; name: string }>(db, "projects", (q) => q.eq("is_demo", false)),
+    fetchAll<SchedulePlan>(db, "project_payment_plans"),
+    fetchAll<ScheduleRow>(db, "project_payment_installments"),
+    fetchAll<FinProject>(db, "fin_projects"),
+    fetchAll<FinCounterparty>(db, "fin_counterparties"),
+  ]);
+  const projectName = new Map(work.map((p) => [p.id, p.name]));
+  const plans = allPlans.filter((p) => projectName.has(p.project_id));
+  const finOf = new Map(finProjects.flatMap((p) => (p.project_id ? [[p.project_id, p] as const] : [])));
+  const nm = names(cps);
+  return {
+    totals: scheduleTotals(plans, rows, today).map((t) => ({
+      currency: t.currency,
+      agreed_minor: t.agreedMinor,
+      paid_minor: t.paidMinor,
+      owed_minor: t.owedMinor,
+      overdue_minor: t.overdueMinor,
+      paid_but_not_in_books: t.notInBooks,
+    })),
+    payments: openPayments(plans, rows, today).map(({ row, plan, minor, state }) => {
+      const fin = finOf.get(row.project_id);
+      return {
+        project: projectName.get(row.project_id) ?? null,
+        client: fin?.counterparty_id ? (nm[fin.counterparty_id] ?? null) : null,
+        fin_project_id: fin?.id ?? null,
+        plan: plan.title,
+        label: row.label,
+        due_on: row.due_on,
+        state,
+        amount_minor: minor,
+        currency: plan.currency,
+      };
+    }),
+  };
 }
 
 export async function listDeals(db: FinDb, filters: { stage?: string } = {}) {

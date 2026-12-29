@@ -7,6 +7,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { CashflowChart } from "@/components/management/finance-charts-lazy";
 import { loadLedgerSnapshot } from "@/lib/fin/read/ledger";
+import { loadSchedules } from "@/lib/fin/read/shares";
+import { openPayments } from "@/lib/fin/schedule";
 import { buildOverviewView } from "@/components/finance/overview/build";
 import { NeedsYou, OverviewTiles } from "@/components/finance/overview/tiles";
 import { AccountsPanel, Next30Panel, RemindersPanel } from "@/components/finance/overview/lists";
@@ -23,8 +25,9 @@ export const metadata: Metadata = { title: "Overview" };
 export default async function FinanceOverviewPage() {
   const ctx = await requireFinance();
   const today = todayInIstanbul();
-  const [snapshot, flagCount] = await Promise.all([
+  const [snapshot, schedule, flagCount] = await Promise.all([
     loadLedgerSnapshot(ctx),
+    loadSchedules(ctx.supabase, null),
     // Open review flags (migration findings, later Claude ones): a head count only.
     ctx.supabase
       .from("fin_review_flags")
@@ -58,6 +61,8 @@ export default async function FinanceOverviewPage() {
     (i) =>
       ["sent", "partially_paid", "overdue"].includes(i.status) && i.due_date !== null && i.due_date < today
   ).length;
+  // Agreed payments on the client schedules: these need no invoice.
+  const clientLate = openPayments(schedule.plans, schedule.rows, today).filter((p) => p.state === "overdue").length;
   const drafts = snapshot.invoices.filter((i) => i.status === "draft").length;
   const toVerify = snapshot.recurring.filter((r) => r.needs_verification).length;
 
@@ -85,6 +90,7 @@ export default async function FinanceOverviewPage() {
         <NeedsYou
           items={[
             { key: "overdue", count: overdue, label: overdue === 1 ? "invoice overdue" : "invoices overdue", href: "/finance/invoices?status=overdue", tone: "danger" },
+            { key: "client-late", count: clientLate, label: clientLate === 1 ? "client payment overdue" : "client payments overdue", href: "/finance/clients", tone: "danger" },
             { key: "pending", count: pending, label: pending === 1 ? "payment to confirm" : "payments to confirm", href: "/finance/inbox" },
             { key: "drafts", count: drafts, label: drafts === 1 ? "draft invoice to send" : "draft invoices to send", href: "/finance/invoices?status=draft" },
             { key: "review", count: flagCount, label: flagCount === 1 ? "record to review" : "records to review", href: "/finance/review" },

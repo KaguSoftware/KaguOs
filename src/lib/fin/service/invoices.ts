@@ -8,7 +8,7 @@ import {
 } from "../schemas";
 import type { FinInvoice, FinInvoicePayment, FinMilestone, FinTransaction } from "../types";
 import { dbFail, fail, insertStamp, updateStamp, type Actor, type FinDb, type WriteOptions, type WriteResult } from "./common";
-import { buildTransactionRow, resolveFx } from "./transactions";
+import { buildTransactionRow, isReversed, resolveFx } from "./transactions";
 
 /** Next free "KG-YYYY-NNNN" for the issue year. Preview shows the number it would take. */
 export async function nextInternalNumber(db: FinDb, year: string): Promise<string> {
@@ -119,6 +119,11 @@ type PaymentAllocationPlan = {
   invoice_status_after: string;
 };
 
+/** The one value they all have, or null when they differ. */
+function shared<T>(values: T[]): T | null {
+  return values.every((x) => x === values[0]) ? (values[0] ?? null) : null;
+}
+
 /**
  * Allocate a posted incoming transaction (existing, or created here) to one or
  * more invoices. Allocations are in the INVOICE currency, which must equal the
@@ -152,6 +157,7 @@ export async function recordInvoicePayment(
   for (const p of (payData ?? []) as FinInvoicePayment[]) paidBy.set(p.invoice_id, (paidBy.get(p.invoice_id) ?? 0) + p.amount_minor);
 
   const currency = invoices[0].currency;
+  const projectId = shared(invoices.map((i) => i.fin_project_id));
   const warnings: string[] = [];
 
   // The payment transaction: existing or to-be-created.
@@ -166,6 +172,11 @@ export async function recordInvoicePayment(
     tx = data as FinTransaction;
     if (tx.status !== "posted") return fail(`The payment transaction must be posted (it is ${tx.status}).`);
     if (tx.direction !== "in") return fail("The payment transaction must be an incoming ('in') transaction.");
+    // Both cancel out in the books, so neither is money a client paid.
+    if (tx.reverses_id) return fail("That transaction is a reversal, not a payment.");
+    const undone = await isReversed(db, tx.id);
+    if (!undone.ok) return undone;
+    if (undone.reversed) return fail("That transaction was reversed, so it cannot pay an invoice.");
     txAmount = tx.amount_minor;
     const { data: prior, error: priorErr } = await db
       .from("fin_invoice_payments")
@@ -177,10 +188,20 @@ export async function recordInvoicePayment(
     txAllocatedAlready = ((prior ?? []) as { amount_minor: number }[]).reduce((s, r) => s + r.amount_minor, 0);
   } else {
     const nt = v.new_transaction!;
+    // What the caller left out comes from the invoice, as on the pay screen. Without
+    // the project the money earns nobody a share of it; without the KDV rate the
+    // tax counts as income.
+    const invoiceKdv = shared(invoices.map((i) => i.kdv_bp));
     const built = await buildTransactionRow(
       db,
       actor,
-      { ...nt, status: "posted", counterparty_id: nt.counterparty_id ?? invoices[0].counterparty_id },
+      {
+        ...nt,
+        status: "posted",
+        counterparty_id: nt.counterparty_id ?? invoices[0].counterparty_id,
+        fin_project_id: nt.fin_project_id ?? projectId,
+        kdv_bp: nt.kdv_bp ?? (nt.amount_includes_kdv ? invoiceKdv : null),
+      },
       confirm,
       "in"
     );
@@ -232,9 +253,12 @@ export async function recordInvoicePayment(
     });
   }
 
+  // Money already in the books but on no project belongs to the invoice's.
+  const tagProjectId = tx && !tx.fin_project_id ? projectId : null;
   const plan = {
     new_transaction: newTxRow,
     transaction_id: tx?.id ?? null,
+    ...(tagProjectId ? { tag_transaction_with_project_id: tagProjectId } : {}),
     allocations: allocPlans,
     kur_farki_total_try_minor: allocPlans.reduce((s, a) => s + (a.kur_farki_try_minor ?? 0), 0),
   };
@@ -280,6 +304,14 @@ export async function recordInvoicePayment(
         .eq("invoice_id", a.invoice_id);
       if (mErr) return dbFail(`Invoice ${a.internal_number} is paid, but its milestones could not be updated`, mErr);
     }
+  }
+  if (tagProjectId) {
+    const { error } = await db
+      .from("fin_transactions")
+      .update({ fin_project_id: tagProjectId, ...updateStamp(actor) })
+      .eq("id", txId)
+      .is("fin_project_id", null);
+    if (error) warnings.push(`The payment was allocated, but not tagged to the invoice's project: ${error.message}`);
   }
   return {
     ok: true,

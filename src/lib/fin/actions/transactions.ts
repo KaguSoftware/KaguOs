@@ -142,7 +142,7 @@ export async function reverseTransactionAction(input: {
   );
   if (!res.ok) return fail(res.error);
   refresh();
-  return { ok: true, message: "Reversed. A new entry offsets the original.", id: res.preview ? undefined : res.ids[0] };
+  return { ok: true, message: ["Reversed. A new entry offsets the original.", ...(res.warnings ?? [])].join(" "), id: res.preview ? undefined : res.ids[0] };
 }
 
 export async function voidTransactionAction(transactionId: string): Promise<ActionResult> {

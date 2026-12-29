@@ -273,6 +273,54 @@ describe("invoices and payments", () => {
     expect((await recordInvoicePayment(db.asClient(), mcp, { transaction_id: t2.ids[0], allocations: [{ invoice_id: invoiceId, amount_minor: 1 }] }, { confirm: true })).ok).toBe(false);
   });
 
+  it("a payment takes its invoice's project and KDV rate when they are left out", async () => {
+    const db = seeded();
+    const project = "66666666-6666-4666-8666-666666666666";
+    const inv = await invoice(db, { currency: "TRY", fin_project_id: project });
+    const allocations = [{ invoice_id: inv.ids[0], amount_minor: 60000 }];
+    const made = await recordInvoicePayment(db.asClient(), mcp, { new_transaction: tx({ direction: "in", amount_minor: 60000 }), allocations }, { confirm: true });
+    expect(made.ok).toBe(true);
+    expect(db.rows("fin_transactions")[0]).toMatchObject({ fin_project_id: project, amount_minor: 60000, net_minor: 50000, kdv_minor: 10000 });
+
+    // Money already in the books on no project gets the project, and nothing else changes.
+    const t = await recordTransaction(db.asClient(), ui, tx({ direction: "in", amount_minor: 60000 }), { confirm: true });
+    if (!t.ok || t.preview) throw new Error("x");
+    expect((await recordInvoicePayment(db.asClient(), mcp, { transaction_id: t.ids[0], allocations }, { confirm: true })).ok).toBe(true);
+    expect(db.rows("fin_transactions")[1]).toMatchObject({ fin_project_id: project, amount_minor: 60000, kdv_bp: null });
+  });
+
+  it("reversing a payment reopens its invoice and milestone, and unties the client schedule", async () => {
+    const db = seeded();
+    db.seed("fin_milestones", [{ name: "M1", status: "planned", fin_project_id: "p" }]);
+    const inv = await invoice(db, { currency: "TRY", milestone_ids: [db.rows("fin_milestones")[0].id as string] });
+    const pay = async (amount: number) => {
+      const r = await recordInvoicePayment(db.asClient(), ui, { new_transaction: tx({ direction: "in", amount_minor: amount }), allocations: [{ invoice_id: inv.ids[0], amount_minor: amount }] }, { confirm: true });
+      if (!r.ok || r.preview) throw new Error(r.ok ? "x" : r.error);
+      return r.ids[0];
+    };
+    const first = await pay(50000);
+    const second = await pay(70000);
+    db.seed("project_payment_installments", [{ status: "paid", fin_transaction_id: second }, { status: "paid", fin_transaction_id: first }]);
+    expect(db.rows("fin_invoices")[0].status).toBe("paid");
+
+    const writes = db.writes.length;
+    const p = await reverseTransaction(db.asClient(), ui, { transaction_id: second, reason: "bounced" }, { confirm: false });
+    expect(p.ok && p.warnings).toHaveLength(2);
+    expect(db.writes).toHaveLength(writes);
+
+    expect((await reverseTransaction(db.asClient(), ui, { transaction_id: second, reason: "bounced" }, { confirm: true })).ok).toBe(true);
+    expect(db.rows("fin_invoices")[0].status).toBe("partially_paid");
+    expect(db.rows("fin_milestones")[0].status).toBe("invoiced");
+    expect(db.rows("fin_invoice_payments").map((r) => r.status)).toEqual(["active", "void"]);
+    expect(db.rows("project_payment_installments")).toMatchObject([{ status: "paid", fin_transaction_id: null }, { status: "paid", fin_transaction_id: first }]);
+
+    // The reversed payment can't be used again; the open part can be paid again.
+    const again = await recordInvoicePayment(db.asClient(), ui, { transaction_id: second, allocations: [{ invoice_id: inv.ids[0], amount_minor: 70000 }] }, { confirm: true });
+    expect(again).toMatchObject({ ok: false, error: expect.stringContaining("reversed") });
+    expect((await reverseTransaction(db.asClient(), ui, { transaction_id: first, reason: "bounced" }, { confirm: true })).ok).toBe(true);
+    expect(db.rows("fin_invoices")[0].status).toBe("sent");
+  });
+
   it("refuses a payment in a different currency than the invoice", async () => {
     const db = seeded();
     const inv = await invoice(db);

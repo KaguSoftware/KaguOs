@@ -40,6 +40,7 @@ export default async function PayInvoicePage({ params }: { params: Promise<{ id:
         .select("id, occurred_on, description, amount_minor, counterparty_id")
         .eq("status", "posted")
         .eq("direction", "in")
+        .is("reverses_id", null)
         .eq("currency", inv.currency)
         .order("occurred_on", { ascending: false })
         .limit(200),

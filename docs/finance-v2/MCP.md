@@ -52,6 +52,8 @@ Read (`finance:read`, `readOnlyHint: true`):
 | `cash_forecast` | Months ahead, best / expected / worst |
 | `upcoming_recurring` | Rule occurrences due in the next N days + pending confirmations |
 | `partner_balances` | Capital, draws, allocations, balance per partner |
+| `project_payouts` | Per person and project: share, earned, paid out, still owed |
+| `client_payments_owed` | Unpaid payments on the clients' schedules, totals per currency. Not invoices |
 | `list_deals` | Pipeline |
 | `pnl_report`, `cashflow_report` | Month range reports |
 | `get_fx_rate` | TCMB ForexBuying a document dated X would use (never stores) |
@@ -63,13 +65,13 @@ Write (`finance:write`, `readOnlyHint: false`; all take `confirm`, default **fal
 |---|---|
 | `record_transaction` | in / out / transfer; FX from TCMB unless overridden with a reason; KDV split |
 | `record_invoice` | Auto number `KG-YYYY-NNNN`, official e-Fatura number optional, links milestones |
-| `record_invoice_payment` | Allocations, kur farkı per allocation, invoice and milestone status |
+| `record_invoice_payment` | Allocations, kur farkı per allocation, invoice and milestone status. Project and KDV rate come from the invoice when left out |
 | `confirm_recurring_item` | Pending recurring row to posted, optionally new amount / date |
 | `create_deal`, `update_deal_stage` | Won deals convert to a project + milestones |
 | `add_recurring_rule` | Rules create PENDING rows; a person confirms them |
 | `update_recurring_rule` | Changes a rule from now on: only the fields given, plus a required reason (added to the rule's notes, dated). History and existing pending rows untouched |
 | `end_recurring_rule` | Sets an end date (reason required). Never deletes; marks the rule inactive when no occurrence is left, and reports pending rows dated after the end |
-| `reverse_transaction` | `destructiveHint: true`. Adds an opposite entry; deletes nothing |
+| `reverse_transaction` | `destructiveHint: true`. Adds an opposite entry; deletes nothing. A client payment also comes off its invoice, which counts as unpaid again |
 | `resolve_review_flag` | Closes a review flag with a required note (audited). The flagged record is never touched |
 
 `list_review_flags` (read) lists records flagged for a second look: partner loans or

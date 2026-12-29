@@ -242,7 +242,7 @@ export function TeamSharesSection({
       {editing?.kind === "payout" && (
         <CreateOverlay
           title="Record a payout"
-          hint="Money paid to someone for their share of this project, in TRY. A mistake is fixed by reversing it."
+          hint="Money paid to someone for their share of this project, in TRY. It lowers what they are owed, not an account balance. A mistake is fixed by reversing it."
           open
           onClose={close}
         >

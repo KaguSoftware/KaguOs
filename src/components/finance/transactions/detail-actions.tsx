@@ -49,7 +49,7 @@ export function StatusActions({
   isReversal: boolean;
   today: string;
 }) {
-  const { pending, run } = useAction();
+  const { pending, run, toast } = useAction();
   const [reason, setReason] = useState("");
   const [date, setDate] = useState(today);
   const [open, setOpen] = useState(false);
@@ -95,10 +95,15 @@ export function StatusActions({
             variant="danger"
             disabled={pending || !reason.trim()}
             onClick={() =>
-              run(() => reverseTransactionAction({ transactionId: id, reason, occurredOn: date }), {
-                onSuccess: () => setOpen(false),
-                success: "Reversed.",
-              })
+              run(
+                async () => {
+                  const res = await reverseTransactionAction({ transactionId: id, reason, occurredOn: date });
+                  // The message says when an invoice or a schedule changed with it.
+                  if (res?.ok) toast.success(res.message);
+                  return res;
+                },
+                { onSuccess: () => setOpen(false) }
+              )
             }
           >
             {pending && <Loader2 className="size-3.5 animate-spin" aria-hidden />}

@@ -5,11 +5,13 @@ import { formatMoney } from "../format";
 import {
   getAgingData,
   getCashflow,
+  getClientPaymentsOwed,
   getForecastData,
   getFxRateFor,
   getOverviewData,
   getPartnerBalances,
   getPnl,
+  getProjectPayouts,
   getProjectProfitabilityData,
   getSettings,
   getUpcomingRecurring,
@@ -303,6 +305,34 @@ export function registerFinanceTools(server: McpServer, deps: ToolDeps): string[
     run: async (_a, c) => {
       const r = await getPartnerBalances(c.db);
       return { summary: `${r.length} partner(s).`, data: { partners: r } };
+    },
+  });
+
+  define({
+    name: "project_payouts",
+    title: "Payouts owed per person",
+    description: `Per person and per project: their percentage, what it has earned so far, what was paid out and what is still owed (TRY). A share is a cut of the project's posted income, or of income less its direct costs (share_of: revenue | profit), KDV excluded. Negative owed = paid ahead. Separate from the company-wide profit split in partner_balances. ${UNITS}`,
+    scope: "finance:read",
+    input: z.object({}),
+    annotations: READ_ANN,
+    run: async (_a, c) => {
+      const people = await getProjectPayouts(c.db);
+      const owed = people.reduce((s, p) => s + Math.max(0, p.owed_try_minor), 0);
+      return { summary: `${formatMoney(owed, "TRY")} still owed across ${people.length} person(s).`, data: { people } };
+    },
+  });
+
+  define({
+    name: "client_payments_owed",
+    title: "Client payments still owed",
+    description: `Unpaid payments on the clients' agreed payment schedules (the ones the client portal shows), soonest first, with totals per currency. state: overdue | due_soon | upcoming. These are agreed payments, not invoices: receivables_aging covers invoices, so do not add the two together. ${UNITS}`,
+    scope: "finance:read",
+    input: z.object({}),
+    annotations: READ_ANN,
+    run: async (_a, c) => {
+      const r = await getClientPaymentsOwed(c.db, c.today);
+      const totals = r.totals.map((t) => `${formatMoney(t.owed_minor, t.currency)} owed (${formatMoney(t.overdue_minor, t.currency)} overdue)`);
+      return { summary: `${r.payments.length} unpaid payment(s)${totals.length ? `: ${totals.join("; ")}` : ""}.`, data: r };
     },
   });
 

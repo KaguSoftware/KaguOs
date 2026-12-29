@@ -102,7 +102,7 @@ describe("MCP auth", () => {
     const { tools } = await c.listTools();
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual(
-      ["add_recurring_rule", "cash_forecast", "cashflow_report", "confirm_recurring_item", "create_deal", "end_recurring_rule", "finance_overview", "finance_reference_data", "get_fx_rate", "list_deals", "list_invoices", "list_review_flags", "list_transactions", "partner_balances", "pnl_report", "project_profitability", "receivables_aging", "record_invoice", "record_invoice_payment", "record_transaction", "resolve_review_flag", "reverse_transaction", "search_finance", "update_deal_stage", "update_recurring_rule", "upcoming_recurring"].sort()
+      ["add_recurring_rule", "cash_forecast", "cashflow_report", "client_payments_owed", "confirm_recurring_item", "create_deal", "end_recurring_rule", "finance_overview", "finance_reference_data", "get_fx_rate", "list_deals", "list_invoices", "list_review_flags", "list_transactions", "partner_balances", "pnl_report", "project_payouts", "project_profitability", "receivables_aging", "record_invoice", "record_invoice_payment", "record_transaction", "resolve_review_flag", "reverse_transaction", "search_finance", "update_deal_stage", "update_recurring_rule", "upcoming_recurring"].sort()
     );
     const by = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(by.finance_overview.annotations?.readOnlyHint).toBe(true);
@@ -114,6 +114,33 @@ describe("MCP auth", () => {
     }
     const props = (by.record_transaction.inputSchema as { properties: Record<string, { default?: unknown }> }).properties;
     expect(props.confirm.default).toBe(false);
+    await c.close();
+  });
+
+  it("invoices are listed and filtered by the status a person sees, not the stored one", async () => {
+    const c = await connect(s, s.readKey);
+    expect((await call(c, "list_invoices", { status: "overdue" })).json.invoices).toMatchObject([{ internal_number: "KG-2026-0001", status: "overdue" }]);
+    expect((await call(c, "list_invoices", { status: "sent" })).json.invoices).toHaveLength(0);
+    await c.close();
+  });
+
+  it("says what each person is owed per project, and what clients owe on their schedules", async () => {
+    s.db.seed("fin_partners", [{ id: "kemal", name: "Kemal", profit_share_bp: 0, active: true }]);
+    s.db.seed("fin_project_shares", [{ fin_project_id: "pr1", partner_id: "kemal", share_bp: 1000, active: true }]);
+    s.db.seed("fin_partner_ledger", [{ partner_id: "kemal", fin_project_id: "pr1", kind: "project_payout", status: "posted", amount_minor: -200000 }]);
+    s.db.seed("projects", [{ id: "w1", name: "Acme site", is_demo: false }, { id: "w2", name: "Demo", is_demo: true }]);
+    s.db.seed("project_payment_plans", [
+      { id: "pl1", project_id: "w1", title: "Fee", currency: "USD", status: "active" },
+      { id: "pl2", project_id: "w2", title: "Demo fee", currency: "USD", status: "active" },
+    ]);
+    const pay = (id: string, plan_id: string, due_on: string, status: string) => ({ id, plan_id, project_id: plan_id === "pl1" ? "w1" : "w2", seq: 1, label: null, amount: "1500.00", due_on, status });
+    s.db.seed("project_payment_installments", [pay("a", "pl1", "2026-11-30", "scheduled"), pay("b", "pl1", "2027-01-30", "scheduled"), pay("c", "pl1", "2026-10-30", "paid"), pay("d", "pl2", "2026-11-30", "scheduled")]);
+    const c = await connect(s, s.readKey);
+    // 10% of 50.000 earned, 2.000 paid.
+    expect((await call(c, "project_payouts")).json.people).toMatchObject([{ name: "Kemal", earned_try_minor: 500000, paid_try_minor: 200000, owed_try_minor: 300000 }]);
+    const owed = (await call(c, "client_payments_owed")).json;
+    expect(owed.totals).toMatchObject([{ currency: "USD", owed_minor: 300000, overdue_minor: 150000, paid_but_not_in_books: 1 }]);
+    expect(owed.payments.map((p: { state: string }) => p.state)).toEqual(["overdue", "upcoming"]);
     await c.close();
   });
 
