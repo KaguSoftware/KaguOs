@@ -1,4 +1,4 @@
-import { FileUp, KeyRound } from "lucide-react";
+import { Activity, FileUp, KeyRound } from "lucide-react";
 import { NavAction } from "@/components/shell/page-header";
 import {
   FieldSkeleton,
@@ -79,6 +79,7 @@ function AdminSkeleton() {
       actions={
         <>
           <NavAction href="/admin/api" label="API" variant="outline" icon={<KeyRound />} />
+          <NavAction href="/admin/system" label="System" variant="outline" icon={<Activity />} />
           <NavAction href="/admin/import-debug" label="Import debug sheet" variant="outline" icon={<FileUp />} />
         </>
       }
@@ -149,6 +150,14 @@ export const adminRoutes: RouteShape[] = [
     render: () => (
       <ScreenSkeleton title="API" back="/admin" description>
         <PanelSkeleton rows={4} className="max-w-3xl" />
+      </ScreenSkeleton>
+    ),
+  },
+  {
+    match: under("/admin/system"),
+    render: () => (
+      <ScreenSkeleton title="System checks" back="/admin" description>
+        <PanelSkeleton rows={6} />
       </ScreenSkeleton>
     ),
   },

@@ -8,11 +8,12 @@ secrets and never touches the hosted database.
 | Types, Lint, Tests | The code is sound | `npm run typecheck`, `npm run lint`, `npm test` |
 | Data guards | No read forgets to separate demo data, or clients from members | `npm run check:demo`, `npm run check:principals` |
 | App builds and starts | The production build boots and its public pages open | `npm run build`, then `bash scripts/smoke.sh <url>` |
-| Database | Every migration applies to an empty database, and all safety tests pass | `npm run test:db` (needs Docker) |
+| Database | Every migration applies to an empty database, all safety tests pass, and a backup restores | `npm run test:db` (needs Docker) |
 | Mobile types | The phone app compiles | `cd mobile && npx tsc --noEmit` |
 | Workflow files | The pipeline itself is valid | |
 | **Ready to ship** | Everything above passed | |
 | **Live** (main only) | Production runs this commit, reaches its database and answers | `bash scripts/smoke.sh <site> <commit>` |
+| Tell KaguOS (main only) | Nothing. It passes the result on, see Failure alerts | |
 
 ## Deploying
 
@@ -39,5 +40,45 @@ adds one. Apply it to production **before** the code reaches `main` (see the REA
 
 ## Backups
 
-[`db-backup.yml`](../.github/workflows/db-backup.yml) is separate and runs nightly. Without its
-secrets it skips and still shows green, so check for the "DB backup skipped" notice on a run.
+[`db-backup.yml`](../.github/workflows/db-backup.yml) runs nightly at 03:00 Istanbul time. It saves both
+databases, encrypted, to Cloudflare R2. The secrets it needs are listed at the top of the file. Without
+them it **fails**: a night with no backup never shows green.
+
+To restore, create a new, empty Supabase project, download the file from R2, then:
+
+```bash
+DB_URL='<the new project, session pooler>' BACKUP_PASSPHRASE='<from the password manager>' \
+  bash scripts/backup-restore.sh kaguos-<time>.tar.gz.gpg
+```
+
+It refuses a database that already has tables, and undoes itself if anything goes wrong. A backup has
+people, passwords, rows, access rules and scheduled jobs. It does **not** have uploaded files, only the
+rows that list them, or the settings made in the Supabase dashboard.
+
+`npm run test:db` proves this on every push: it backs up a filled local database, restores it into an
+empty one, and compares the two row by row and rule by rule. It found that `supabase db dump` alone
+is not enough: it leaves out the file access rules and the trigger that gives a new login a profile, its
+data can't be loaded without skipping two storage tables, and a new Supabase project gives signed-out
+visitors rights that the original had taken away. The two scripts handle all of that.
+
+## Failure alerts
+
+Admins get a notification, a push and an email when one of these breaks, and a note when it works
+again. Something still broken is said again after a week. The current state is at **Admin > System**.
+
+| Check | Who reports it |
+|---|---|
+| Nightly backup | `db-backup.yml`, through `scripts/report-check.sh` |
+| Deploys | The last job of `pipeline.yml`, on main |
+| Emails | Every batch the app sends (`reportEmails`) |
+| Exchange rates and recurring items | `/api/cron/finance` |
+| Weekly digest, daily check | `/api/cron/daily` |
+
+A job that never starts can't report, so `/api/cron/daily` also raises anything that has been silent for
+too long, and a report from GitHub does the same in case the daily job is the one that stopped.
+
+The workflows need no secret for this: GitHub signs a token for each run, and `/api/system/report`
+accepts only ones from this repository's main branch. If the whole site is down it can't pass an alert
+on; GitHub still emails whoever pushed.
+
+To watch something new: add it to `CHECKS` in `src/lib/system/names.ts` and call `reportCheck`.

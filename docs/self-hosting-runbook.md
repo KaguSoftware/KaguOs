@@ -458,6 +458,9 @@ export NEW_DB_URL
 
 ### 5.1 Dump from hosted
 
+> Use `scripts/backup-dump.sh` and `scripts/backup-restore.sh` instead of typing the commands in 5.1 and
+> 5.2: they cover what the plain dump misses, and are tested on every push. See [ci-cd.md](ci-cd.md#backups).
+
 ```bash
 # [server] three files, as in Supabase's own migration guide (check current docs for flag changes)
 supabase db dump --db-url "$HOSTED_DB_URL" -f roles.sql --role-only

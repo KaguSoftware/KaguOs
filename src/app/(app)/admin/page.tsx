@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Building2, FileUp, KeyRound } from "lucide-react";
+import { Activity, Building2, FileUp, KeyRound } from "lucide-react";
 import { requireAdmin, type SectionAccess } from "@/lib/data/session";
 import { rowsOrThrow } from "@/lib/data/query";
 import { NavAction, PageHeader } from "@/components/shell/page-header";
@@ -190,6 +190,7 @@ export default async function AdminPage() {
         actions={
           <>
             <NavAction href="/admin/api" label="API" variant="outline" icon={<KeyRound />} />
+            <NavAction href="/admin/system" label="System" variant="outline" icon={<Activity />} />
             <NavAction
               href="/admin/import-debug"
               label="Import debug sheet"
