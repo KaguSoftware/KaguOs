@@ -10,8 +10,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 cp -R "$root/supabase" "$work/supabase"
-# Its own name, so a local `supabase start` for this repo is left alone.
-sed -i.bak 's/^project_id = .*/project_id = "kaguos-ci"/' "$work/supabase/config.toml"
+# Its own name and ports, so a local `supabase start` for this repo is left alone.
+# The ports are below 32768: Linux lends the ones above to outgoing connections,
+# so the usual 54322 is sometimes already taken.
+sed -i.bak -e 's/^project_id = .*/project_id = "kaguos-ci"/' -e 's/^port = 54322/port = 24322/' \
+  -e 's/^shadow_port = .*/shadow_port = 24320/' "$work/supabase/config.toml"
 container="supabase_db_kaguos-ci"
 supabase() { "$root/node_modules/.bin/supabase" --workdir "$work" "$@"; }
 trap 'supabase stop --no-backup >/dev/null 2>&1 || true; rm -rf "$work"' EXIT

@@ -16,8 +16,8 @@ export BACKUP_PASSPHRASE='only a test $ "passphrase"'
 trap '"$SUPABASE" --workdir "$work" stop --no-backup >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 mkdir "$work/supabase"
-sed -e 's/^project_id = .*/project_id = "kaguos-restore"/' -e 's/^port = 54322/port = 54622/' \
-  -e 's/^shadow_port = .*/shadow_port = 54620/' "$root/supabase/config.toml" > "$work/supabase/config.toml"
+sed -e 's/^project_id = .*/project_id = "kaguos-restore"/' -e 's/^port = 54322/port = 24622/' \
+  -e 's/^shadow_port = .*/shadow_port = 24620/' "$root/supabase/config.toml" > "$work/supabase/config.toml"
 
 url() { echo "postgresql://postgres:postgres@127.0.0.1:$(docker port "$1" 5432/tcp | head -1 | sed 's/.*://')/postgres"; }
 from="$(url "$source")"
