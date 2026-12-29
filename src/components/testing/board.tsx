@@ -29,7 +29,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { ADD_CHECKS_EVENT } from "@/components/testing/add-checks-action";
 import { CaseRow } from "@/components/testing/case-row";
-import type { CaseSummary } from "@/components/testing/cases";
+import type { CaseSummary, ProjectTally } from "@/components/testing/cases";
 import {
   buildGroupTree,
   CaseList,
@@ -41,6 +41,7 @@ import {
 import { QuickAdd } from "@/components/testing/quick-add";
 import { useCaseTexts } from "@/components/testing/use-case-detail";
 import { useLiveCases } from "@/components/testing/use-live-cases";
+import { ChecksSkeleton, ProgressSkeleton } from "@/components/skeletons/routes/testing";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { cn } from "@/lib/utils";
 import type { MembersMap, TestEnvironment, TestStatus } from "@/lib/types";
@@ -59,7 +60,8 @@ const FOLD_FROM = 200;
 const OPENED_KEY = "kagu-testing-opened";
 
 export function TestingBoard({
-  projects,
+  tallies,
+  initialProjectId,
   packedCases,
   members,
   canEdit,
@@ -68,7 +70,10 @@ export function TestingBoard({
   isAdmin,
   showcase,
 }: {
-  projects: { id: string; name: string; status: string }[];
+  /** Every project, with its number of checks. */
+  tallies: ProjectTally[];
+  /** The project `packedCases` belongs to: the one in the address, or the first tab. */
+  initialProjectId: string;
   /** Packed: this list is thousands of rows (see lib/pack-rows). */
   packedCases: PackedRows<CaseSummary>;
   members: MembersMap;
@@ -80,39 +85,22 @@ export function TestingBoard({
   showcase: boolean;
 }) {
   const initialCases = useMemo(() => unpackRows(packedCases), [packedCases]);
-  const { cases, patch: patchCase, remove: removeCase } = useLiveCases(initialCases, showcase);
+  const {
+    cases,
+    tallies: tabs,
+    open: openProject,
+    isReady,
+    hasFailed,
+    patch: patchCase,
+    remove: removeCase,
+  } = useLiveCases({ projectId: initialProjectId, initial: initialCases, tallies, showcase });
   const searchParams = useSearchParams();
   const touch = useIsTouch();
-
-  // Tabs: projects that already have checks first (most open work first),
-  // then the rest alphabetically — an empty tab is where you start a list.
-  const tabs = useMemo(() => {
-    const open = new Map<string, number>();
-    const total = new Map<string, number>();
-    for (const c of cases) {
-      total.set(c.project_id, (total.get(c.project_id) ?? 0) + 1);
-      if (c.status === "fail" || c.status === "retest" || c.status === "untested") {
-        open.set(c.project_id, (open.get(c.project_id) ?? 0) + 1);
-      }
-    }
-    return projects
-      .map((p) => ({ ...p, total: total.get(p.id) ?? 0, open: open.get(p.id) ?? 0 }))
-      .sort(
-        (a, b) =>
-          Number(b.total > 0) - Number(a.total > 0) ||
-          b.open - a.open ||
-          a.name.localeCompare(b.name)
-      );
-  }, [projects, cases]);
 
   // Where the add box is open: "" at the top, a group's path inside that
   // group, null closed.
   const [addAt, setAddAt] = useState<string | null>(null);
-  const [projectId, setProjectId] = useState<string>(() => {
-    const wanted = searchParams.get("project");
-    if (wanted && projects.some((p) => p.id === wanted)) return wanted;
-    return tabs[0]?.id ?? "";
-  });
+  const [projectId, setProjectId] = useState(initialProjectId);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   // The retest bell links to ?project= and may be clicked while the board is
@@ -122,7 +110,7 @@ export function TestingBoard({
   const [seenUrlProject, setSeenUrlProject] = useState(urlProject);
   if (seenUrlProject !== urlProject) {
     setSeenUrlProject(urlProject);
-    if (urlProject !== projectId && projects.some((p) => p.id === urlProject)) {
+    if (urlProject !== projectId && tallies.some((p) => p.id === urlProject)) {
       setProjectId(urlProject);
       setFilter("all");
       setQuery("");
@@ -213,11 +201,12 @@ export function TestingBoard({
   }
 
   function pickProject(id: string) {
+    openProject(id);
     setProjectId(id);
     setFilter("all");
     setAddAt(null);
     // Shareable, and it's where the retest bell lands. replaceState, not a
-    // router push: the board already holds every row.
+    // router push: the board loads the rows itself.
     const url = new URL(window.location.href);
     url.searchParams.set("project", id);
     window.history.replaceState(null, "", url);
@@ -295,7 +284,7 @@ export function TestingBoard({
     setFolded(groupPaths, !anyCollapsed);
   }
 
-  if (projects.length === 0) {
+  if (tallies.length === 0) {
     return (
       <EmptyState
         icon={FlaskConical}
@@ -306,6 +295,7 @@ export function TestingBoard({
   }
 
   const total = projectCases.length;
+  const ready = isReady(projectId);
   const projectName = tabs.find((t) => t.id === projectId)?.name ?? "project";
 
   const treeProps: TreeProps = {
@@ -381,6 +371,10 @@ export function TestingBoard({
                 role="tab"
                 aria-selected={active}
                 onClick={() => pickProject(tab.id)}
+                // Resting on a tab starts its load, so the click finds it here.
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") openProject(tab.id);
+                }}
                 className={cn(
                   "chrome pressable flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors duration-150 touch:min-h-11",
                   // TabStrip can't carry these (user-written names keep
@@ -405,32 +399,36 @@ export function TestingBoard({
       </div>
 
       {/* Where this project stands, at a glance. */}
-      <div className="rounded-lg border border-line bg-surface px-4 py-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-sm text-ink">
-            <span className="font-mono font-semibold">{counts.pass}</span>
-            <span className="text-muted"> / {total} working</span>
-            {total > 0 && (
-              <span className="ml-2 font-mono text-[calc(12px*var(--text-scale,1))] text-faint">
-                {Math.round((counts.pass / total) * 100)}%
-              </span>
-            )}
-          </p>
-          <p aria-live="polite" className="text-[calc(12px*var(--text-scale,1))] text-muted">
-            {counts.fail > 0 && <span className="text-danger">{counts.fail} broken · </span>}
-            {counts.retest > 0 && <span className="text-info">{counts.retest} to retest · </span>}
-            {counts.blocked > 0 && <span className="text-amber">{counts.blocked} blocked · </span>}
-            {counts.untested} untested
-            {counts.stale > 0 && (
-              <span title={`Passed, but not checked in ${STALE_DAYS}+ days`}>
-                {" "}· {counts.stale} stale
-                <span className="hidden touch:inline"> (unchecked {STALE_DAYS}+ days)</span>
-              </span>
-            )}
-          </p>
+      {!ready ? (
+        <ProgressSkeleton />
+      ) : (
+        <div className="rounded-lg border border-line bg-surface px-4 py-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <p className="text-sm text-ink">
+              <span className="font-mono font-semibold">{counts.pass}</span>
+              <span className="text-muted"> / {total} working</span>
+              {total > 0 && (
+                <span className="ml-2 font-mono text-[calc(12px*var(--text-scale,1))] text-faint">
+                  {Math.round((counts.pass / total) * 100)}%
+                </span>
+              )}
+            </p>
+            <p aria-live="polite" className="text-[calc(12px*var(--text-scale,1))] text-muted">
+              {counts.fail > 0 && <span className="text-danger">{counts.fail} broken · </span>}
+              {counts.retest > 0 && <span className="text-info">{counts.retest} to retest · </span>}
+              {counts.blocked > 0 && <span className="text-amber">{counts.blocked} blocked · </span>}
+              {counts.untested} untested
+              {counts.stale > 0 && (
+                <span title={`Passed, but not checked in ${STALE_DAYS}+ days`}>
+                  {" "}· {counts.stale} stale
+                  <span className="hidden touch:inline"> (unchecked {STALE_DAYS}+ days)</span>
+                </span>
+              )}
+            </p>
+          </div>
+          <StatusBar counts={counts} total={total} className="mt-2 h-1.5" />
         </div>
-        <StatusBar counts={counts} total={total} className="mt-2 h-1.5" />
-      </div>
+      )}
 
       {/* Toolbar: status filter · search · environment · add. Phone keeps
           only the search inline: the status filter, environment and
@@ -671,7 +669,20 @@ export function TestingBoard({
         </div>
       </Sheet>
 
-      {total === 0 ? (
+      {!ready && hasFailed(projectId) ? (
+        <EmptyState
+          icon={FlaskConical}
+          title="Couldn't load these checks"
+          hint="Check your connection, then try again."
+          action={
+            <Button size="sm" onClick={() => openProject(projectId)}>
+              Try again
+            </Button>
+          }
+        />
+      ) : !ready ? (
+        <ChecksSkeleton />
+      ) : total === 0 ? (
         <EmptyState
           icon={FlaskConical}
           title="No checks on this project yet"

@@ -112,6 +112,13 @@ often it ran.
 - **Long lists** (Testing, Debug) cross to the browser through `packRows`/`unpackRows`
   (`lib/pack-rows.ts`), which sends each repeated value once. Use it for any list that can reach
   thousands of rows. Archived Debug tasks travel without their description.
+- **Testing** loads one project at a time: the page sends the open one plus every tab's counts, and the
+  board fetches another when its tab is pointed at or opened, then keeps it live (`use-live-cases.ts`).
+- **Links** are fetched whole when the mouse rests on them (`WarmLinks`), so a click after about a
+  third of a second opens the page with no skeleton. Fetch a page ahead with `warmRoute`
+  (`lib/warm-routes.ts`), not `router.prefetch`: it makes a page that waited too long refresh itself.
+- **Sentry** is loaded with `import()` only where its DSN is set. A static import in
+  `instrumentation-client.ts` or `global-error.tsx` puts about 70 KB (compressed) on every page.
 - **After a save**, an action that calls `revalidatePath` or `refresh()` already returns the new page.
   Don't add `router.refresh()` in the component as well: it renders everything a second time.
 
