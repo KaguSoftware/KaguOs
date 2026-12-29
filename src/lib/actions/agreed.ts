@@ -1,5 +1,6 @@
 "use server";
 
+import type { Database, TablesUpdate } from "@/lib/database.types";
 import { revalidatePath } from "next/cache";
 import { getSessionContext, type SessionContext } from "@/lib/data/session";
 import { isTeamMember } from "@/lib/agreed/access";
@@ -32,9 +33,11 @@ function firstName(ctx: SessionContext) {
   return (ctx.profile.full_name || ctx.profile.email).split(" ")[0];
 }
 
-async function rpc(
-  fn: string,
-  args: Record<string, unknown>
+type Functions = Database["public"]["Functions"];
+
+async function rpc<F extends keyof Functions & `team_${string}`>(
+  fn: F,
+  args: Functions[F]["Args"]
 ): Promise<{ ok: true; data: unknown; ctx: SessionContext } | { ok: false; message: string }> {
   const ctx = await team();
   if (!ctx) return NO;
@@ -83,7 +86,7 @@ export async function saveMeetingDetails(
 ): Promise<ActionResult> {
   const ctx = await team();
   if (!ctx) return NO;
-  const patch: Record<string, unknown> = {};
+  const patch: TablesUpdate<"team_meetings"> = {};
   if (fields.title !== undefined) {
     const title = fields.title.trim().slice(0, 200);
     if (!title) return fail("A meeting needs a title.");
@@ -131,9 +134,9 @@ export async function giveItem(input: {
     p_title: title,
     p_owner: input.ownerId,
     p_due: input.dueOn,
-    p_done_when: input.doneWhen?.trim().slice(0, 500) || null,
-    p_meeting: input.meetingId || null,
-    p_project: input.projectId || null,
+    p_done_when: input.doneWhen?.trim().slice(0, 500) || undefined,
+    p_meeting: input.meetingId || undefined,
+    p_project: input.projectId || undefined,
     p_kind: input.kind ?? "todo",
   });
   if (!res.ok) return res;
@@ -165,7 +168,7 @@ export async function suggestDate(id: string, date: string, note?: string): Prom
   const res = await rpc("team_reply", {
     p_item: id,
     p_suggest: date,
-    p_note: note?.trim().slice(0, 300) || null,
+    p_note: note?.trim().slice(0, 300) || undefined,
   });
   if (!res.ok) return res;
   const it = await party(res.ctx, id);
@@ -247,9 +250,9 @@ export async function decide(input: {
   if (!body) return fail("Write what was decided.");
   const res = await rpc("team_decide", {
     p_body: body,
-    p_reason: input.reason?.trim().slice(0, 300) || null,
-    p_meeting: input.meetingId || null,
-    p_replaces: input.replacesId || null,
+    p_reason: input.reason?.trim().slice(0, 300) || undefined,
+    p_meeting: input.meetingId || undefined,
+    p_replaces: input.replacesId || undefined,
   });
   return res.ok ? { ok: true, message: "", id: res.data as string } : res;
 }
@@ -277,7 +280,7 @@ export async function askVote(input: {
   const res = await rpc("team_ask", {
     p_question: question,
     p_options: input.options.map((o) => o.trim().slice(0, 200)),
-    p_meeting: input.meetingId || null,
+    p_meeting: input.meetingId || undefined,
   });
   if (!res.ok) return res;
   const { data } = await res.ctx.supabase.from("team_members").select("user_id");
@@ -297,7 +300,7 @@ export async function castVote(optionId: string): Promise<ActionResult> {
 }
 
 export async function closeVote(pollId: string, saveOptionId?: string): Promise<ActionResult> {
-  const res = await rpc("team_close_poll", { p_poll: pollId, p_option: saveOptionId ?? null });
+  const res = await rpc("team_close_poll", { p_poll: pollId, p_option: saveOptionId ?? undefined });
   return res.ok
     ? { ok: true, message: saveOptionId ? "Saved as a decision." : "Vote closed." }
     : res;

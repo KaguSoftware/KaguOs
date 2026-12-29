@@ -77,6 +77,9 @@ Contracts w/ PDFs), **Debug** (everyone: per-project boards, self-claim-only, re
 touched. Finance gained CSV export on Transactions and Recurring. The mobile app now blocks
 screenshots on `/finance` (needs a new app build to take effect).
 
+**Database types are generated** (`npm run db:types`, `src/lib/database.types.ts`). Run it after every
+new migration; CI fails otherwise. See `docs/architecture.md`.
+
 ## Current status (2026-12-28)
 
 **Migrations 0100, 0101 and 0102 must be on production before this code is deployed.**

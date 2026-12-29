@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient as createIsolatedClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
@@ -202,7 +203,7 @@ export async function updateMyStatus(fields: {
  * client, so the check can't touch the real session cookies.
  */
 async function isMyPassword(ctx: SessionContext, password: string): Promise<boolean> {
-  const verifier = createIsolatedClient(
+  const verifier = createIsolatedClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     { auth: { persistSession: false, autoRefreshToken: false } }

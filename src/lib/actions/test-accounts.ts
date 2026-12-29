@@ -234,7 +234,8 @@ export async function renameTestAccountCategory(
     await (rowTravels
       ? ctx.supabase
           .from("project_test_account_categories")
-          .update({ name: target })
+          // rowTravels means there is a target.
+          .update({ name: target! })
           .eq("id", fromRow.id)
       : ctx.supabase
           .from("project_test_account_categories")

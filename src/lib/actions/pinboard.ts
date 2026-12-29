@@ -6,6 +6,7 @@ import {
   DEFAULT_NOTE_COLOR,
   PEOPLE_AUDIENCE,
   isValidAudience,
+  type AudienceToken,
   isValidNoteColor,
 } from "@/lib/pinboard";
 import { fail, type ActionResult } from "@/lib/action-result";
@@ -25,7 +26,7 @@ type Cleaned =
       ok: true;
       body: string;
       color: string;
-      audience: string;
+      audience: AudienceToken;
       audienceIds: string[];
     }
   | { ok: false; message: string };
