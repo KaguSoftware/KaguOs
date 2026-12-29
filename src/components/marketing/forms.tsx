@@ -224,7 +224,7 @@ export function NewPostForm({
 
 /**
  * A marketing expense, logged from the section that spent it. Writes into THE
- * company ledger with category='marketing' (0069) — the Finance tab shows the
+ * older ledger with category='marketing' (0069) — Finance does not show the
  * same row, so there is no second book to reconcile.
  */
 export function NewExpenseForm({

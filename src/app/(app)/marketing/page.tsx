@@ -179,6 +179,7 @@ export default async function MarketingPage() {
                 campaigns={campaigns as MarketingCampaign[]}
                 fxRates={fxRates as FxRate[]}
                 clientNames={clientNames}
+                canEditRates={canWrite(ctx, "management")}
               />
             ),
           },

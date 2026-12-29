@@ -5,8 +5,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
-  LabelList,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -41,11 +39,6 @@ function useNarrow(): boolean {
     () => window.matchMedia(NARROW).matches,
     () => false
   );
-}
-
-/** A category label cut to `max` characters, so it can't run under the bars. */
-function clip(value: string, max: number): string {
-  return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value;
 }
 
 function compact(value: number): string {
@@ -139,85 +132,5 @@ export function CashflowChart({ data }: { data: MonthPoint[] }) {
         </ResponsiveContainer>
       </div>
     </div>
-  );
-}
-
-export type BreakdownItem = { name: string; value: number; type: "income" | "expense" };
-
-export function RecurringBreakdown({
-  items,
-  hiddenCount = 0,
-}: {
-  items: BreakdownItem[];
-  /** Active items the chart dropped past its cap — money the total below omits. */
-  hiddenCount?: number;
-}) {
-  const narrow = useNarrow();
-  const height = Math.max(120, items.length * 34 + 24);
-  // Summed off the charted rows, so the footer always adds up to the bars the
-  // reader can see. In and out stay apart: netting a retainer against a
-  // subscription would report a monthly bill nobody pays.
-  let income = 0;
-  let expense = 0;
-  for (const item of items) {
-    if (item.type === "income") income += item.value;
-    else expense += item.value;
-  }
-  return (
-    <>
-      <div className="px-2 pb-2" style={{ height }}>
-        <ResponsiveContainer width="100%" height="100%">
-          {/* The right margin is the value labels' room: they sit past the
-              end of each bar, and the longest bar runs to the plot's edge, so
-              without it its label is cut off by the SVG. On a phone the name
-              column drops from 150px (~45% of the screen) to 96px, with names
-              clipped to fit; the full names are in the list below. */}
-          <BarChart
-            data={items}
-            layout="vertical"
-            barCategoryGap="30%"
-            margin={{ top: 5, right: 64, bottom: 5, left: 5 }}
-          >
-            <XAxis type="number" hide />
-            <YAxis
-              type="category"
-              dataKey="name"
-              width={narrow ? 96 : 150}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={(name: string) => (narrow ? clip(name, 13) : name)}
-              tick={{ fill: "var(--muted)", fontSize: TICK_MD }}
-            />
-            <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={14} isAnimationActive={false}>
-              {items.map((item) => (
-                <Cell key={item.name} fill={item.type === "income" ? INCOME : EXPENSE} />
-              ))}
-              <LabelList
-                dataKey="value"
-                position="right"
-                formatter={(value) => formatTRY(Number(value))}
-                style={{ fill: "var(--muted)", fontSize: TICK_SM, fontFamily: "var(--font-mono)" }}
-              />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-[calc(13px*var(--text-scale,1))]">
-        <span className="text-muted">
-          Total per month
-          {hiddenCount > 0 && (
-            <span className="text-faint">
-              {" "}
-              · top {items.length}, {hiddenCount} more not charted
-            </span>
-          )}
-        </span>
-        <span className="flex items-center gap-3 font-mono">
-          {income > 0 && <span className="text-primary-dim">{formatTRY(income)} in</span>}
-          {expense > 0 && <span className="text-danger">{formatTRY(expense)} out</span>}
-          {income === 0 && expense === 0 && <span className="text-faint">{formatTRY(0)}</span>}
-        </span>
-      </div>
-    </>
   );
 }

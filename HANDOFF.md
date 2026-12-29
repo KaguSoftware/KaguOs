@@ -71,6 +71,12 @@ Contracts w/ PDFs), **Debug** (everyone: per-project boards, self-claim-only, re
 - Chart colors are validated (dataviz skill): income `oklch(0.62 0.13 160)`, expense
   `oklch(0.55 0.16 25)` — L band 0.48–0.67 on dark; re-validate any new chart palette.
 
+## Old finance page retired (2026-12-29)
+
+`/management/finance` and its code are gone; the address redirects to `/finance`. No table or row was
+touched. Finance gained CSV export on Transactions and Recurring. The mobile app now blocks
+screenshots on `/finance` (needs a new app build to take effect).
+
 ## Current status (2026-12-28)
 
 **Migrations 0100, 0101 and 0102 must be on production before this code is deployed.**

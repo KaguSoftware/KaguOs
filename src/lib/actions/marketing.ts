@@ -324,9 +324,9 @@ export async function deleteCampaign(campaignId: string): Promise<ActionResult> 
 /* ── The ledger's marketing slice (0069) ────────────────────────────────── */
 
 /**
- * A marketing expense (or, rarely, income) — written into THE company ledger
- * with category='marketing', never into a parallel one. The Finance tab and
- * the marketing Budget views render the same row. `marketing_client_id` says
+ * A marketing expense (or, rarely, income) — written into the older
+ * `transactions` ledger with category='marketing', which only Marketing still
+ * reads and writes (Finance is lib/fin). `marketing_client_id` says
  * who the money was spent for; null is general team spend.
  */
 export async function logMarketingExpense(
@@ -359,8 +359,6 @@ export async function logMarketingExpense(
   if (error) return fail(error);
 
   refreshMarketing();
-  // The row also lives on the Finance tab — same ledger, second lens.
-  revalidatePath("/management/finance");
   return { ok: true, message: "Expense logged." };
 }
 
