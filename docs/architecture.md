@@ -74,6 +74,14 @@ When an action file covers more than one subject, make it a folder with one file
   expenses still write to it (their exchange rates are edited on Marketing's Budget tab). Contract
   actions are still in `lib/actions/management.ts`.
 
+## Database types
+
+`src/lib/database.types.ts` is generated from the migrations, never edited. Every Supabase client is
+typed with it, and the row types in `lib/types`, `lib/fin/types` and `lib/agreed/types` are built on
+it (`lib/db-row.ts`). After adding a migration, run `npm run db:types` (needs Docker) and commit the
+result. The database check in CI fails if it is out of date. Status words come from each column's
+CHECK constraint.
+
 ## Checks
 
 `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. All four should pass before a push.

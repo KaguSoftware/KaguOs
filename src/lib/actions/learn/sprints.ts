@@ -28,7 +28,7 @@ function normalizeSprintFields(raw: {
     ends_on: ends,
     // Assigned stays the default: a sprint only becomes browsable-and-joinable
     // when someone says so.
-    join_mode: raw.join_mode === "open" ? "open" : "assigned",
+    join_mode: raw.join_mode === "open" ? ("open" as const) : ("assigned" as const),
   };
 }
 
@@ -305,7 +305,8 @@ export async function duplicateSprint(sprintId: string): Promise<SprintResult> {
   const newStageId = (id: string | null) => (id ? (stageIdMap.get(id) ?? null) : null);
   const criteriaRows = (stages ?? []).flatMap((s) =>
     (s.sprint_proof_criteria as { body: string; sort_order: number }[]).map((c) => ({
-      stage_id: newStageId(s.id),
+      // Every stage was copied above, or we returned.
+      stage_id: stageIdMap.get(s.id)!,
       body: c.body,
       sort_order: c.sort_order,
     }))

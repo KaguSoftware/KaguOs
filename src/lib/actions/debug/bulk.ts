@@ -1,5 +1,6 @@
 "use server";
 
+import type { TablesUpdate } from "@/lib/database.types";
 import { revalidatePath } from "next/cache";
 import { fail, type ActionResult } from "@/lib/action-result";
 import type { DebugPriority, DebugState } from "@/lib/types";
@@ -54,7 +55,7 @@ export async function updateTasks(
   if (unique.length === 0) return fail("Nothing selected.");
 
   // Build the update from whitelisted values only — same gate as updateTask.
-  const update: Record<string, unknown> = {};
+  const update: TablesUpdate<"debug_tasks"> = {};
   if (patch.state !== undefined) {
     if (!STATES.includes(patch.state)) return fail("Invalid state.");
     update.state = patch.state;

@@ -1,4 +1,4 @@
-import { type Currency } from "@/lib/types/management";
+import type { Row } from "@/lib/db-row";
 
 /**
  * The input pack's header — one row per project, holding the "sent" state.
@@ -8,38 +8,17 @@ import { type Currency } from "@/lib/types/management";
  * `submitted_at` is a milestone, not a lock: the client can reopen the pack and
  * keep editing (see the note in 0072 §3a).
  */
-export type ProjectIntake = {
-  project_id: string;
-  submitted_at: string | null;
-  submitted_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+export type ProjectIntake = Row<"project_intake">;
 
 /** One scalar answer, keyed `"<card>.<field>"` against the catalogue in lib/intake. */
-export type ProjectIntakeAnswer = {
-  project_id: string;
-  key: string;
-  value: string;
-  updated_by: string | null;
-  updated_at: string;
-};
+export type ProjectIntakeAnswer = Row<"project_intake_answers">;
 
 /**
  * One line of a repeating table in the pack — a product, a staff member, a
  * line of opening hours. `data` is column key → cell text; the COLUMNS are the
  * catalogue's business, which is why this is jsonb and not thirty tables.
  */
-export type ProjectIntakeRow = {
-  id: string;
-  project_id: string;
-  table_key: string;
-  data: Record<string, string>;
-  sort: number;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+export type ProjectIntakeRow = Row<"project_intake_rows", { data: Record<string, string> }>;
 
 /* ── The client portal's two published surfaces (0074) ─────────────────────
  *
@@ -48,7 +27,7 @@ export type ProjectIntakeRow = {
  * 0074_client_portal.sql for why that distinction is load-bearing.
  */
 
-export type MilestoneStatus = "planned" | "in_progress" | "done" | "blocked";
+export type MilestoneStatus = ProjectMilestone["status"];
 
 export const MILESTONE_STATUSES: MilestoneStatus[] = [
   "planned",
@@ -70,34 +49,17 @@ export const MILESTONE_STATUS_LABELS: Record<MilestoneStatus, string> = {
  * `weight` and `completion` (0075 §1) are what make it a PHASE rather than a
  * checkbox: a phase worth 20% of the project, sitting at 80% of itself, moves
  * the headline by 16 points. The arithmetic is in `milestoneProgress`.
+ *
+ * Columns:
+ * parent_id: The phase this one sits inside; null for a top-level phase. 0078 §1.
+ * depth: 0 top-level, 1 sub-phase. Generated from `parent_id` — never written.
+ * weight: Top-level: share of the whole build, 0–100. 0 means "not weighted" (0075 §1c).
+ *   Sub-phase: share of ITS PARENT. Two denominators, one column — the level is what tells them
+ *   apart.
+ * completion: How far through this phase alone, 0–100. Forced to 100 when done.
+ * visible_to_client: False keeps a half-planned step on the member side — see 0074 §1.
  */
-export type ProjectMilestone = {
-  id: string;
-  project_id: string;
-  title: string;
-  detail: string | null;
-  status: MilestoneStatus;
-  target_on: string | null;
-  done_on: string | null;
-  sort: number;
-  /** The phase this one sits inside; null for a top-level phase. 0078 §1. */
-  parent_id: string | null;
-  /** 0 top-level, 1 sub-phase. Generated from `parent_id` — never written. */
-  depth: number;
-  /**
-   * Top-level: share of the whole build, 0–100. 0 means "not weighted" (0075
-   * §1c). Sub-phase: share of ITS PARENT. Two denominators, one column — the
-   * level is what tells them apart.
-   */
-  weight: number;
-  /** How far through this phase alone, 0–100. Forced to 100 when done. */
-  completion: number;
-  /** False keeps a half-planned step on the member side — see 0074 §1. */
-  visible_to_client: boolean;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+export type ProjectMilestone = Row<"project_milestones", { depth: number }>;
 
 /**
  * A plan grouped for display: each top-level phase with its sub-phases under
@@ -127,12 +89,12 @@ export function milestoneTree(
  * type: `transactions` converts to TRY through `fx_rates`, and a dinar row over
  * there would drop silently out of every total (0074 §2).
  */
-export type InvoiceCurrency = Currency | "IQD";
+export type InvoiceCurrency = ProjectInvoice["currency"];
 
 export const INVOICE_CURRENCIES: InvoiceCurrency[] = ["TRY", "USD", "EUR", "IQD"];
 
 /** 'draft' is the one status a client never sees — the RLS policy hides it. */
-export type InvoiceStatus = "draft" | "sent" | "paid" | "void";
+export type InvoiceStatus = ProjectInvoice["status"];
 
 export const INVOICE_STATUSES: InvoiceStatus[] = ["draft", "sent", "paid", "void"];
 
@@ -143,22 +105,7 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   void: "Void",
 };
 
-export type ProjectInvoice = {
-  id: string;
-  project_id: string;
-  number: string;
-  title: string | null;
-  amount: number;
-  currency: InvoiceCurrency;
-  issued_on: string;
-  due_on: string | null;
-  status: InvoiceStatus;
-  paid_on: string | null;
-  note: string | null;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+export type ProjectInvoice = Row<"project_invoices">;
 
 /* ── What the client can go and look at (0082) ─────────────────────────────
  *
@@ -176,12 +123,7 @@ export type ProjectInvoice = {
  * the icon on the client's page. "Open" next to a TestFlight invite is the
  * version of this feature that generates support messages.
  */
-export type ProjectLinkKind =
-  | "preview"
-  | "install"
-  | "design"
-  | "document"
-  | "other";
+export type ProjectLinkKind = ProjectLink["kind"];
 
 export const PROJECT_LINK_KINDS: ProjectLinkKind[] = [
   "preview",
@@ -212,19 +154,9 @@ export const PROJECT_LINK_KIND_HINTS: Record<ProjectLinkKind, string> = {
   other: "Anything else worth keeping in one place.",
 };
 
-export type ProjectLink = {
-  id: string;
-  project_id: string;
-  /** The phase this belongs to, or null for "the project as a whole". */
-  milestone_id: string | null;
-  kind: ProjectLinkKind;
-  label: string;
-  url: string;
-  detail: string | null;
-  sort: number;
-  /** False keeps a URL on the member side until it is worth opening — 0082 §1. */
-  visible_to_client: boolean;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
+/**
+ * Columns:
+ * milestone_id: The phase this belongs to, or null for "the project as a whole".
+ * visible_to_client: False keeps a URL on the member side until it is worth opening — 0082 §1.
+ */
+export type ProjectLink = Row<"project_links">;

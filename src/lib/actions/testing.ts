@@ -316,7 +316,7 @@ export async function recordResult(
     p_case_id: caseId,
     p_status: input.status,
     p_environment: input.environment,
-    p_note: input.note?.trim().slice(0, 2000) || null,
+    p_note: input.note?.trim().slice(0, 2000) || undefined,
     p_priority: priority,
     p_image_paths: images.map((i) => i.path),
     p_image_sizes: images.map((i) => ({ width: i.width, height: i.height })),

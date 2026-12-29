@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getSessionContext, type SectionAccess } from "@/lib/data/session";
-import { SECTIONS, type ProfileKind, type Section } from "@/lib/types";
+import {
+  SECTIONS,
+  type DebugPriority,
+  type DebugState,
+  type ProfileKind,
+  type Section,
+} from "@/lib/types";
 
 /** What an admin picked per section: absent = no access at all. */
 export type AccessMap = Partial<Record<Section, SectionAccess>>;
@@ -104,7 +110,7 @@ export async function createUser(
 
   const rows = Object.entries(access).map(([section, tier]) => ({
     user_id: userId,
-    section,
+    section: section as Section,
     access: tier,
   }));
   if (rows.length > 0) {
@@ -489,8 +495,8 @@ export async function importDebugTasks(rows: ImportTaskRow[]): Promise<ActionRes
     return {
       title: row.title.trim().slice(0, 200) || "Untitled task",
       description: description || null,
-      state,
-      priority: priorities.includes(rawPriority) ? rawPriority : "medium",
+      state: state as DebugState,
+      priority: (priorities.includes(rawPriority) ? rawPriority : "medium") as DebugPriority,
       assignee_id: assigneeId,
       created_by: ctx.userId,
     };
