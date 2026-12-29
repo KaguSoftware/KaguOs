@@ -91,6 +91,17 @@ Rehearse them with `scripts/rehearse-migrations.mjs` (saves nothing), apply them
 - Database tests: `npm run test:db` rebuilds the database from every migration and runs all of them (Docker only).
 - **CI/CD**: one pipeline on every push, plus a check that production runs the new commit. See `docs/ci-cd.md`.
 
+### Weekly digest, failure alerts, backups that restore (2026-12-29)
+
+**Migration `20261229100000_system_checks.sql`.** The code is safe without it: no digest goes out and no
+alert is raised until it is applied.
+
+- **Digest** (`/digest`, `lib/digest`): last full week, per person. Bell, push and email on Monday at
+  about 09:00 Istanbul, from `/api/cron/daily`. The job reads without row security, so `digestFor()` is what keeps
+  each part to the people who can open its section. Money goes to `fin_members` only, and never into the
+  headline, which reaches lock screens.
+- **Alerts** (`/admin/system`, `lib/system`) and **backups**: see `docs/ci-cd.md`.
+
 ### Backend speed pass (2026-12-29)
 
 No migration. The database was not the slow part: on a seeded local copy (1,200 tasks, 9,600 checks,

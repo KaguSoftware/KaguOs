@@ -3,7 +3,7 @@
 # runs every database safety test. This is what proves a new migration applies.
 # Local Docker only: it never touches a hosted project.
 #
-#   bash scripts/test-database.sh        needs Docker and `npm ci`
+#   bash scripts/test-database.sh        needs Docker, psql, gpg and `npm ci`
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,6 +35,9 @@ supabase db start
 echo "ok: all $(ls "$root"/supabase/migrations/*.sql | wc -l | tr -d ' ') migrations apply to an empty database"
 bash "$root/scripts/test-agreed-db.sh" "$container"
 bash "$root/scripts/test-api-db.sh" "$container"
+bash "$root/scripts/test-system-db.sh" "$container"
+# Last: unlike the tests above, it leaves its sample rows behind.
+bash "$root/scripts/test-backup-restore.sh" "$container"
 
 failed=0
 wait "$assistant" || failed=1

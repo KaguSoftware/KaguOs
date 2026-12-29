@@ -4,5 +4,8 @@
   "functions": {
     "src/app/api/assistant/chat/route.ts": { "supportsCancellation": true }
   },
-  "crons": [{ "path": "/api/cron/finance", "schedule": "30 13 * * 1-5" }]
+  "crons": [
+    { "path": "/api/cron/finance", "schedule": "30 13 * * 1-5" },
+    { "path": "/api/cron/daily", "schedule": "0 6 * * *" }
+  ]
 }

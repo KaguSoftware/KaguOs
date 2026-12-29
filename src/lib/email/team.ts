@@ -5,6 +5,7 @@ import type { Section } from "@/lib/types";
 import { absoluteUrl } from "@/lib/email/config";
 import { excludeActor, memberRecipients } from "@/lib/email/recipients";
 import { sendEmails } from "@/lib/email/send";
+import { reportEmails } from "@/lib/system/checks";
 import { teamAlertEmail } from "@/lib/email/templates";
 
 /**
@@ -72,7 +73,7 @@ export function emailTeam(ctx: SessionContext, input: TeamEmailInput): void {
         cta: { label: input.ctaLabel, href: absoluteUrl(input.path) },
       });
 
-      await sendEmails(
+      const outcome = await sendEmails(
         recipients.map((recipient) => ({
           to: recipient.email,
           subject: email.subject,
@@ -81,6 +82,7 @@ export function emailTeam(ctx: SessionContext, input: TeamEmailInput): void {
           tag: input.tag,
         }))
       );
+      await reportEmails(outcome);
     } catch (error) {
       // Same contract as notify.ts: best-effort, never surfaced. `sendEmails`
       // does not throw, so anything caught here came from the recipient lookup.

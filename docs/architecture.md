@@ -64,6 +64,7 @@ When an action file covers more than one subject, make it a folder with one file
 | Client input questions | `lib/intake`, one file per pack |
 | Size of a picked image | `lib/measure-image.ts` |
 | Notifying people | `lib/actions/notify.ts` |
+| Saying that an unattended job worked or failed | `reportCheck` in `lib/system/checks.ts` |
 
 ## Two finance systems
 

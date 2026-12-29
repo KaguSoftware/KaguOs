@@ -16,6 +16,9 @@ export type Notification = {
   actor_id: string | null;
   kind:
     | "debug_task_new"
+    // Written by the server alone (lib/system, lib/digest).
+    | "weekly_digest"
+    | "system_alert"
     | "debug_suggested"
     | "idea_new"
     | "idea_promoted"

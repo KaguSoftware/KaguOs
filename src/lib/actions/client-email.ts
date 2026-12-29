@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { getIntakePack } from "@/lib/data/intake";
 import { getProjectMilestones } from "@/lib/data/portal";
 import { selectOrThrow } from "@/lib/data/query";
@@ -13,6 +14,7 @@ import { buildClientEmail, type MailableProject } from "@/lib/email/client-mail"
 import { CLIENT_EMAIL_TAGS, parseClientEmailKind } from "@/lib/email/kinds";
 import { clientRecipients } from "@/lib/email/recipients";
 import { sendEmails } from "@/lib/email/send";
+import { reportEmails } from "@/lib/system/checks";
 
 /**
  * The three emails KaguOs sends to a customer, all fired by hand from the
@@ -189,7 +191,7 @@ export async function sendClientEmail(
     .update(JSON.stringify([email.subject, email.html, email.text]))
     .digest("hex");
 
-  const { sent, failed, skipped, error } = await sendEmails(
+  const outcome = await sendEmails(
     recipients.map((recipient) => ({
       to: recipient.email,
       subject: email.subject,
@@ -200,5 +202,6 @@ export async function sendClientEmail(
     }))
   );
 
-  return report(sent, failed, skipped, error);
+  after(() => reportEmails(outcome));
+  return report(outcome.sent, outcome.failed, outcome.skipped, outcome.error);
 }

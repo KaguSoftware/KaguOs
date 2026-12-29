@@ -17,6 +17,7 @@ import {
   Lightbulb,
   Loader2,
   Megaphone,
+  Newspaper,
   Plus,
   Search,
   ShieldCheck,
@@ -102,6 +103,7 @@ const ALL: Command[] = [
   { id: "agreed-decisions", label: "Decisions", href: "/agreed/decisions", icon: Handshake, teamOnly: true, keywords: "decided agreed why" },
   { id: "agreed-weekly", label: "Weekly call", href: "/agreed/weekly", icon: Handshake, teamOnly: true, keywords: "week standup call review" },
   { id: "calendar", label: "Calendar", hint: "Everything with a date", href: "/calendar", icon: CalendarDays, keywords: "month week dates deadlines due" },
+  { id: "digest", label: "Weekly digest", hint: "What got done, what's late", href: "/digest", icon: Newspaper, keywords: "summary last week report" },
   { id: "finance", label: "Finance", hint: "Cash, invoices & reports", href: "/finance", icon: Wallet, financeOnly: true, keywords: "money cash ledger invoice management" },
   { id: "fin-new-txn", label: "New transaction", href: "/finance/transactions/new", icon: Plus, financeOnly: true, keywords: "create add expense income money" },
   { id: "fin-contracts", label: "Contracts", hint: "Agreements and PDFs", href: "/finance/contracts", icon: Landmark, financeOnly: true, keywords: "contract agreement pdf management" },
@@ -120,6 +122,7 @@ const ALL: Command[] = [
   { id: "comms-new", label: "New contact", href: "/comms/new", icon: Plus, write: true, section: "comms", keywords: "create add lead client" },
   { id: "video", label: "Video", hint: "Kagu Video: stories, ads, lecture videos", href: "/video", icon: Clapperboard, keywords: "kagu video studio lecture learn render reel" },
   { id: "admin", label: "Admin", hint: "Users & access", href: "/admin", icon: ShieldCheck, adminOnly: true, keywords: "team users" },
+  { id: "system", label: "System checks", hint: "Backups, deploys & emails", href: "/admin/system", icon: ShieldCheck, adminOnly: true, keywords: "status alerts failure backup health" },
   { id: "account", label: "Account settings", href: "/account", icon: ShieldCheck, keywords: "profile name color password" },
 ];
 
