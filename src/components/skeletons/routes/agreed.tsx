@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/skeletons";
 import type { RouteShape } from "@/components/skeletons/types";
 
-/* /agreed and /calendar. The Agreed tab strip belongs to its layout, which
+/* /agreed, /digest and /calendar. The Agreed tab strip belongs to its layout, which
    stays on screen between these pages, so it is not drawn here. */
 
 function Sections({ rows }: { rows: number[] }) {
@@ -80,6 +80,17 @@ export const agreedRoutes: RouteShape[] = [
     render: () => (
       <ScreenSkeleton title="Agreed" description="What you owe, what is late, and what was decided." phoneDescription={false}>
         <Sections rows={[3, 2]} />
+      </ScreenSkeleton>
+    ),
+  },
+  {
+    match: (p) => p === "/digest",
+    render: () => (
+      <ScreenSkeleton title="Last week">
+        <div className="grid items-start gap-6 lg:grid-cols-2" aria-hidden>
+          <SkeletonBlock className="h-64 rounded-lg" />
+          <SkeletonBlock className="h-64 rounded-lg" />
+        </div>
       </ScreenSkeleton>
     ),
   },

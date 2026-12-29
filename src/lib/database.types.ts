@@ -1360,14 +1360,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "actor_id": string | null,"created_at": string,"href": string | null,"id": string,"kind": "debug_task_new" | "debug_suggested" | "idea_new" | "idea_promoted" | "idea_comment" | "reminder_shared" | "learn_question" | "learn_answer" | "status_change" | "message" | "debug_note" | "learn_proof" | "learn_review" | "creative_assigned" | "creative_status" | "creative_review" | "client_intake" | "test_retest" | "team_given" | "team_date" | "team_vote","read_at": string | null,"recipient_id": string,"title": string
+                    "actor_id": string | null,"created_at": string,"href": string | null,"id": string,"kind": "client_intake" | "creative_assigned" | "creative_review" | "creative_status" | "debug_note" | "debug_suggested" | "debug_task_new" | "idea_comment" | "idea_new" | "idea_promoted" | "learn_answer" | "learn_proof" | "learn_question" | "learn_review" | "message" | "reminder_shared" | "status_change" | "system_alert" | "team_date" | "team_given" | "team_vote" | "test_retest" | "weekly_digest","read_at": string | null,"recipient_id": string,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"created_at"?: string,"href"?: string | null,"id"?: string,"kind": "debug_task_new" | "debug_suggested" | "idea_new" | "idea_promoted" | "idea_comment" | "reminder_shared" | "learn_question" | "learn_answer" | "status_change" | "message" | "debug_note" | "learn_proof" | "learn_review" | "creative_assigned" | "creative_status" | "creative_review" | "client_intake" | "test_retest" | "team_given" | "team_date" | "team_vote","read_at"?: string | null,"recipient_id": string,"title": string
+                    "actor_id"?: string | null,"created_at"?: string,"href"?: string | null,"id"?: string,"kind": "client_intake" | "creative_assigned" | "creative_review" | "creative_status" | "debug_note" | "debug_suggested" | "debug_task_new" | "idea_comment" | "idea_new" | "idea_promoted" | "learn_answer" | "learn_proof" | "learn_question" | "learn_review" | "message" | "reminder_shared" | "status_change" | "system_alert" | "team_date" | "team_given" | "team_vote" | "test_retest" | "weekly_digest","read_at"?: string | null,"recipient_id": string,"title": string
                   }
                   Update: {
-                    "actor_id"?: string | null,"created_at"?: string,"href"?: string | null,"id"?: string,"kind"?: "debug_task_new" | "debug_suggested" | "idea_new" | "idea_promoted" | "idea_comment" | "reminder_shared" | "learn_question" | "learn_answer" | "status_change" | "message" | "debug_note" | "learn_proof" | "learn_review" | "creative_assigned" | "creative_status" | "creative_review" | "client_intake" | "test_retest" | "team_given" | "team_date" | "team_vote","read_at"?: string | null,"recipient_id"?: string,"title"?: string
+                    "actor_id"?: string | null,"created_at"?: string,"href"?: string | null,"id"?: string,"kind"?: "client_intake" | "creative_assigned" | "creative_review" | "creative_status" | "debug_note" | "debug_suggested" | "debug_task_new" | "idea_comment" | "idea_new" | "idea_promoted" | "learn_answer" | "learn_proof" | "learn_question" | "learn_review" | "message" | "reminder_shared" | "status_change" | "system_alert" | "team_date" | "team_given" | "team_vote" | "test_retest" | "weekly_digest","read_at"?: string | null,"recipient_id"?: string,"title"?: string
                   }
                   Relationships: [
                     {
@@ -2166,6 +2166,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"system_checks": {
+                  Row: {
+                    "alerted_at": string | null,"checked_at": string,"detail": string | null,"last_ok_at": string | null,"name": string,"ok": boolean | null,"url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alerted_at"?: string | null,"checked_at"?: string,"detail"?: string | null,"last_ok_at"?: string | null,"name": string,"ok"?: boolean | null,"url"?: string | null
+                  }
+                  Update: {
+                    "alerted_at"?: string | null,"checked_at"?: string,"detail"?: string | null,"last_ok_at"?: string | null,"name"?: string,"ok"?: boolean | null,"url"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"team_decisions": {
                   Row: {
                     "body": string,"created_at": string,"created_by": string | null,"decided_on": string,"id": string,"meeting_id": string | null,"poll_id": string | null,"reason": string | null,"removed_at": string | null,"replaces_id": string | null,"updated_at": string
@@ -2586,6 +2600,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"weekly_digests": {
+                  Row: {
+                    "created_at": string,"week_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"week_start": string
+                  }
+                  Update: {
+                    "created_at"?: string,"week_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -2627,6 +2655,9 @@ isOneToOne: false
                            },
 "record_test_result":
 { Args: { "p_case_id": string,"p_environment": string,"p_image_paths"?: (string)[],"p_image_sizes"?: Json,"p_note"?: string,"p_priority"?: string,"p_status": string }; Returns: Json
+                           },
+"report_check":
+{ Args: { "p_detail"?: string,"p_name": string,"p_ok": boolean,"p_url"?: string }; Returns: string
                            },
 "session_context":
 { Args: Record<PropertyKey, never>; Returns: Json

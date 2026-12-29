@@ -1,7 +1,7 @@
 # The whole path from a push to production. Explained in docs/ci-cd.md.
 #
 #   every branch   code, app, database, mobile  ->  Ready to ship
-#   main only      ... -> Live (production runs this commit and answers)
+#   main only      ... -> Live (production runs this commit and answers) -> Tell KaguOS
 #
 # Vercel does the deploying. It can wait for "Ready to ship" before it moves the
 # production address, so don't rename that job without changing Vercel's setting.
@@ -149,3 +149,22 @@ jobs:
         env:
           SITE: ${{ vars.PRODUCTION_URL || 'https://kagu-os.vercel.app' }}
         run: bash scripts/smoke.sh "$SITE" "$GITHUB_SHA"
+
+  tell:
+    name: Tell KaguOS
+    needs: [ready, live]
+    if: always() && github.ref == 'refs/heads/main' && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # to prove to KaguOS that this is our workflow
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          SITE: ${{ vars.PRODUCTION_URL }}
+          RESULT: ${{ needs.live.result }}
+          WHAT: ${{ needs.ready.result == 'success' && 'The live site is not running the latest change, or its database check failed.' || 'The latest change to main did not pass its checks.' }}
+        run: bash scripts/report-check.sh deploy "$RESULT" "$WHAT"

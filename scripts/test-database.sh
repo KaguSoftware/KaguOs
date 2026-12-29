@@ -3,15 +3,18 @@
 # runs every database safety test. This is what proves a new migration applies.
 # Local Docker only: it never touches a hosted project.
 #
-#   bash scripts/test-database.sh           needs Docker and `npm ci`
+#   bash scripts/test-database.sh           needs Docker, psql, gpg and `npm ci`
 #   bash scripts/test-database.sh --types   only rewrites src/lib/database.types.ts
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 cp -R "$root/supabase" "$work/supabase"
-# Its own name, so a local `supabase start` for this repo is left alone.
-sed -i.bak 's/^project_id = .*/project_id = "kaguos-ci"/' "$work/supabase/config.toml"
+# Its own name and ports, so a local `supabase start` for this repo is left alone.
+# The ports are below 32768: Linux lends the ones above to outgoing connections,
+# so the usual 54322 is sometimes already taken.
+sed -i.bak -e 's/^project_id = .*/project_id = "kaguos-ci"/' -e 's/^port = 54322/port = 24322/' \
+  -e 's/^shadow_port = .*/shadow_port = 24320/' "$work/supabase/config.toml"
 container="supabase_db_kaguos-ci"
 supabase() { "$root/node_modules/.bin/supabase" --workdir "$work" "$@"; }
 trap 'supabase stop --no-backup >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
@@ -43,6 +46,9 @@ echo "ok: all $(ls "$root"/supabase/migrations/*.sql | wc -l | tr -d ' ') migrat
 node "$root/scripts/database-types.mjs" "$work" "$container" --check
 bash "$root/scripts/test-agreed-db.sh" "$container"
 bash "$root/scripts/test-api-db.sh" "$container"
+bash "$root/scripts/test-system-db.sh" "$container"
+# Last: unlike the tests above, it leaves its sample rows behind.
+bash "$root/scripts/test-backup-restore.sh" "$container"
 
 failed=0
 wait "$assistant" || failed=1
