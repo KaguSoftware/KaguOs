@@ -12,7 +12,6 @@ import {
   GraduationCap,
   Hammer,
   Handshake,
-  Landmark,
   LayoutDashboard,
   Megaphone,
   MessagesSquare,
@@ -65,13 +64,6 @@ export const NAV: NavItem[] = [
     accent: "testing",
   },
   { href: "/learn", label: "Learn", icon: GraduationCap, section: "learn", accent: "learn" },
-  {
-    href: "/management/finance",
-    label: "Management",
-    icon: Landmark,
-    section: "management",
-    accent: "management",
-  },
   {
     href: "/finance",
     label: "Finance",
@@ -128,8 +120,8 @@ export const URGENT_ITEM: NavItem = {
 };
 
 /** Is `href`'s section the one `pathname` is in? Matched on the first path
-    segment, so /management/contracts lights up Management (whose href is
-    /management/finance) and /workshop would never light up Work. */
+    segment, so /finance/contracts lights up Finance and /workshop would never
+    light up Work. */
 export function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
   const root = href.split("/").slice(0, 2).join("/");
@@ -170,9 +162,6 @@ export const HIDDEN_NAV: ReadonlySet<string> = new Set([
   "/comms",
   "/marketing",
   "/messages",
-  // Management (old ledger + contracts): the ledger is copied into Finance and
-  // contracts moved to /finance/contracts (2026-12-16). Data stays in the DB.
-  "/management/finance",
 ]);
 
 /** The sections behind HIDDEN_NAV, for surfaces keyed by section (dashboard tiles). */
@@ -211,7 +200,7 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "business",
     label: "Business",
     icon: Briefcase,
-    hrefs: ["/management/finance", "/finance", "/marketing", "/comms"],
+    hrefs: ["/finance", "/marketing", "/comms"],
   },
 ];
 

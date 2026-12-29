@@ -3,6 +3,7 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { ListCell } from "@/components/ui/list-cell";
+import { FxEditor } from "@/components/management/fx-editor";
 import { CashflowChart } from "@/components/management/finance-charts-lazy";
 import {
   buildCashflowSeries,
@@ -19,7 +20,7 @@ import type { FxRate, MarketingCampaign, Transaction } from "@/lib/types";
  * BUDGET — the marketing lens over the company ledger (0069).
  *
  * Every number here is a `transactions` row with category='marketing' — the
- * SAME rows the Finance tab shows, so the two can never disagree. What this
+ * older ledger Finance replaced; only Marketing still writes to it. What this
  * screen adds is the client and campaign dimensions: where the money went,
  * per client, against what was planned.
  *
@@ -37,6 +38,7 @@ export function BudgetPanel({
   fxRates,
   clientNames,
   clientId,
+  canEditRates = false,
 }: {
   /** Already filtered to category='marketing' (and to the client, when clientId is set). */
   transactions: Transaction[];
@@ -44,11 +46,13 @@ export function BudgetPanel({
   fxRates: FxRate[];
   clientNames?: Record<string, string>;
   clientId?: string;
+  /** The exchange rates are written by management members (RLS). */
+  canEditRates?: boolean;
 }) {
   const rates: FxRates = {};
   for (const r of fxRates) rates[r.currency] = Number(r.rate_to_try);
 
-  // Pending money hasn't moved — same rule as the Finance tab.
+  // Pending money hasn't moved, so it stays out of the totals.
   const settled = transactions.filter((t) => t.status === "paid");
   const skipped = new Set<string>();
 
@@ -99,7 +103,7 @@ export function BudgetPanel({
       {skipped.size > 0 && (
         <p className="rounded-md border border-amber/30 bg-amber/10 px-3 py-2 text-[calc(13px*var(--text-scale,1))] text-amber">
           Some {[...skipped].join(" and ")} amounts are excluded from TL totals until
-          their rate is set on the Finance tab.
+          their exchange rate is set below.
         </p>
       )}
 
@@ -117,6 +121,13 @@ export function BudgetPanel({
           sub="Planned + running + done campaigns"
         />
       </div>
+
+      {canEditRates && (
+        <Panel>
+          <PanelHeader title="Exchange rates" />
+          <FxEditor rates={rates} updatedAt={fxRates.map((r) => r.updated_at).sort().at(-1) ?? null} />
+        </Panel>
+      )}
 
       <Panel>
         <PanelHeader title="Marketing cash flow" />
@@ -251,12 +262,12 @@ export function BudgetPanel({
           title="Marketing expenses"
           summary={
             <span className="md:hidden">
-              The same rows the Finance tab shows, filtered to marketing.
+              Everything logged against marketing.
             </span>
           }
           action={
             <span className="text-xs text-faint max-md:hidden">
-              The same rows the Finance tab shows, filtered to marketing.
+              Everything logged against marketing.
             </span>
           }
         />
@@ -264,7 +275,7 @@ export function BudgetPanel({
           <EmptyState
             icon={ReceiptText}
             title="Nothing logged yet"
-            hint="Money spent from pocket on marketing: gear, boosts, freelancers. Logging it here also files it in the company ledger."
+            hint="Money spent from pocket on marketing: gear, boosts, freelancers. Log it here to count it against a budget."
           />
         ) : (
           <ul className="divide-y divide-line">

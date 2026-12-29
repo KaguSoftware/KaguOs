@@ -190,6 +190,7 @@ export default async function ClientWorkspacePage({
                 campaigns={campaigns as MarketingCampaign[]}
                 fxRates={fxRates as FxRate[]}
                 clientId={row.id}
+                canEditRates={canWrite(ctx, "management")}
               />
             ),
           },

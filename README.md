@@ -23,8 +23,7 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Supabase 
 | Admin | `/admin` | People, section access, API keys, imports | Admins |
 | Client portal | `/portal` | A client's own progress, finance and input forms | Clients |
 
-Comms (`/comms`), Marketing (`/marketing`), Messages (`/messages`) and the older ledger
-(`/management/finance`) are hidden from the menus. Their code and data are still there, and a
+Comms (`/comms`), Marketing (`/marketing`) and Messages (`/messages`) are hidden from the menus. Their code and data are still there, and a
 direct link opens them. The list is `HIDDEN_NAV` in [`src/lib/nav-groups.ts`](src/lib/nav-groups.ts).
 
 Access is decided in the database with row-level security. Admins can open every section, but the

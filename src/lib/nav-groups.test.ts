@@ -34,7 +34,7 @@ describe("phoneTabs", () => {
       { key: "home", label: "Home", href: "/" },
       { key: "build", label: "Build", href: "/work" },
       { key: "messages", label: "Messages", href: "/messages" },
-      { key: "business", label: "Business", href: "/management/finance" },
+      { key: "business", label: "Business", href: "/marketing" },
       { key: "more", label: "More", href: "/more" },
     ]);
     const build = phoneTabs(admin, {}, NONE).find((t) => t.key === "build")!;
@@ -100,7 +100,7 @@ describe("routes", () => {
   it("maps paths to their tab", () => {
     expect(groupForPath("/")).toBe("home");
     expect(groupForPath("/debug/123")).toBe("build");
-    expect(groupForPath("/management/contracts/9")).toBe("business");
+    expect(groupForPath("/finance/contracts/9")).toBe("business");
     expect(groupForPath("/messages/abc")).toBe("messages");
     expect(groupForPath("/learn/1")).toBe("more");
     expect(groupForPath("/account")).toBe("more");
@@ -108,9 +108,9 @@ describe("routes", () => {
   });
 
   it("finds the switch group and section for a path", () => {
-    expect(switchGroupForPath("/management/contracts")).toEqual({
+    expect(switchGroupForPath("/finance/contracts")).toEqual({
       group: "business",
-      href: "/management/finance",
+      href: "/finance",
     });
     expect(switchGroupForPath("/testing")).toEqual({ group: "build", href: "/testing" });
     expect(switchGroupForPath("/messages")).toBeNull();
@@ -145,7 +145,7 @@ describe("visibleNav", () => {
       "Messages",
       "Video",
     ]);
-    expect(visibleNav(admin)).toHaveLength(11);
+    expect(visibleNav(admin)).toHaveLength(10);
   });
 });
 
