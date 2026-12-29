@@ -60,7 +60,7 @@ const AUTHOR_COLUMN: Record<string, "created_by" | "user_id"> = {
       "contact_links", "contacts", "debug_focus", "debug_task_notes", "debug_tasks",
       "idea_comments", "ideas", "marketing_campaigns", "marketing_links", "marketing_posts",
       "pinboard_notes", "projects", "reminders", "sprint_question_replies", "sprint_questions",
-      "test_cases",
+      "team_meetings", "test_cases",
     ].map((table) => [table, "created_by" as const])
   ),
 };

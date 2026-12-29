@@ -76,6 +76,29 @@ select pg_temp.refused('a missing row is said to be missing', 12, 'delete', 'pro
 select pg_temp.is('every change is on record', (select string_agg(op, ',' order by id) from public.api_writes where user_id = pg_temp.uid(1)), 'create,update,delete');
 select pg_temp.is('the catalog hides what the key cannot open',
   (select count(*)::text from jsonb_array_elements(public.api_run(pg_temp.uid(11), 'catalog') -> 'tables') x where x ->> 'name' like 'fin\_%' or x ->> 'name' like '%secret%'), '0');
+-- Meetings and test results. 3 is now in Agreed; 1 stays outside it.
+reset role;
+insert into public.team_members (user_id) values (pg_temp.uid(3));
+insert into public.fin_api_keys (id, user_id, name, key_prefix, key_hash, scopes) values
+  (pg_temp.uid(18), pg_temp.uid(3), 't', 'x', 'h18', '{platform:read,platform:write}');
+set local role service_role;
+create temp table m as select public.api_run(pg_temp.uid(18), 'create', 'team_meetings',
+  jsonb_build_object('values', jsonb_build_object('title', 'Api call', 'held_on', '2027-01-01', 'created_by', pg_temp.uid(3)))) r;
+select pg_temp.is('a team member opens a meeting', (select r ->> 'title' from m), 'Api call');
+select pg_temp.is('and writes its notes', (public.api_run(pg_temp.uid(18), 'update', 'team_meetings',
+  jsonb_build_object('key', jsonb_build_object('id', (select r ->> 'id' from m)), 'values', '{"notes":"what was said"}'::jsonb)) ->> 'notes'), 'what was said');
+select pg_temp.refused('an admin outside the team cannot open one', 12, 'create', 'team_meetings',
+  '{"values":{"title":"x","held_on":"2027-01-01","created_by":"eeeeeeee-0000-4000-8000-000000000001"}}', '%row-level security%');
+create temp table c as select public.api_run(pg_temp.uid(12), 'create', 'test_cases',
+  jsonb_build_object('values', jsonb_build_object('title', 'Api check', 'area', 'Api', 'project_id',
+    public.api_run(pg_temp.uid(12), 'create', 'projects', jsonb_build_object('values', jsonb_build_object('name', 'Tested', 'created_by', pg_temp.uid(1)))) ->> 'id',
+    'created_by', pg_temp.uid(1)))) r;
+select public.api_run(pg_temp.uid(12), 'call', 'record_test_result',
+  jsonb_build_object('p_case_id', (select r ->> 'id' from c), 'p_status', 'pass', 'p_environment', 'local'));
+select pg_temp.is('a test result is recorded as its owner',
+  (public.api_run(pg_temp.uid(12), 'list', 'test_results', jsonb_build_object('filters', jsonb_build_array(
+    jsonb_build_object('column', 'case_id', 'op', 'eq', 'value', (select r ->> 'id' from c))))) -> 'rows' -> 0 ->> 'tester_id'), pg_temp.uid(1)::text);
+select pg_temp.refused('a read key records nothing', 11, 'call', 'record_test_result', '{}', '%may not make changes%');
 reset role;
 select 'platform api safety tests passed';
 rollback;

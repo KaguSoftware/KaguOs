@@ -39,7 +39,13 @@ Reading: `column=value`, or `column.op=value` with `neq gt gte lt lte contains i
 
 - A change through the API saves the row and runs the database's own rules. It does
   not send the bell notifications the app's buttons send.
-- Agreed (`team_*` tables) changes only through actions, and only for its five members.
+- Agreed is only for its five members. Meetings and their notes are rows in
+  `team_meetings` (`title`, `held_on`, `attendees`, `notes`, `closed_at`); the other
+  `team_*` tables change only through actions. Give an action the meeting's id as
+  `p_meeting` to file a decision or to-do under it.
+- A test result is recorded with `POST /api/v1/actions/record_test_result`
+  `{"p_case_id": "…", "p_status": "pass", "p_environment": "prod"}` (add `p_note` for a
+  failure, which files a debug task as it does in the app). Screenshots can't be sent.
 - Finance tables are read-only here. To write, use the finance tools: [MCP.md](../finance-v2/MCP.md).
 - People, access rights, messages and payment plans are read-only.
 - A new table is closed to the API until it is added to `private.api_tables()` (0102).
