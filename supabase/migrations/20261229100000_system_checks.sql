@@ -79,7 +79,8 @@ begin
   end if;
   v_kinds := v_kinds || array['weekly_digest', 'system_alert'];
   alter table public.notifications drop constraint notifications_kind_check;
-  execute format('alter table public.notifications add constraint notifications_kind_check check (kind = any (%L::text[]))', v_kinds);
+  execute 'alter table public.notifications add constraint notifications_kind_check check (kind in ('
+    || (select string_agg(quote_literal(k), ', ' order by k) from unnest(v_kinds) k) || '))';
 end $$;
 
 commit;

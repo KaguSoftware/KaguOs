@@ -102,7 +102,7 @@ export function accentForSection(section: Section): AccentKey | null {
 }
 
 /**
- * Route → accent. Ordered longest-first so `/management/finance` can't be
+ * Route → accent. Ordered longest-first so `/management/…` can't be
  * decided by a shorter prefix, and matched on a path BOUNDARY so a future
  * `/workshop` never inherits Work's colour.
  *

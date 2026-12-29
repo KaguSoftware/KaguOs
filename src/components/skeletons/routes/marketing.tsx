@@ -190,7 +190,7 @@ function BudgetBody() {
       </NotedPanel>
       <NotedPanel
         title="Marketing expenses"
-        note="The same rows the Finance tab shows, filtered to marketing."
+        note="Everything logged against marketing."
       >
         <ul className="divide-y divide-line">
           {[0, 1, 2].map((i) => (

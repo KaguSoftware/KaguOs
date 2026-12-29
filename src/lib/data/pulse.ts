@@ -47,47 +47,50 @@ export const getPulse = cache(async function getPulse(
   // Each count throws on a failed query rather than quietly reporting 0 — a
   // menu tile showing "0 open" when the query actually failed is the same
   // silent lie the section pages used to tell.
-  const count = (
-    table: string,
-    build: (q: ReturnType<typeof baseQuery>) => ReturnType<typeof baseQuery>
-  ) => selectOrThrow(build(baseQuery(table)), `pulse: ${table}`);
-
-  function baseQuery(table: string) {
-    return ctx.supabase
-      .from(table)
-      .select("id", { count: "exact", head: true })
-      .eq("is_demo", demo);
-  }
+  const head = { count: "exact", head: true } as const;
+  const db = ctx.supabase;
 
   const jobs = {
     debug: canAccess(ctx, "debug")
-      ? count("debug_tasks", (q) =>
-          q.is("archived_at", null).eq("state", "open")
+      ? selectOrThrow(
+          db.from("debug_tasks").select("id", head).eq("is_demo", demo)
+            .is("archived_at", null).eq("state", "open"),
+          "pulse: debug_tasks"
         )
       : null,
     overdue: canAccess(ctx, "debug")
-      ? count("debug_tasks", (q) =>
-          q
-            .is("archived_at", null)
-            .eq("assignee_id", ctx.userId)
-            .neq("state", "done")
-            .lt("due_on", today)
+      ? selectOrThrow(
+          db.from("debug_tasks").select("id", head).eq("is_demo", demo)
+            .is("archived_at", null).eq("assignee_id", ctx.userId).neq("state", "done").lt("due_on", today),
+          "pulse: debug_tasks"
         )
       : null,
     work: canAccess(ctx, "work")
-      ? count("projects", (q) => q.eq("status", "active"))
+      ? selectOrThrow(
+          db.from("projects").select("id", head).eq("is_demo", demo).eq("status", "active"),
+          "pulse: projects"
+        )
       : null,
     learn: canAccess(ctx, "learn")
-      ? count("sprints", (q) => q.lte("starts_on", today).gte("ends_on", today))
+      ? selectOrThrow(
+          db.from("sprints").select("id", head).eq("is_demo", demo).lte("starts_on", today).gte("ends_on", today),
+          "pulse: sprints"
+        )
       : null,
     // Posts in flight, not running campaigns: the unit of work in this section
     // is the post (0068), and "2 campaigns" on the tile says nothing about
     // whether anyone owes anything this week.
     marketing: canAccess(ctx, "marketing")
-      ? count("marketing_posts", (q) => q.neq("status", "posted"))
+      ? selectOrThrow(
+          db.from("marketing_posts").select("id", head).eq("is_demo", demo).neq("status", "posted"),
+          "pulse: marketing_posts"
+        )
       : null,
     comms: canAccess(ctx, "comms")
-      ? count("contacts", (q) => q.eq("kind", "lead"))
+      ? selectOrThrow(
+          db.from("contacts").select("id", head).eq("is_demo", demo).eq("kind", "lead"),
+          "pulse: contacts"
+        )
       : null,
   };
 

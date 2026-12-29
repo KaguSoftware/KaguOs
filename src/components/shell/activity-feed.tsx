@@ -9,7 +9,6 @@ import {
   FolderKanban,
   Lightbulb,
   Megaphone,
-  Receipt,
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
@@ -34,7 +33,6 @@ const KIND: Record<
   debug_task: { icon: Bug, verb: "posted a task", label: "Tasks", accent: "debug" },
   idea: { icon: Lightbulb, verb: "posted an idea", label: "Ideas", accent: "work" },
   project: { icon: FolderKanban, verb: "started a project", label: "Projects", accent: "work" },
-  transaction: { icon: Receipt, verb: "logged", label: "Money", accent: "management" },
   creative: { icon: Megaphone, verb: "added a video", label: "Videos", accent: "marketing" },
   meeting: { icon: CalendarDays, verb: "recorded a meeting", label: "Meetings", accent: "comms" },
   contact: { icon: UserPlus, verb: "added a contact", label: "Contacts", accent: "comms" },

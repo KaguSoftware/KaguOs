@@ -70,9 +70,18 @@ When an action file covers more than one subject, make it a folder with one file
 
 - `/finance` is the current one: `src/lib/fin`, `src/components/finance`, tables `fin_*`. Money is
   whole kuruş or cents. The screens and the API share `lib/fin/service`, so both follow the same rules.
-- `/management/finance` is the older one: `lib/finance.ts`, `lib/actions/management.ts`, table
-  `transactions`. It is hidden from the menu but still works, and Marketing expenses still write to it.
-  Contracts moved to `/finance/contracts` but their actions are still in `management.ts`.
+- The older ledger (table `transactions`, `lib/finance.ts`) has no page of its own since 2026-12-29;
+  `/management/finance` redirects to `/finance`. Its data stays in the database and only Marketing
+  expenses still write to it (their exchange rates are edited on Marketing's Budget tab). Contract
+  actions are still in `lib/actions/management.ts`.
+
+## Database types
+
+`src/lib/database.types.ts` is generated from the migrations, never edited. Every Supabase client is
+typed with it, and the row types in `lib/types`, `lib/fin/types` and `lib/agreed/types` are built on
+it (`lib/db-row.ts`). After adding a migration, run `npm run db:types` (needs Docker) and commit the
+result. The database check in CI fails if it is out of date. Status words come from each column's
+CHECK constraint.
 
 ## Checks
 

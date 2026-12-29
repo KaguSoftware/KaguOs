@@ -5,7 +5,6 @@ export type ActivityKind =
   | "debug_task"
   | "idea"
   | "project"
-  | "transaction"
   | "creative"
   | "meeting"
   | "contact";
@@ -100,30 +99,6 @@ export async function getActivity(
           kind: "project" as const,
           title: r.name,
           href: `/work/projects/${r.id}`,
-          at: r.created_at,
-          actorId: r.created_by,
-        }));
-      })()
-    );
-  }
-
-  if (canAccess(ctx, "management")) {
-    jobs.push(
-      (async () => {
-        const data = await rowsOrThrow(
-          sb
-            .from("transactions")
-            .select("id, type, amount, currency, created_at, created_by")
-            .eq("is_demo", ctx.showcase)
-            .order("created_at", { ascending: false })
-            .limit(PER_SOURCE),
-          "activity: transactions"
-        );
-        return data.map((r) => ({
-          id: `transaction:${r.id}`,
-          kind: "transaction" as const,
-          title: `${r.type === "income" ? "Income" : "Expense"} · ${r.amount} ${r.currency}`,
-          href: `/management/finance/transactions/${r.id}`,
           at: r.created_at,
           actorId: r.created_by,
         }));

@@ -168,7 +168,7 @@ function stageFields(draft: Partial<StageDraft>) {
     proof: (draft.proof ?? "").trim().slice(0, 400) || null,
     proof_brief: (draft.proof_brief ?? "").trim().slice(0, 2000) || null,
     proof_submit: (draft.proof_submit ?? "").trim().slice(0, 600) || null,
-    kind: draft.kind === "capstone" ? "capstone" : "stage",
+    kind: draft.kind === "capstone" ? ("capstone" as const) : ("stage" as const),
     day_from: dayFrom,
     day_to: dayTo,
     hours_low: hoursLow,

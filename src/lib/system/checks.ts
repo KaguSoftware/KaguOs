@@ -25,8 +25,8 @@ export async function reportCheck(
     const { data: news, error } = await createServiceClient().rpc("report_check", {
       p_name: name,
       p_ok: result.ok,
-      p_detail: result.detail ?? null,
-      p_url: result.url ?? null,
+      p_detail: result.detail ?? undefined,
+      p_url: result.url ?? undefined,
     });
     if (error) {
       console.error(`[checks] ${name} not recorded:`, error.message);

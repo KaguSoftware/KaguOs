@@ -1,5 +1,6 @@
 "use server";
 
+import type { EngagementKind } from "@/lib/types";
 import { refresh, revalidatePath } from "next/cache";
 import { notifyUser } from "@/lib/actions/notify";
 import { nextPostStatus } from "@/lib/posts";
@@ -13,14 +14,18 @@ import { oneOf, text, textOrNull } from "@/lib/form-data";
 const CAMPAIGN_STATUSES: CampaignStatus[] = ["idea", "planned", "running", "done"];
 const POST_STATUSES: PostStatus[] = ["idea", "making", "scheduled", "posted"];
 const CURRENCIES: Currency[] = ["TRY", "USD", "EUR"];
+const PLATFORMS = ["meta", "tiktok", "google", "other"] as const;
+const GOAL_METRICS = ["reach", "leads", "sales", "followers"] as const;
 const CHANNELS = [
   "instagram", "linkedin", "x", "tiktok", "youtube",
   "google-ads", "meta-ads", "email", "seo", "website", "other",
-];
+] as const;
 
-function cleanChannel(value: FormDataEntryValue | null, fallback: string) {
+type Channel = (typeof CHANNELS)[number];
+
+function cleanChannel(value: FormDataEntryValue | null, fallback: Channel): Channel {
   const channel = String(value ?? "").trim();
-  return CHANNELS.includes(channel) ? channel : fallback;
+  return CHANNELS.find((known) => known === channel) ?? fallback;
 }
 
 /** The section's overview, plus the workspace and post the write touched. */
@@ -50,7 +55,7 @@ export async function createClient(
     .insert({
       name: textOrNull(formData, "name", 120) ?? "Untitled client",
       currency: oneOf(formData.get("currency"), CURRENCIES, "TRY"),
-      engagement_kind: oneOf(formData.get("engagement_kind"), ["retainer", "project", "ad_fee"], "retainer"),
+      engagement_kind: oneOf<EngagementKind>(formData.get("engagement_kind"), ["retainer", "project", "ad_fee"], "retainer"),
       monthly_deliverables: deliverables === null ? null : Math.round(deliverables),
       ad_account_owner:
         String(formData.get("ad_account_owner") ?? "client") === "kagu" ? "kagu" : "client",
@@ -182,7 +187,7 @@ export async function updatePost(
   if (patch.status && !POST_STATUSES.includes(patch.status)) {
     return fail("Unknown status.");
   }
-  if (patch.channel && !CHANNELS.includes(patch.channel)) {
+  if (patch.channel && !CHANNELS.some((known) => known === patch.channel)) {
     return fail("Unknown channel.");
   }
 
@@ -239,14 +244,12 @@ export async function createCampaign(
     client_id: clientId,
     name: textOrNull(formData, "name", 160) ?? "Untitled campaign",
     channel: cleanChannel(formData.get("channel"), "other"),
-    platform: ["meta", "tiktok", "google", "other"].includes(platform) ? platform : null,
+    platform: PLATFORMS.find((p) => p === platform) ?? null,
     status: oneOf(formData.get("status"), CAMPAIGN_STATUSES, "idea"),
     starts_on: textOrNull(formData, "starts_on"),
     ends_on: textOrNull(formData, "ends_on"),
     budget,
-    goal_metric: ["reach", "leads", "sales", "followers"].includes(goalMetric)
-      ? goalMetric
-      : null,
+    goal_metric: GOAL_METRICS.find((m) => m === goalMetric) ?? null,
     goal_target: goalTarget,
     currency: oneOf(formData.get("currency"), CURRENCIES, "TRY"),
     url: cleanUrl(formData.get("url")),
@@ -324,9 +327,9 @@ export async function deleteCampaign(campaignId: string): Promise<ActionResult> 
 /* ── The ledger's marketing slice (0069) ────────────────────────────────── */
 
 /**
- * A marketing expense (or, rarely, income) — written into THE company ledger
- * with category='marketing', never into a parallel one. The Finance tab and
- * the marketing Budget views render the same row. `marketing_client_id` says
+ * A marketing expense (or, rarely, income) — written into the older
+ * `transactions` ledger with category='marketing', which only Marketing still
+ * reads and writes (Finance is lib/fin). `marketing_client_id` says
  * who the money was spent for; null is general team spend.
  */
 export async function logMarketingExpense(
@@ -359,8 +362,6 @@ export async function logMarketingExpense(
   if (error) return fail(error);
 
   refreshMarketing();
-  // The row also lives on the Finance tab — same ledger, second lens.
-  revalidatePath("/management/finance");
   return { ok: true, message: "Expense logged." };
 }
 

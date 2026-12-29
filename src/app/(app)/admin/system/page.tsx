@@ -17,7 +17,7 @@ export default async function SystemPage() {
     .from("system_checks")
     .select("name,ok,detail,url,checked_at,last_ok_at");
   if (error) console.error("system_checks:", error.message);
-  const byName = new Map(((data ?? []) as SystemCheck[]).map((c) => [c.name, c]));
+  const byName = new Map(((data ?? []) satisfies SystemCheck[]).map((c) => [c.name, c]));
 
   return (
     <>

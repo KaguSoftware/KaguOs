@@ -1,3 +1,5 @@
+import type { Row } from "@/lib/db-row";
+
 /**
  * The things KaguOS watches, in the order the page lists them. Pure, so the
  * page, the alerts and the tests share it. The rows are in `system_checks`.
@@ -26,15 +28,8 @@ export const CHECKS: Record<
 
 export const CHECK_NAMES = Object.keys(CHECKS) as CheckName[];
 
-export type SystemCheck = {
-  name: string;
-  /** null = it has not reported yet. */
-  ok: boolean | null;
-  detail: string | null;
-  url: string | null;
-  checked_at: string;
-  last_ok_at: string | null;
-};
+/** ok: null = it has not reported yet. */
+export type SystemCheck = Omit<Row<"system_checks">, "alerted_at">;
 
 /** Has this check been silent for longer than it should be? */
 export function isQuiet(check: Pick<SystemCheck, "name" | "checked_at">, now: Date): boolean {

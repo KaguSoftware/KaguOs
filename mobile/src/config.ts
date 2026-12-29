@@ -53,11 +53,12 @@ export const LOCK_AFTER_MS = 5 * 60 * 1000;
  * Pages where screenshots and screen recording are blocked (and, on Android,
  * the app-switcher snapshot is blanked by FLAG_SECURE):
  *   /work/projects/<id>  the project page, which shows the project's secrets (credentials)
- *   /management/…        studio management (finance, contracts, people)
+ *   /finance/…           company money and contracts
+ *   /management/…        old links into the above
  *   /portal/finance/…    a client's invoices and payments
  * Matched against the pathname only.
  */
-export const SCREEN_CAPTURE_BLOCKED = /^\/(?:work\/projects\/(?!new\/?$)[^/]+\/?$|management(?:\/|$)|portal\/finance(?:\/|$))/;
+export const SCREEN_CAPTURE_BLOCKED = /^\/(?:work\/projects\/(?!new\/?$)[^/]+\/?$|management(?:\/|$)|finance(?:\/|$)|portal\/finance(?:\/|$))/;
 
 /** Pathname of a URL or path string ("/" if it can't be parsed). */
 export function pathnameOf(url: string): string {

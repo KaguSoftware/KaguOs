@@ -3,7 +3,8 @@
 # runs every database safety test. This is what proves a new migration applies.
 # Local Docker only: it never touches a hosted project.
 #
-#   bash scripts/test-database.sh        needs Docker, psql, gpg and `npm ci`
+#   bash scripts/test-database.sh           needs Docker, psql, gpg and `npm ci`
+#   bash scripts/test-database.sh --types   only rewrites src/lib/database.types.ts
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,12 +28,19 @@ values ('00000000-0000-0000-0000-000000000000', '3083a007-dfd5-40f0-b260-6f3d1f9
         'authenticated', 'authenticated', 'stand-in@test.local', '{}'::jsonb);
 SQL
 
+if [ "${1:-}" = "--types" ]; then
+  supabase db start
+  node "$root/scripts/database-types.mjs" "$work" "$container"
+  exit
+fi
+
 # These two bring their own throwaway containers, so they run alongside.
 bash "$root/scripts/test-assistant-db.sh" > "$work/assistant.log" 2>&1 & assistant=$!
 bash "$root/scripts/test-finance-db.sh" > "$work/finance.log" 2>&1 & finance=$!
 
 supabase db start
 echo "ok: all $(ls "$root"/supabase/migrations/*.sql | wc -l | tr -d ' ') migrations apply to an empty database"
+node "$root/scripts/database-types.mjs" "$work" "$container" --check
 bash "$root/scripts/test-agreed-db.sh" "$container"
 bash "$root/scripts/test-api-db.sh" "$container"
 bash "$root/scripts/test-system-db.sh" "$container"

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useNavPending } from "@/components/shell/route-progress";
 import { Segmented } from "@/components/ui/segmented";
 import { isActive, type NavItem } from "@/lib/nav-groups";
+import { warmRoute } from "@/lib/warm-routes";
 
 /**
  * The segmented control under the phone nav bar that moves between the
@@ -56,10 +57,7 @@ export function GroupSwitcher({
   useEffect(() => {
     // Mounted but hidden on desktop, where these would be downloaded for nothing.
     if (!window.matchMedia("(width < 48rem)").matches) return;
-    for (const href of hrefs.split(" ")) {
-      // Testing is thousands of checks: too much to fetch on a guess.
-      router.prefetch(href, href === "/testing" ? undefined : { kind: "full" });
-    }
+    for (const href of hrefs.split(" ")) warmRoute(router, href);
   }, [hrefs, router]);
 
   return (

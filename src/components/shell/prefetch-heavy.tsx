@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { warmRoute } from "@/lib/warm-routes";
 
 /**
  * After the dashboard paints, quietly warm the client cache for the
@@ -19,8 +20,7 @@ export function PrefetchHeavy({ routes }: { routes: string[] }) {
 
   useEffect(() => {
     if (!key) return;
-    const warm = () =>
-      key.split(" ").forEach((r) => router.prefetch(r, { kind: "full" }));
+    const warm = () => key.split(" ").forEach((r) => warmRoute(router, r));
     // Defer to idle; fall back to a short timeout where requestIdleCallback
     // isn't available (Safari).
     const ric = (
