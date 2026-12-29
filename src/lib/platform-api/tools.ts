@@ -180,7 +180,7 @@ export function registerPlatformTools(server: McpServer, deps: { run: PlatformRu
     name: "platform_action",
     title: "Run an action",
     description:
-      "Meetings, decisions, votes and to-dos (the team_* tables) change only through actions: team_give, team_decide, team_ask and so on. platform_describe lists them with their arguments. Takes confirm (default false = preview only).",
+      "Agreed decisions, votes and to-dos (team_* tables) change only through actions: team_give, team_decide, team_ask and so on. Test results are recorded with record_test_result. Agreed meetings and their notes are ordinary rows in team_meetings. platform_describe lists them with their arguments. Takes confirm (default false = preview only).",
     input: z.object({ action: z.string().min(1).max(80), arguments: z.record(z.string(), z.unknown()).default({}), confirm }),
     annotations: WRITE,
     run: async (a, call) => {
