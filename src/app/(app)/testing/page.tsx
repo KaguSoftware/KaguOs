@@ -2,45 +2,38 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { canAccess, canWrite, requireSection } from "@/lib/data/session";
 import { getMembersMap } from "@/lib/data/members";
-import { allRowsOrThrow, rowsOrThrow } from "@/lib/data/query";
 import { packRows } from "@/lib/pack-rows";
+import { UUID } from "@/lib/uuid";
 import { PageHeader } from "@/components/shell/page-header";
 import { TestingBoard } from "@/components/testing/board";
 import { AddChecksAction } from "@/components/testing/add-checks-action";
-import { CASE_COLUMNS, type CaseSummary } from "@/components/testing/cases";
+import { sortTallies } from "@/components/testing/cases";
+import { fetchCases, fetchTallies } from "@/components/testing/queries";
 
 export const metadata: Metadata = { title: "Testing" };
 
-export default async function TestingPage() {
-  const ctx = await requireSection("testing");
+export default async function TestingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ project?: string | string[] }>;
+}) {
+  const [ctx, { project }] = await Promise.all([requireSection("testing"), searchParams]);
+  const wanted = typeof project === "string" && UUID.test(project) ? project : null;
 
-  // The list only: a check's text, history and screenshots load when its row is
-  // opened (useCaseDetail), or every refresh would carry all of them.
-  const [projects, cases, members] = await Promise.all([
-    rowsOrThrow(
-      ctx.supabase
-        .from("projects")
-        .select("id, name, status")
-        .eq("is_demo", ctx.showcase)
-        .order("name"),
-      "projects"
-    ),
-    // Paged: one project's list can be thousands of checks, past the 1000 rows
-    // one response holds (see allRowsOrThrow).
-    allRowsOrThrow(
-      (from, to) =>
-        ctx.supabase
-          .from("test_cases")
-          .select(CASE_COLUMNS, { count: "exact" })
-          .eq("is_demo", ctx.showcase)
-          .order("position", { ascending: true })
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to),
-      "test_cases"
-    ),
+  // One project's checks: the one in the address, else the first tab, which only
+  // the counts can name. The board loads the others as they are opened.
+  const [tallies, wantedCases, members] = await Promise.all([
+    fetchTallies(ctx.supabase, ctx.showcase),
+    wanted ? fetchCases(ctx.supabase, wanted, ctx.showcase) : null,
     getMembersMap(ctx.supabase),
   ]);
+  const found = wantedCases && tallies.some((t) => t.id === wanted);
+  const projectId = found ? wanted! : (sortTallies(tallies)[0]?.id ?? "");
+  const cases = found
+    ? wantedCases
+    : projectId
+      ? await fetchCases(ctx.supabase, projectId, ctx.showcase)
+      : [];
 
   return (
     <>
@@ -48,15 +41,16 @@ export default async function TestingPage() {
         title="Kagu Testing"
         description="What's been checked, what works, what doesn't."
         actions={
-          canWrite(ctx, "testing") && projects.length > 0 ? <AddChecksAction /> : undefined
+          canWrite(ctx, "testing") && tallies.length > 0 ? <AddChecksAction /> : undefined
         }
       />
       {/* The board reads ?project= to open on a tab (the retest bell links
           there), so it needs a Suspense boundary for useSearchParams. */}
       <Suspense>
         <TestingBoard
-          projects={projects}
-          packedCases={packRows(cases as CaseSummary[])}
+          tallies={tallies}
+          initialProjectId={projectId}
+          packedCases={packRows(cases)}
           members={members}
           canEdit={canWrite(ctx, "testing")}
           canSeeDebug={canAccess(ctx, "debug")}
