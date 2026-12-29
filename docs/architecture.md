@@ -75,5 +75,5 @@ When an action file covers more than one subject, make it a folder with one file
 
 ## Checks
 
-`npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`. All four should pass before a push.
-GitHub runs the first three on every push (`.github/workflows/checks.yml`) and Vercel runs the build.
+`npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. All four should pass before a push.
+GitHub runs these and more on every push: see [ci-cd.md](ci-cd.md).

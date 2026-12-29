@@ -88,7 +88,8 @@ Rehearse them with `scripts/rehearse-migrations.mjs` (saves nothing), apply them
   A new table stays closed to the API until it is added to `private.api_tables()`.
 - **Full audit** of the web app: 193 confirmed findings, fixes in 0101 and across `src/`.
   The report is not in this repo, which is public: Parsa has it.
-- Database tests: `scripts/test-agreed-db.sh`, `scripts/test-api-db.sh` (local Supabase only).
+- Database tests: `npm run test:db` rebuilds the database from every migration and runs all of them (Docker only).
+- **CI/CD**: one pipeline on every push, plus a check that production runs the new commit. See `docs/ci-cd.md`.
 
 ### Backend speed pass (2026-12-29)
 

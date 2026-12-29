@@ -7,11 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "check:demo": "tsx scripts/check-demo-filters.ts",
     "check:principals": "tsx scripts/check-principals.ts",
     "seed:learn": "tsx scripts/seed-learn-levels.ts",
     "review:account": "tsx scripts/create-review-account.ts",
     "test": "vitest run",
+    "test:db": "bash scripts/test-database.sh",
     "test:assistant-db": "bash scripts/test-assistant-db.sh",
     "test:finance-db": "bash scripts/test-finance-db.sh"
   },

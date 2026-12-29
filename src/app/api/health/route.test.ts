@@ -36,6 +36,16 @@ describe("GET /api/health", () => {
     expect(res.headers.get("cache-control")).toContain("no-store");
   });
 
+  it("names the running commit, up or down, so a deployment can be confirmed", async () => {
+    vi.stubEnv("APP_VERSION", "");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "abc123");
+    result.value = { error: null };
+    expect(await (await GET()).json()).toMatchObject({ version: "abc123" });
+    result.value = new Error("down");
+    expect(await (await GET()).json()).toMatchObject({ version: "abc123" });
+    vi.unstubAllEnvs();
+  });
+
   it("returns 503 without leaking the error when the query fails", async () => {
     result.value = { error: { code: "PGRST", message: "secret http://db.internal key=abc" } };
     const res = await GET();

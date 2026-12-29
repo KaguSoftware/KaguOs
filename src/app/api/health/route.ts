@@ -34,16 +34,20 @@ export async function GET() {
     console.error("[health] db check failed:", e instanceof Error ? e.name : "unknown");
   }
 
+  // The running commit: ours on Docker, Vercel's own variable there. The
+  // pipeline waits for it before checking production (scripts/smoke.sh).
+  const version = process.env.APP_VERSION || process.env.VERCEL_GIT_COMMIT_SHA;
+  const running = version ? { version } : {};
+
   if (!dbOk) {
-    return NextResponse.json({ status: "degraded", db: "error" }, { status: 503, headers: NO_STORE });
+    return NextResponse.json({ status: "degraded", db: "error", ...running }, { status: 503, headers: NO_STORE });
   }
   return NextResponse.json(
     {
       status: "ok",
       db: "ok",
       latencyMs: Date.now() - started,
-      // Set by the CI/Docker build when known; absent otherwise.
-      ...(process.env.APP_VERSION ? { version: process.env.APP_VERSION } : {}),
+      ...running,
     },
     { headers: NO_STORE },
   );

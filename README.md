@@ -77,26 +77,21 @@ A new table stays closed to the API until it is added to `private.api_tables()`.
 ## Checks
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:db    # needs Docker; never touches a hosted project
 ```
 
-Database safety tests run in Docker and never touch a hosted project:
-
-| Command | Needs |
-| --- | --- |
-| `npm run test:finance-db` | Docker only |
-| `npm run test:assistant-db` | Docker only |
-| `bash scripts/test-agreed-db.sh` | A running local Supabase |
-| `bash scripts/test-api-db.sh` | A running local Supabase |
+`test:db` rebuilds the database from every migration and runs all the safety tests. GitHub runs
+these and more on every push: see [CI/CD](docs/ci-cd.md).
 
 ## Deploying
 
 Vercel builds and deploys the app, and runs one weekday cron for exchange rates and recurring
-finance items ([`vercel.json`](vercel.json)). Automated checks are in
-[`.github/workflows`](.github/workflows).
+finance items ([`vercel.json`](vercel.json)). The [pipeline](docs/ci-cd.md) then checks that
+production runs the new commit.
 
 A [`Dockerfile`](Dockerfile) is ready for self-hosting. The plan for that move is in the
 [runbook](docs/self-hosting-runbook.md), which has not been carried out yet. `GET /api/health`
