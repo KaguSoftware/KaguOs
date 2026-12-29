@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -34,6 +35,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { TitleUnread } from "@/components/shell/title-unread";
 import { NativeSession } from "@/components/shell/native-session";
 import { PullToRefresh } from "@/components/shell/pull-to-refresh";
+import { WarmLinks } from "@/components/shell/warm-links";
 import { UnreadDmPopups } from "@/components/shell/unread-dm-popups";
 import { SECTION_LABELS, type Notification } from "@/lib/types";
 
@@ -253,6 +255,10 @@ export default async function AppLayout({
           sidebar badge can't be seen. */}
 			{!ctx.showcase && <TitleUnread count={unreadMessages ?? 0} />}
 			<PullToRefresh />
+			{/* Reads the query string, which needs a boundary of its own. */}
+			<Suspense>
+				<WarmLinks />
+			</Suspense>
 			{/* Native app only (no-op on the web): signed-in signal, push token,
           app-icon badge. Mounted in showcase too — the store reviewer's
           account is a showcase one and must see the push prompt. */}
