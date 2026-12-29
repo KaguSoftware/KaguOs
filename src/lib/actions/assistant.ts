@@ -167,5 +167,8 @@ export async function sendUrgentAlert(message: string, url?: string): Promise<As
   if (error) {
     return { ok: false, message: error.code === "23514" ? error.message : "Couldn't send the alert. Try again." };
   }
+  // The sender's own list is on both pages the form lives on.
+  revalidatePath("/urgent");
+  revalidatePath("/assistant/urgent");
   return { ok: true, message: "Sent. Majed's phone will buzz.", data: undefined };
 }
