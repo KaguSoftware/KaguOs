@@ -4,7 +4,7 @@ import type { Row } from "@/lib/db-row";
  * The things KaguOS watches, in the order the page lists them. Pure, so the
  * page, the alerts and the tests share it. The rows are in `system_checks`.
  */
-export type CheckName = "backup" | "deploy" | "email" | "finance" | "daily" | "digest";
+export type CheckName = "deploy" | "email" | "finance" | "daily" | "digest";
 
 export const CHECKS: Record<
   CheckName,
@@ -16,8 +16,6 @@ export const CHECKS: Record<
     maxAgeHours?: number;
   }
 > = {
-  // Nightly, and GitHub may start it hours late.
-  backup: { label: "Nightly backup", about: "Saves both databases, encrypted, outside Supabase.", maxAgeHours: 36 },
   deploy: { label: "Deploys", about: "Checks each change to main and that the live site runs it." },
   email: { label: "Emails", about: "Client emails, the weekly digest and these alerts." },
   // Weekdays only, so Friday to Monday is quiet.

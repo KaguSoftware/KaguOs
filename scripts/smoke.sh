@@ -58,3 +58,14 @@ expect /login 200 "the login page opens"
 expect /privacy 200 "public pages open"
 expect / 307 "a signed-out visitor is sent to log in"
 expect /api/assistant/chat 401 "a signed-out request to the API is refused"
+# 503 = it has no CRON_SECRET, so Vercel's own calls are turned away too. Only a
+# warning: the release is fine, and the admins are told by KaguOS.
+if [ -n "$commit" ]; then
+  for job in finance daily; do
+    case "$(status "/api/cron/$job")" in
+      401) echo "ok: the $job job is set up" ;;
+      503) echo "::warning::The $job job can't run: CRON_SECRET is not set for Production on Vercel." ;;
+      *) fail "The $job job gave an unexpected answer." ;;
+    esac
+  done
+fi

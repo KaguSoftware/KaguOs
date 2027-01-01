@@ -4,6 +4,7 @@ import { weekday } from "@/lib/agreed/logic";
 import { todayInIstanbul } from "@/lib/dates";
 import { sendWeeklyDigest } from "@/lib/digest/send";
 import { checkForQuiet, reportCheck } from "@/lib/system/checks";
+import { refuseCron } from "@/lib/system/cron";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,13 +14,11 @@ export const maxDuration = 60;
  * Every morning (vercel.json, 06:00 UTC, 09:00 in Istanbul): notice anything
  * that should have reported and didn't, and on Mondays send the weekly digest.
  * Tuesday tries again, in case Monday's run never happened; a week goes out once.
- * Authorised by `Authorization: Bearer $CRON_SECRET`, which Vercel sends.
+ * Authorised by refuseCron().
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const refused = await refuseCron(request, "daily");
+  if (refused) return refused;
 
   const today = todayInIstanbul();
   const status: Record<string, unknown> = { today };

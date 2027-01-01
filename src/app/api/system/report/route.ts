@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const Body = z.object({
-  check: z.enum(["backup", "deploy"]),
+  check: z.enum(["deploy"]),
   ok: z.boolean(),
   detail: z.string().max(300).optional(),
   url: z.string().max(300).startsWith("https://github.com/").optional(),

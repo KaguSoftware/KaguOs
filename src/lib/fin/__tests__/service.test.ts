@@ -3,6 +3,7 @@ import {
   addRecurringRule,
   confirmRecurringItem,
   createDeal,
+  fetchAndStoreTcmb,
   getOrFetchRate,
   materializeRecurring,
   reactivationPatch,
@@ -113,6 +114,13 @@ describe("FX resolution", () => {
     expect(r).toMatchObject({ rate: "33.500000", rateDate: "2026-12-11", source: "tcmb" });
     await getOrFetchRate(db.asClient(), "2026-12-11", "USD", { today: "2026-12-16" });
     expect(db.rows("fin_fx_rates").filter((x) => x.rate_date === "2026-12-11")).toHaveLength(1);
+  });
+
+  it("daily job: no bulletin is fine on a holiday, a problem when TCMB is down or none came for 10 days", async () => {
+    expect(await fetchAndStoreTcmb(seeded().asClient(), "2026-12-11")).toEqual({ ok: true, bulletinDate: null, stored: 0 });
+    expect(await fetchAndStoreTcmb(seeded().asClient(), "2026-12-24")).toMatchObject({ ok: false });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));
+    expect(await fetchAndStoreTcmb(seeded().asClient(), "2026-12-11")).toMatchObject({ ok: false });
   });
 
   it("persist:false (preview) never writes the cache", async () => {

@@ -128,13 +128,27 @@ export async function getOrFetchRate(
   return null;
 }
 
-/** Cron entry: fetch the bulletin for `date` (default: today.xml) and store it. */
+/**
+ * Cron entry: fetch the bulletin for `date` and store it. No bulletin that day
+ * is normal on a holiday (bulletinDate null), until there has been none for
+ * longer than any holiday lasts.
+ */
 export async function fetchAndStoreTcmb(
   db: FinDb,
-  date?: string
-): Promise<{ ok: true; bulletinDate: string; stored: number } | { ok: false; error: string }> {
+  date: string
+): Promise<{ ok: true; bulletinDate: string | null; stored: number } | { ok: false; error: string }> {
   const bulletin = await fetchTcmbBulletin(date);
-  if (!bulletin) return { ok: false, error: "TCMB bulletin unavailable (weekend, holiday, or TCMB is down)." };
+  if (!bulletin) {
+    if (lastFetchUnreachable) return { ok: false, error: "TCMB could not be reached." };
+    const { data, error } = await db
+      .from("fin_fx_rates")
+      .select("rate_date")
+      .gte("rate_date", isoAddDays(date, -LOOKBACK_DAYS))
+      .limit(1);
+    if (error) return { ok: false, error: `fin_fx_rates: ${error.message}` };
+    if (!data?.length) return { ok: false, error: `No TCMB bulletin stored in the last ${LOOKBACK_DAYS} days.` };
+    return { ok: true, bulletinDate: null, stored: 0 };
+  }
   try {
     const stored = await storeBulletin(db, bulletin);
     return { ok: true, bulletinDate: bulletin.bulletinDate, stored };

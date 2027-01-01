@@ -3,7 +3,7 @@
 # Needs `id-token: write`, and proves who it is with GitHub's own signed token:
 # no secret to set up. Never fails the workflow itself.
 #
-#   bash scripts/report-check.sh <backup|deploy> <success|failure> [detail]
+#   bash scripts/report-check.sh deploy <success|failure> [detail]
 set -euo pipefail
 
 ok=false
