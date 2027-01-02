@@ -110,6 +110,10 @@ alert is raised until it is applied.
   each part to the people who can open its section. Money goes to `fin_members` only, and never into the
   headline, which reaches lock screens.
 - **Alerts** (`/admin/system`, `lib/system`) and **backups**: see `docs/ci-cd.md`.
+- **2027-01-02:** both `/api/cron` jobs had never got through on the live site. They need `CRON_SECRET` in
+  Vercel's Production variables, and now say so when it is missing. The nightly backup is off:
+  a separate maintenance setup will back up every two weeks, but had not made its first copy by this
+  date. `db-backup.yml` only runs by hand.
 
 ### Backend speed pass (2026-12-29)
 

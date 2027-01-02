@@ -20,7 +20,7 @@ Moving-day checklist for KaguOs (`kagu-os.vercel.app`, going to `os.kagusoftware
 | `GET /api/health` | both apps | 200 when the app can reach its database, 503 when not. What every monitor points at. |
 | Sentry | both apps | Code errors reported. Inert unless `SENTRY_DSN` is set. |
 | `output: "standalone"` + `Dockerfile` | both apps | A small container image that GitHub Actions can build. |
-| `.github/workflows/db-backup.yml` | KaguOs repo | Nightly encrypted `supabase db dump` uploaded to Cloudflare R2. |
+| `.github/workflows/db-backup.yml` | KaguOs repo | Encrypted dump of both databases to Cloudflare R2, started by hand. |
 
 ---
 
@@ -770,13 +770,12 @@ Silence is not good news. We want a message when something is wrong, before a us
 
 ### 9.4 Backups on the new server, with a dead-man's switch
 
-`db-backup.yml` on GitHub reaches databases over the internet; the new Postgres is deliberately **not** exposed. So the nightly job moves onto the server.
+`db-backup.yml` on GitHub reaches databases over the internet; the new Postgres is deliberately **not** exposed. So a nightly job has to run on the server.
 
 - [ ] Create a healthchecks.io check per app (schedule 1 day, grace 2 hours). Manual step for Parsa. The check gives a unique ping URL (treat it as a secret).
 - [ ] Write a script on the VPS (to be written and tested during the rehearsal, **not written yet**) that: runs `pg_dump` inside the `supabase-db` container, encrypts it the same way `db-backup.yml` does (same key; see that file), uploads with `rclone` to the R2 bucket, and **only on success** calls `curl -fsS <ping URL>`.
 - [ ] Run it with a Coolify scheduled task on the host or a root `cron`/systemd timer (check current docs for host-level tasks); nightly.
 - [ ] Storage files: add a weekly `rclone sync` of the buckets to R2 as well. The dump holds only the database.
-- [ ] Disable the old GitHub `db-backup.yml` schedule once the new one is green, otherwise it keeps backing up the (now stale) hosted database.
 - [ ] **Restore test every quarter**: restore the latest R2 backup into a scratch database and run the row-count query from 5.3.
 - Why a dead-man's switch: a failing backup job that sends nothing looks exactly like a healthy one. healthchecks.io alarms when the ping does **not** arrive.
 

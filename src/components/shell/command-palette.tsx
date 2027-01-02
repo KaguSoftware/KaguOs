@@ -122,7 +122,7 @@ const ALL: Command[] = [
   { id: "comms-new", label: "New contact", href: "/comms/new", icon: Plus, write: true, section: "comms", keywords: "create add lead client" },
   { id: "video", label: "Video", hint: "Kagu Video: stories, ads, lecture videos", href: "/video", icon: Clapperboard, keywords: "kagu video studio lecture learn render reel" },
   { id: "admin", label: "Admin", hint: "Users & access", href: "/admin", icon: ShieldCheck, adminOnly: true, keywords: "team users" },
-  { id: "system", label: "System checks", hint: "Backups, deploys & emails", href: "/admin/system", icon: ShieldCheck, adminOnly: true, keywords: "status alerts failure backup health" },
+  { id: "system", label: "System checks", hint: "Deploys, emails & daily jobs", href: "/admin/system", icon: ShieldCheck, adminOnly: true, keywords: "status alerts failure health" },
   { id: "account", label: "Account settings", href: "/account", icon: ShieldCheck, keywords: "profile name color password" },
 ];
 

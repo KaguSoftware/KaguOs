@@ -40,9 +40,11 @@ adds one. Apply it to production **before** the code reaches `main` (see the REA
 
 ## Backups
 
-[`db-backup.yml`](../.github/workflows/db-backup.yml) runs nightly at 03:00 Istanbul time. It saves both
-databases, encrypted, to Cloudflare R2. The secrets it needs are listed at the top of the file. Without
-them it **fails**: a night with no backup never shows green.
+Regular backups are moving to a separate maintenance setup, every two weeks. As of 2027-01-02 it has
+not made its first copy yet, so **neither database is backed up** until it confirms one.
+[`db-backup.yml`](../.github/workflows/db-backup.yml) makes an extra one when started by hand: both
+databases, encrypted, to Cloudflare R2. It needs the secrets listed at the top of the file, and fails
+without them. What follows is about files it makes.
 
 To restore, create a new, empty Supabase project, download the file from R2, then:
 
@@ -68,8 +70,7 @@ again. Something still broken is said again after a week. The current state is a
 
 | Check | Who reports it |
 |---|---|
-| Nightly backup | `db-backup.yml`, through `scripts/report-check.sh` |
-| Deploys | The last job of `pipeline.yml`, on main |
+| Deploys | The last job of `pipeline.yml`, on main, through `scripts/report-check.sh` |
 | Emails | Every batch the app sends (`reportEmails`) |
 | Exchange rates and recurring items | `/api/cron/finance` |
 | Weekly digest, daily check | `/api/cron/daily` |
@@ -77,7 +78,11 @@ again. Something still broken is said again after a week. The current state is a
 A job that never starts can't report, so `/api/cron/daily` also raises anything that has been silent for
 too long, and a report from GitHub does the same in case the daily job is the one that stopped.
 
-The workflows need no secret for this: GitHub signs a token for each run, and `/api/system/report`
+The two `/api/cron` jobs need `CRON_SECRET` in Vercel's **Production** variables, and a new deployment
+after it changes. Without it Vercel's calls are turned away: the check says so, and so does a warning on
+the Live job.
+
+The pipeline needs no secret for this: GitHub signs a token for each run, and `/api/system/report`
 accepts only ones from this repository's main branch. If the whole site is down it can't pass an alert
 on; GitHub still emails whoever pushed.
 

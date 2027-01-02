@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves a backup can be restored: fills a local database with sample rows, backs
-# it up with the nightly job's own script, restores that into a second, empty
+# it up with db-backup.yml's own script, restores that into a second, empty
 # database, and compares the two row by row and rule by rule.
 # Local Docker only. ⚠️ Adds sample rows, so give it a throwaway database.
 #

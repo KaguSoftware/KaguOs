@@ -62,7 +62,8 @@ export async function checkForQuiet(now = new Date()): Promise<void> {
   for (const row of rows.filter((r) => isQuiet(r, now))) {
     await reportCheck(row.name as CheckName, {
       ok: false,
-      detail: `It should have run by now. Last heard from on ${row.checked_at.slice(0, 10)}.`,
+      // Not checked_at: noting the silence moves that.
+      detail: `It should have run by now. ${row.last_ok_at ? `It last worked on ${row.last_ok_at.slice(0, 10)}.` : "It has never worked."}`,
     });
   }
 }
